@@ -7,7 +7,6 @@ pub mod totp;
 pub mod bonds;
 pub mod cases;
 pub mod charge_sheets;
-pub mod cloudflare_tunnel;
 pub mod command;
 pub mod command_link;
 pub mod custody;

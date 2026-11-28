@@ -24,7 +24,7 @@ pub fn layout() -> Layout {
         ],
         excluded: &[
             "app_sessions", "auth_events", "auth_policy_new", "remote_sessions", "remote_access_log", "remote_access_settings",
-            "cloudflare_config", "cloudflare_tunnel_state", "orchestra_state", "orchestra_papers", "orchestra_backups", "exchange_identity",
+            "orchestra_state", "orchestra_papers", "orchestra_backups", "exchange_identity",
             "library_folders", "library_trash", "backup_alerts", "command_link", "connection_requests", "dpp_connections",
         ],
         station_only: &["audit_log"],

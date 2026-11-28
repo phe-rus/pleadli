@@ -1,6 +1,5 @@
 //! The restricted, always-available (not debug-only) HTTP surface a
-//! phone reaches — over Cloudflare Tunnel from anywhere, or directly
-//! over the local network. Deliberately a separate, much smaller router
+//! phone reaches on the station's own network. Deliberately a separate, much smaller router
 //! than `server.rs`'s full dev-fallback API: login, search, and custody
 //! alerts only — and search itself is scoped to checking a civilian's
 //! identity/situation (see `CIVILIAN_ENTITY_TYPES`), never internal
@@ -372,8 +371,8 @@ fn build_router(state: RemoteState) -> Router {
 
 /// Starts listening on every network interface (`0.0.0.0`), not just
 /// loopback — this is the one real production-facing server in the app,
-/// reached either through the Cloudflare Tunnel sidecar or directly by
-/// another device on the same LAN. Only ever running while a station has
+/// reached by another device on the same LAN. Only ever running while a
+/// station has
 /// explicitly turned remote access on.
 pub async fn start(
     pool: SqlitePool,

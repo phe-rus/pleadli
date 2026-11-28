@@ -5,7 +5,6 @@ mod domain;
 mod transport;
 
 pub struct RemoteServer(pub tokio::sync::Mutex<Option<transport::remote_server::RemoteServerHandle>>);
-pub struct CloudflaredSidecar(pub tokio::sync::Mutex<Option<tauri_plugin_shell::process::CommandChild>>);
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
@@ -43,7 +42,6 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -163,20 +161,6 @@ pub fn run() {
             };
             app.manage(RemoteServer(tokio::sync::Mutex::new(initial_handle)));
 
-            app.manage(CloudflaredSidecar(tokio::sync::Mutex::new(None)));
-
-            if remote_settings.enabled {
-                let app_handle = app.handle().clone();
-                let pool = db.pool.clone();
-                tauri::async_runtime::spawn(async move {
-                    let sidecar = app_handle.state::<CloudflaredSidecar>();
-                    let orchestra = app_handle.state::<std::sync::Arc<pleadli_node_core::orchestra::Orchestra>>();
-                    if let Err(e) = commands::cloudflare::start_sidecar_if_configured(&app_handle, &pool, &orchestra, &sidecar).await {
-                        log::warn!("could not start cloudflared on launch: {e}");
-                    }
-                });
-            }
-
             app.manage(db);
 
             // The window itself stays fully custom-chrome (decorations
@@ -246,9 +230,6 @@ pub fn run() {
             commands::network::set_remote_access_enabled,
             commands::network::get_local_network_info,
             commands::network::get_local_pairing_qr,
-            commands::cloudflare::save_cloudflare_config,
-            commands::cloudflare::get_cloudflare_config,
-            commands::cloudflare::get_cloudflare_tunnel_state,
             commands::documents::export_all_markdown,
             commands::documents::export_all_xlsx,
             commands::documents::export_all_pdf,

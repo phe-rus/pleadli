@@ -1,6 +1,5 @@
 pub mod api;
 pub mod attachments;
-pub mod cloudflare;
 pub mod documents;
 pub mod import;
 pub mod library;

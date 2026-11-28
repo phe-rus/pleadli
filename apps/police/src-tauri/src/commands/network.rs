@@ -3,54 +3,39 @@ use qrcode::QrCode;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::commands::cloudflare;
 use crate::db::Db;
-use crate::domain::{cloudflare_tunnel, officers};
+use crate::domain::officers;
 use crate::transport::remote_server;
-use crate::{CloudflaredSidecar, RemoteServer};
+use crate::RemoteServer;
 
+/// Whether the station's phone page is on. It is reached on the station's own
+/// network only; nothing in the app opens a route from the internet.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteAccessStatus {
     pub enabled: bool,
-    /// Set once Cloudflare is configured and the tunnel is actually
-    /// running — the internet-reachable address. `None` if remote
-    /// access is local-network-only (no Cloudflare configured yet).
-    pub hostname: Option<String>,
-    /// Why the tunnel did not start, shown right after switching on.
-    pub tunnel_error: Option<String>,
 }
 
-async fn current_status(pool: &sqlx::SqlitePool, tunnel_error: Option<String>) -> Result<RemoteAccessStatus, String> {
+async fn current_status(pool: &sqlx::SqlitePool) -> Result<RemoteAccessStatus, String> {
     let settings = officers::get_remote_access_settings(pool).await.map_err(|e| e.to_string())?;
-    let hostname = if settings.enabled {
-        cloudflare_tunnel::get_tunnel_state(pool).await.map_err(|e| e.to_string())?.map(|t| t.hostname)
-    } else {
-        None
-    };
-    Ok(RemoteAccessStatus { enabled: settings.enabled, hostname, tunnel_error })
+    Ok(RemoteAccessStatus { enabled: settings.enabled })
 }
 
 #[tauri::command]
 pub async fn get_remote_access_status(_who: super::api::SignedIn, state: State<'_, Db>) -> Result<RemoteAccessStatus, String> {
-    current_status(&state.pool, None).await
+    current_status(&state.pool).await
 }
 
-/// The one Settings toggle: turns the local restricted server on/off
-/// (LAN reachability either way), and — only if Cloudflare has already
-/// been configured — also provisions/starts or stops the tunnel that
-/// makes it reachable from anywhere.
+/// The one Settings toggle: turns the station's phone page on or off on the
+/// local network.
 #[tauri::command]
 pub async fn set_remote_access_enabled(_who: super::api::AdminSignedIn,
     app: AppHandle,
     db: State<'_, Db>,
     remote: State<'_, RemoteServer>,
-    sidecar: State<'_, CloudflaredSidecar>,
-    orchestra: State<'_, std::sync::Arc<pleadli_node_core::orchestra::Orchestra>>,
     enabled: bool,
 ) -> Result<RemoteAccessStatus, String> {
     let mut remote_guard = remote.0.lock().await;
-    let mut tunnel_error = None;
 
     if enabled {
         if remote_guard.is_none() {
@@ -64,19 +49,12 @@ pub async fn set_remote_access_enabled(_who: super::api::AdminSignedIn,
             .map_err(|e| e.to_string())?;
             *remote_guard = Some(handle);
         }
-        if let Err(e) = cloudflare::start_sidecar_if_configured(&app, &db.pool, &orchestra, &sidecar).await {
-            log::warn!("remote access is on locally, but the Cloudflare tunnel failed to start: {e}");
-            tunnel_error = Some(e);
-        }
-    } else {
-        if let Some(handle) = remote_guard.take() {
-            handle.stop();
-        }
-        cloudflare::stop_sidecar(&sidecar).await;
+    } else if let Some(handle) = remote_guard.take() {
+        handle.stop();
     }
 
     officers::set_remote_access_enabled(&db.pool, enabled).await.map_err(|e| e.to_string())?;
-    current_status(&db.pool, tunnel_error).await
+    current_status(&db.pool).await
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -34,7 +34,6 @@ use crate::domain::attachments::{self, Attachment, VaultEntry};
 use crate::domain::bonds::{self, Bond, CreateBondInput};
 use crate::domain::cases::{self, Case, CasePerson, CaseWorkspace, CreateCaseInput};
 use crate::domain::charge_sheets::{self, ChargeSheet, CreateChargeSheetInput};
-use crate::domain::cloudflare_tunnel::{self, CloudflareConfig, SaveCloudflareConfigInput, TunnelState};
 use crate::domain::custody::{self, CreateCustodyRecordInput, CustodyRecord};
 use crate::domain::documents;
 use crate::domain::import;
@@ -1581,26 +1580,6 @@ async fn set_remote_access_enabled_handler(
         .map_err(internal_error)
 }
 
-async fn save_cloudflare_config_handler(
-    State(state): State<AppState>,
-    Json(input): Json<SaveCloudflareConfigInput>,
-) -> Result<StatusCode, ApiError> {
-    cloudflare_tunnel::save_config(&state.pool, input).await.map_err(internal_error)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn get_cloudflare_config_handler(
-    State(state): State<AppState>,
-) -> Result<Json<Option<CloudflareConfig>>, ApiError> {
-    cloudflare_tunnel::get_config(&state.pool).await.map(Json).map_err(internal_error)
-}
-
-async fn get_cloudflare_tunnel_state_handler(
-    State(state): State<AppState>,
-) -> Result<Json<Option<TunnelState>>, ApiError> {
-    cloudflare_tunnel::get_tunnel_state(&state.pool).await.map(Json).map_err(internal_error)
-}
-
 #[derive(serde::Serialize)]
 struct LocalNetworkInfo {
     address: Option<String>,
@@ -1792,11 +1771,6 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
             "/remote-access/settings",
             get(get_remote_access_settings_handler).put(set_remote_access_enabled_handler),
         )
-        .route(
-            "/cloudflare/config",
-            get(get_cloudflare_config_handler).put(save_cloudflare_config_handler),
-        )
-        .route("/cloudflare/tunnel-state", get(get_cloudflare_tunnel_state_handler))
         .route("/local-network", get(get_local_network_info_handler))
         .route("/search", get(search_handler))
         .route("/activity/recent", get(list_recent_activity_handler))
@@ -2075,14 +2049,14 @@ mod tests {
         assert_eq!(typed["officerName"], "Sgt Someone");
         assert!(typed["officerId"].is_null());
 
-        // A referral for a case with a statement from someone not on it is refused up front, and none is left behind.
+        // A statement from someone not listed on the case does not stop the referral: that person is added to the case as a witness.
         let (_, who) = call(&app, Method::POST, "/api/people", Some(json!({ "firstName": "Agnes", "lastName": "Lamunu" }))).await;
         let (st, _) = call(&app, Method::POST, "/api/statements", Some(json!({ "caseId": case["id"], "personId": who["id"], "officerName": "Ada Okello", "givenAt": 1, "content": "I saw it." }))).await;
         assert_eq!(st, StatusCode::OK);
-        let before = call(&app, Method::GET, "/api/referrals", None).await.1.as_array().unwrap().len();
-        let (status, why) = call(&app, Method::POST, "/api/referrals", Some(referral(Value::Null, json!("Sgt Someone")))).await; // the error text is plain, not JSON
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{why}");
-        assert_eq!(call(&app, Method::GET, "/api/referrals", None).await.1.as_array().unwrap().len(), before, "nothing was left behind");
+        let (status, why) = call(&app, Method::POST, "/api/referrals", Some(referral(Value::Null, json!("Sgt Someone")))).await;
+        assert_eq!(status, StatusCode::OK, "{why}");
+        let (_, on_case) = call(&app, Method::GET, &format!("/api/cases/{}/people", case["id"].as_str().unwrap()), None).await;
+        assert!(on_case.as_array().unwrap().iter().any(|p| p["personId"] == who["id"] && p["role"] == "witness"), "the speaker is now on the case");
 
         db.pool.close().await;
         let _ = std::fs::remove_dir_all(dir);
