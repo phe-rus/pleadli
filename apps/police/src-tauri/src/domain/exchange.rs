@@ -14,6 +14,11 @@ use sqlx::{FromRow, SqlitePool};
 
 use super::error::DomainError;
 
+/// The columns read for each kind of paper sent with a case.
+type PersonRow = (String, String, String, String, Option<String>, Option<String>, Option<String>, Option<String>);
+type ExhibitRow = (String, String, Option<String>, i64, Option<String>);
+type ExamRow = (String, String, String, String, Option<String>, Option<String>, Option<i64>, Option<String>);
+
 fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -428,7 +433,7 @@ async fn referral_payload(pool: &SqlitePool, vault_root: &std::path::Path, refer
     let notices: Vec<String> = sqlx::query_scalar("SELECT payload FROM exchange_incoming WHERE kind = 'decision_notice' ORDER BY received_at DESC").fetch_all(pool).await?;
     let resubmission_of = notices.iter().filter_map(|p| serde_json::from_str::<serde_json::Value>(p).ok()).find(|v| v["policeReference"].as_str() == Some(reference.as_str())).and_then(|v| if v["decisionType"].as_str() == Some("return_for_investigation") { v["dppFileKey"].as_str().map(str::to_string) } else { None });
 
-    let people: Vec<(String, String, String, String, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+    let people: Vec<PersonRow> = sqlx::query_as(
         "SELECT p.id, cp.role, p.first_name, p.last_name, p.other_names, p.phone, p.national_id, p.address FROM case_people cp JOIN people p ON p.id = cp.person_id WHERE cp.case_id = ? ORDER BY cp.created_at",
     )
     .bind(&case_id)
@@ -449,7 +454,7 @@ async fn referral_payload(pool: &SqlitePool, vault_root: &std::path::Path, refer
     }
     let statements = statement_claims;
 
-    let exhibits: Vec<(String, String, Option<String>, i64, Option<String>)> = sqlx::query_as("SELECT id, description, identification_mark, recovered_at, recovered_from_location FROM exhibits WHERE case_id = ?").bind(&case_id).fetch_all(pool).await?;
+    let exhibits: Vec<ExhibitRow> = sqlx::query_as("SELECT id, description, identification_mark, recovered_at, recovered_from_location FROM exhibits WHERE case_id = ?").bind(&case_id).fetch_all(pool).await?;
     let mut exhibit_claims = Vec::new();
     for (key, description, identification_mark, recovered_at, recovered_from_location) in exhibits {
         let found = files_of("exhibit", key.clone()).await?;
@@ -479,7 +484,7 @@ async fn referral_payload(pool: &SqlitePool, vault_root: &std::path::Path, refer
     let (arrested_at, held_place) = custody.map_or((None, None), |(at, place)| (Some(at), place));
 
     // The medical forms on the case: a PF3 is the proof of the harm in an assault, so the prosecutor reads it with the file.
-    let exams: Vec<(String, String, String, String, Option<String>, Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+    let exams: Vec<ExamRow> = sqlx::query_as(
         "SELECT e.id, e.kind, p.first_name, p.last_name, e.facility, e.examiner_name, e.examined_at, e.findings FROM medical_exams e JOIN people p ON p.id = e.person_id WHERE e.case_id = ? ORDER BY e.requested_at",
     )
     .bind(&case_id)
@@ -540,7 +545,7 @@ pub async fn export_service_report(pool: &SqlitePool, minute_package_id: &str, r
     if let Some(unknown) = results.iter().find(|r| !minute.witnesses_to_serve.iter().any(|w| w.name == r.name)) {
         return Err(bad(format!("{} was not named on the minute.", unknown.name)));
     }
-    if results.iter().any(|r| !r.served && r.reason.as_deref().map_or(true, |x| x.trim().is_empty())) {
+    if results.iter().any(|r| !r.served && r.reason.as_deref().is_none_or(|x| x.trim().is_empty())) {
         return Err(bad("Say why a witness was not served."));
     }
     let mut names = std::collections::HashSet::new();

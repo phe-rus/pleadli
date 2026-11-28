@@ -1404,7 +1404,12 @@
     "glance_not_booked": "Ametajwa kwenye kesi hii, bado hajawekwa mahabusu:",
     "glance_book_in": "Mweke {name} mahabusu",
     "glance_needed": "Maelezo bado yanahitajika kutoka kwa:",
-    "glance_optional": "Maelezo mengine unayoweza kuchukua:"
+    "glance_optional": "Maelezo mengine unayoweza kuchukua:",
+    "handled_by": "Inashughulikiwa na",
+    "handled_since": "tangu {date}",
+    "nobody_handling": "Bado hakuna anayeshughulikia kesi hii.",
+    "take_case": "Chukua kesi hii",
+    "hand_over": "Kabidhi"
   },
   "legal_page": {
     "back": "Rudi kwenye Hati za Mashtaka na Fomu",

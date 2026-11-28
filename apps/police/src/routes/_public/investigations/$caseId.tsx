@@ -19,6 +19,7 @@ import {
   caseWorkspaceOptions,
   casePersonName,
   CaseForm,
+  CaseHandlerLine,
   AddCasePerson,
   type CasePerson,
   useCaseWorkspace,
@@ -279,6 +280,7 @@ function RouteComponent() {
             <Badge variant={kase.status === 'open' ? 'default' : 'secondary'}>{caseStatusLabel(kase.status)}</Badge>
           </div>
           <p className="max-w-lg text-sm text-muted-foreground">{kase.summary}</p>
+          <CaseHandlerLine caseId={caseId} />
         </div>
 
         <div className="flex items-center gap-2">

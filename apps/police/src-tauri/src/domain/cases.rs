@@ -542,3 +542,65 @@ mod access_tests {
         pool.close().await;
     }
 }
+
+/// The officer handling a case, with who handed it to them and when.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseHandler {
+    pub case_id: String,
+    pub officer_id: String,
+    pub officer_name: String,
+    pub officer_rank: Option<String>,
+    pub assigned_by_name: Option<String>,
+    pub assigned_at: i64,
+}
+
+pub async fn handler_of(pool: &SqlitePool, case_id: &str) -> Result<Option<CaseHandler>, sqlx::Error> {
+    sqlx::query_as::<_, CaseHandler>(
+        "SELECT h.case_id, h.officer_id, o.name AS officer_name, o.rank AS officer_rank,
+                b.name AS assigned_by_name, h.assigned_at
+         FROM case_handlers h
+         JOIN officers o ON o.id = h.officer_id
+         LEFT JOIN officers b ON b.id = h.assigned_by
+         WHERE h.case_id = ?",
+    )
+    .bind(case_id)
+    .fetch_optional(pool)
+    .await
+}
+
+/// Every case with an officer handling it, for the lists.
+pub async fn handlers(pool: &SqlitePool) -> Result<Vec<CaseHandler>, sqlx::Error> {
+    sqlx::query_as::<_, CaseHandler>(
+        "SELECT h.case_id, h.officer_id, o.name AS officer_name, o.rank AS officer_rank,
+                b.name AS assigned_by_name, h.assigned_at
+         FROM case_handlers h
+         JOIN officers o ON o.id = h.officer_id
+         LEFT JOIN officers b ON b.id = h.assigned_by",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Who may change the handler: anyone when nobody has the case, otherwise the officer handling it or an administrator.
+pub async fn may_assign(pool: &SqlitePool, case_id: &str, actor: &super::sessions::Actor) -> Result<bool, sqlx::Error> {
+    Ok(actor.role == "admin" || match handler_of(pool, case_id).await? {
+        None => true,
+        Some(h) => h.officer_id == actor.officer_id,
+    })
+}
+
+pub async fn assign(pool: &SqlitePool, case_id: &str, officer_id: &str, by: &str) -> Result<(), sqlx::Error> {
+    let now = chrono::Utc::now().timestamp_millis();
+    sqlx::query(
+        "INSERT INTO case_handlers (case_id, officer_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(case_id) DO UPDATE SET officer_id = excluded.officer_id, assigned_by = excluded.assigned_by, assigned_at = excluded.assigned_at",
+    )
+    .bind(case_id)
+    .bind(officer_id)
+    .bind(by)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}

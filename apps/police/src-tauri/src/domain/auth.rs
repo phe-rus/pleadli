@@ -24,6 +24,9 @@ use super::officers::{self, Officer};
 use super::sessions::{self, Actor};
 use super::time::now_ms;
 
+/// One officer on the sign-in list.
+type SignInRow = (String, String, Option<String>, Option<String>, Option<String>);
+
 const MAX_WRONG: u32 = 5;
 const SLOW_MS: i64 = 30_000;
 
@@ -293,7 +296,7 @@ pub struct SignInPerson {
 /// names and ranks: nothing that helps guess the secret.
 pub async fn sign_in_people(pool: &SqlitePool) -> Result<Vec<SignInPerson>, DomainError> {
     let mode = installation::effective_auth_mode(pool).await?;
-    let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>)> =
+    let rows: Vec<SignInRow> =
         sqlx::query_as("SELECT id, name, rank, badge_number, totp_secret FROM officers WHERE active = 1 AND password_hash IS NOT NULL ORDER BY name").fetch_all(pool).await?;
     Ok(rows
         .into_iter()

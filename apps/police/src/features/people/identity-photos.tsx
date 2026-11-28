@@ -198,7 +198,7 @@ export function IdentityCapture({ personId, open, onOpenChange, angles = ORDER }
   const next = () => (step + 1 < steps.length ? (setStill(null), setStep(step + 1)) : onOpenChange(false))
 
   return (
-    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} className="w-[min(100%,34rem)] gap-4 overflow-y-auto p-5">
+    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} className="gap-4 overflow-y-auto p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col">
             <DialogTitle className="text-base">{phone ? m["identity.phone_title"]() : labelOf(angle)}</DialogTitle>
@@ -357,7 +357,7 @@ export function IdentityPhotos({ personId, attachments }: { personId: string; at
       {capture && <IdentityCapture personId={personId} open onOpenChange={(o) => !o && setCapture(null)} angles={capture} />}
 
       {viewing && (
-        <ContentSheet open onOpenChange={(o) => !o && setViewing(null)} className="w-[min(100%,34rem)] gap-4 overflow-y-auto p-5">
+        <ContentSheet open onOpenChange={(o) => !o && setViewing(null)} className="gap-4 overflow-y-auto p-5">
             <DialogTitle className="text-base">{labelOf(viewing)}</DialogTitle>
             <AngleImage attachment={byAngle.get(viewing)} angle={viewing} className="aspect-[3/4] w-full rounded-2xl" />
             <div className="flex justify-center gap-1.5">

@@ -179,7 +179,7 @@ export function FileViewer({
       onOpenChange={onOpenChange}
       showCloseButton={false}
       data-print-viewer
-      className={cn('gap-3 p-3 transition-all print:static print:h-auto print:w-auto print:max-w-none print:p-0 print:shadow-none', full ? 'w-full' : 'w-[min(100%,64rem)]')}
+      className={cn('gap-3 p-3 transition-all print:static print:h-auto print:w-auto print:max-w-none print:p-0 print:shadow-none', full && 'w-full')}
     >
         <div className="flex items-center justify-between gap-2 px-1 print:hidden">
           <div className="flex min-w-0 flex-col">

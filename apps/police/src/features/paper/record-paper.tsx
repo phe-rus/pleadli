@@ -79,7 +79,7 @@ export function RecordPaper({
  * over Finder: large, scrolling, closed with Escape. */
 export function PaperWindow({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: ReactNode }) {
   return (
-    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} data-print-viewer className="w-[min(100%,64rem)] print:h-auto print:overflow-visible">
+    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} data-print-viewer className="print:h-auto print:overflow-visible">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-4 py-2.5 print:hidden">
           <ContentSheetTitle className="truncate text-base font-medium">{title}</ContentSheetTitle>
           <Button size="icon-sm" variant="ghost" onClick={() => onOpenChange(false)} aria-label={m["viewer.close"]()} title={m["viewer.close"]()}>

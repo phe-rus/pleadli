@@ -892,7 +892,9 @@ async fn create_case_handler(
 ) -> Result<Json<Case>, ApiError> {
     input.actor_id = Some(actor.officer_id.clone());
     let hidden = cases::hidden_case_ids(&state.pool, &actor).await.map_err(internal_error)?;
-    cases::create_case(&state.pool, &state.vault_root, input).await.map(|c| Json(cases::apply_access(c, &hidden))).map_err(internal_error)
+    let made = cases::create_case(&state.pool, &state.vault_root, input).await.map_err(internal_error)?;
+    let _ = cases::assign(&state.pool, &made.id, &actor.officer_id, &actor.officer_id).await;
+    Ok(Json(cases::apply_access(made, &hidden)))
 }
 
 async fn update_case_handler(
@@ -938,6 +940,50 @@ async fn get_case_access_handler(
         return Err(restricted_refusal());
     }
     cases::access_list(&state.pool, &id).await.map(Json).map_err(internal_error)
+}
+
+async fn get_case_handler(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+) -> Result<Json<Option<cases::CaseHandler>>, ApiError> {
+    if !cases::can_open(&state.pool, &id, &actor).await.map_err(internal_error)? {
+        return Err(restricted_refusal());
+    }
+    cases::handler_of(&state.pool, &id).await.map(Json).map_err(internal_error)
+}
+
+async fn list_case_handlers(State(state): State<AppState>, Extension(actor): Extension<Actor>) -> Result<Json<Vec<cases::CaseHandler>>, ApiError> {
+    let hidden = cases::hidden_case_ids(&state.pool, &actor).await.map_err(internal_error)?;
+    let all = cases::handlers(&state.pool).await.map_err(internal_error)?;
+    Ok(Json(all.into_iter().filter(|h| !hidden.contains(&h.case_id)).collect()))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HandlerInput {
+    officer_id: String,
+}
+
+async fn set_case_handler(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+    Json(input): Json<HandlerInput>,
+) -> Result<Json<Option<cases::CaseHandler>>, ApiError> {
+    if !cases::can_open(&state.pool, &id, &actor).await.map_err(internal_error)? {
+        return Err(restricted_refusal());
+    }
+    if !cases::may_assign(&state.pool, &id, &actor).await.map_err(internal_error)? {
+        return Err((StatusCode::FORBIDDEN, "Only the officer handling this case, or an administrator, can hand it to someone else.".to_string()));
+    }
+    let active: Option<bool> = sqlx::query_scalar("SELECT active FROM officers WHERE id = ?").bind(&input.officer_id).fetch_optional(&state.pool).await.map_err(internal_error)?;
+    if active != Some(true) {
+        return Err((StatusCode::BAD_REQUEST, "Choose an officer who is on the station's list.".to_string()));
+    }
+    cases::assign(&state.pool, &id, &input.officer_id, &actor.officer_id).await.map_err(internal_error)?;
+    let _ = crate::domain::audit::log_event(&state.pool, &actor, "assign case", Some(("case", &id)), Some(&input.officer_id)).await;
+    cases::handler_of(&state.pool, &id).await.map(Json).map_err(internal_error)
 }
 
 async fn list_case_people_handler(
@@ -989,6 +1035,9 @@ struct PrintInput {
     /** How it is leaving: print, pdf, word or opened. Leaving it out records the wording only. */
     via: Option<String>,
 }
+
+/// A paper that exists but has not left the application: kind, id, case reference, title, made at, its case.
+type MadePaperRow = (String, String, Option<String>, String, i64, Option<String>);
 
 /// A paper is leaving the station: its wording is recorded under the code printed on it.
 async fn stamp_paper(State(state): State<AppState>, Extension(actor): Extension<crate::domain::sessions::Actor>, Json(input): Json<PrintInput>) -> Result<Json<pleadli_node_core::paper::Stamp>, ApiError> {
@@ -1076,7 +1125,7 @@ async fn paper_library(State(state): State<AppState>, Extension(actor): Extensio
     }
     // Papers that exist but have not left the application yet: they belong in Documents from the moment they are made,
     // not only once someone prints or saves them.
-    let made: Vec<(String, String, Option<String>, String, i64, Option<String>)> = sqlx::query_as(
+    let made: Vec<MadePaperRow> = sqlx::query_as(
         "SELECT 'case', k.id, k.reference, 'Case file ' || k.reference, k.created_at, k.id FROM cases k
          UNION ALL
          SELECT 'statement', s.id, c.reference, 'Statement of ' || p.first_name || ' ' || p.last_name, s.created_at, s.case_id
@@ -1770,6 +1819,8 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
         .route("/cases", post(create_case_handler).get(list_cases_handler))
         .route("/cases/{id}", put(update_case_handler))
         .route("/cases/{id}/people", get(list_case_people_handler))
+        .route("/cases/{id}/handler", get(get_case_handler).put(set_case_handler))
+        .route("/case-handlers", get(list_case_handlers))
         .route("/cases/{id}/access", get(get_case_access_handler))
         .route("/cases/{id}/workspace", get(get_case_workspace_handler))
         .route("/cases/{id}/export/{format}", get(export_case_document_handler))
@@ -1989,7 +2040,7 @@ mod tests {
         assert_eq!(call(&app, Method::GET, "/api/custody", None).await.0, StatusCode::OK);
         let entry = json!({ "category": "general", "content": "Trail test", "personId": null });
         assert_eq!(call(&app, Method::POST, "/api/station-diary", Some(entry)).await.0, StatusCode::OK);
-        assert_eq!(call(&app, Method::POST, "/api/cases", Some(json!({}))).await.0.is_success(), false, "a rejected write is not an event");
+        assert!(!call(&app, Method::POST, "/api/cases", Some(json!({}))).await.0.is_success(), "a rejected write is not an event");
 
         let (status, rows) = call(&app, Method::GET, "/api/audit", None).await;
         assert_eq!(status, StatusCode::OK);

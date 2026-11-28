@@ -23,6 +23,11 @@ use sqlx::SqlitePool;
 
 use super::rules;
 
+/// One person in custody as the attention query reads them.
+type CustodyRow = (String, String, Option<String>, Option<String>, i64, bool, Option<i64>, String, String);
+/// One referral as the attention query reads it.
+type ReferralRow = (String, String, i64, Option<String>, Option<String>);
+
 const HOUR_MS: i64 = 3_600_000;
 
 /// How close to the legal limit a person in the cells is called "due". One number for every screen and for what is
@@ -170,7 +175,7 @@ pub async fn compute(pool: &SqlitePool, hidden: &[String]) -> Result<Attention, 
     let hidden: HashSet<&str> = hidden.iter().map(String::as_str).collect();
 
     // Custody.
-    let custody_rows: Vec<(String, String, Option<String>, Option<String>, i64, bool, Option<i64>, String, String)> = sqlx::query_as(
+    let custody_rows: Vec<CustodyRow> = sqlx::query_as(
         "SELECT cr.id, cr.person_id, cr.case_id, c.reference, cr.arrested_at, cr.cross_jurisdiction_transfer, cr.transferred_at, p.last_name, p.first_name
          FROM custody_records cr JOIN people p ON p.id = cr.person_id LEFT JOIN cases c ON c.id = cr.case_id
          WHERE cr.status = 'in_custody'",
@@ -200,7 +205,7 @@ pub async fn compute(pool: &SqlitePool, hidden: &[String]) -> Result<Attention, 
     custody.sort_by_key(|c| c.deadline);
 
     // The latest referral to the DPP, per case.
-    let referral_rows: Vec<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
+    let referral_rows: Vec<ReferralRow> = sqlx::query_as(
         "SELECT case_id, status, referred_at, destination_name, officer_name FROM referrals WHERE destination_type = 'dpp' ORDER BY referred_at ASC, created_at ASC",
     )
     .fetch_all(pool)
@@ -232,7 +237,7 @@ pub async fn compute(pool: &SqlitePool, hidden: &[String]) -> Result<Attention, 
         let Some(case_id) = case_id else { continue };
         // The office sends only the witnesses still to serve, so its latest minute for the hearing it last sat is the
         // one that stands.
-        if minute_by_case.get(&case_id).map_or(true, |(_, m)| minute.heard_at >= m.heard_at) {
+        if minute_by_case.get(&case_id).is_none_or(|(_, m)| minute.heard_at >= m.heard_at) {
             minute_by_case.insert(case_id, (id, minute));
         }
     }

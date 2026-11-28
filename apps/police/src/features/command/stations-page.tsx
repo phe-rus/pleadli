@@ -175,7 +175,7 @@ export function StationsPage() {
 
       <DataTable aria-label={m["common.stations"]()} data={stations} columns={columns} getRowId={(row) => row.id} emptyMessage={m["command.empty_table"]()} searchPlaceholder={m["command.search_stations"]()} />
 
-      <ContentSheet open={code !== null} onOpenChange={(open) => !open && setCode(null)} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
+      <ContentSheet open={code !== null} onOpenChange={(open) => !open && setCode(null)} className="gap-4 overflow-y-auto p-5">
           <DialogTitle>{m["command.code_title"]({ station: code?.station ?? '' })}</DialogTitle>
           <DialogDescription>
             {m["command.code_description"]({ expires: code ? format(code.expiresAt, 'PP p') : '' })}
@@ -191,7 +191,7 @@ export function StationsPage() {
 function RosterDialog({ station, onClose }: { station: StationView | null; onClose: () => void }) {
   const { data: roster } = useRoster(station?.id ?? null)
   return (
-    <ContentSheet open={station !== null} onOpenChange={(open) => !open && onClose()} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
+    <ContentSheet open={station !== null} onOpenChange={(open) => !open && onClose()} className="gap-4 overflow-y-auto p-5">
         <DialogTitle>{m["command.roster_title"]({ station: station?.name ?? '' })}</DialogTitle>
         <DialogDescription>{m["command.roster_description"]({ when: station?.reportedAt ? `, ${formatDistanceToNowStrict(station.reportedAt, { addSuffix: true })}` : '' })}</DialogDescription>
         {!roster || roster.length === 0 ? (

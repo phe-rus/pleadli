@@ -1404,7 +1404,12 @@
     "glance_not_booked": "Nommé dans cette affaire, pas encore placé en garde à vue :",
     "glance_book_in": "Placer {name} en garde à vue",
     "glance_needed": "Déclaration encore attendue de :",
-    "glance_optional": "Autres déclarations possibles :"
+    "glance_optional": "Autres déclarations possibles :",
+    "handled_by": "Dossier suivi par",
+    "handled_since": "depuis le {date}",
+    "nobody_handling": "Personne ne suit encore ce dossier.",
+    "take_case": "Prendre ce dossier",
+    "hand_over": "Transmettre"
   },
   "legal_page": {
     "back": "Retour aux Procès-verbaux et formulaires",

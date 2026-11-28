@@ -39,7 +39,7 @@ type ContentSheetProps = {
 } & Omit<DialogPrimitive.Popup.Props, "className" | "children">
 
 /**
- * A large panel over the work area, beside the sidebar and not over it. Unlike a dialog it is not
+ * A large panel anchored to the right edge of the window, 80% of its width by default and never wider than the space beside the sidebar. Unlike a dialog it is not
  * dismissed by a click outside it (an accidental click must not close a paper someone is reading or
  * writing); it closes with Escape or the panel's own Close button.
  */
@@ -55,9 +55,9 @@ function ContentSheet({ open, onOpenChange, className, children, showCloseButton
         />
         <DialogPrimitive.Popup
           data-slot="content-sheet"
-          style={{ left: edge }}
+          style={{ maxWidth: `calc(100vw - ${edge}px)` }}
           className={cn(
-            "fixed inset-y-0 right-0 z-50 flex flex-col overflow-hidden border-l border-border bg-popover text-xs/relaxed text-popover-foreground shadow-xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-right-8 data-open:fade-in-0 data-closed:animate-out data-closed:slide-out-to-right-8 data-closed:fade-out-0",
+            "fixed inset-y-0 right-0 left-auto z-50 flex w-[80vw] flex-col overflow-hidden border-l border-border bg-popover text-xs/relaxed text-popover-foreground shadow-xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-right-8 data-open:fade-in-0 data-closed:animate-out data-closed:slide-out-to-right-8 data-closed:fade-out-0",
             className
           )}
           {...props}

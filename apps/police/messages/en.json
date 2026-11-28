@@ -1404,7 +1404,12 @@
     "glance_not_booked": "Named in this case, not yet booked in:",
     "glance_book_in": "Book {name} in",
     "glance_needed": "Statement still needed from:",
-    "glance_optional": "Other statements you can take:"
+    "glance_optional": "Other statements you can take:",
+    "handled_by": "Handled by",
+    "handled_since": "since {date}",
+    "nobody_handling": "Nobody is handling this case yet.",
+    "take_case": "Take this case",
+    "hand_over": "Hand over"
   },
   "legal_page": {
     "back": "Back to Charge Sheets & Forms",

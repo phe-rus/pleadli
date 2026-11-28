@@ -2,7 +2,8 @@ import * as m from '@/paraglide/messages'
 import { PanelButton } from '@/components/add-panel'
 import { EmptyNote } from '@/components/planned'
 import { caseFolders, isCaseFolder, type CaseFolder } from '@/data/navigationItems'
-import { CaseForm, casesOptions, inCaseFolder, useCases } from '@/features/cases'
+import { CaseForm, casesOptions, inCaseFolder, listCaseHandlers, useCases } from '@/features/cases'
+import { useQuery } from '@tanstack/react-query'
 import { attentionOptions, useAttention } from '@/features/attention'
 import { format } from '@/lib/date'
 import { BinocularsIcon, Search01Icon } from '@hugeicons/core-free-icons'
@@ -48,6 +49,8 @@ function RouteComponent() {
   const { view = 'all' } = Route.useSearch()
   const navigate = useNavigate()
   const { data: cases } = useCases('')
+  const { data: handlers = [] } = useQuery({ queryKey: ['cases', 'handlers'], queryFn: listCaseHandlers })
+  const handlerOf = (id: string) => handlers.find((h) => h.caseId === id)?.officerName
   const { data: attention } = useAttention()
   const [query, setQuery] = useState('')
 
@@ -118,7 +121,7 @@ function RouteComponent() {
                       {c.restricted && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{m["cases.restricted_tag"]()}</span>}
                     </span>
                   }
-                  detail={c.canView ? [...new Set([c.summary, c.incidentSummary].filter(Boolean))].join(' · ') : m["cases.restricted_hidden"]()}
+                  detail={c.canView ? [...new Set([c.summary, c.incidentSummary, handlerOf(c.id)].filter(Boolean))].join(' · ') : m["cases.restricted_hidden"]()}
                   value={
                     <span className="flex flex-col items-end text-xs leading-tight">
                       <span>{format(c.createdAt, 'd MMM yyyy')}</span>

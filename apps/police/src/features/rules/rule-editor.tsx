@@ -42,7 +42,7 @@ export function RuleEditor({ rule, open, onOpenChange }: { rule: Rule; open: boo
   }
 
   return (
-    <ContentSheet open={open} onOpenChange={onOpenChange} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
+    <ContentSheet open={open} onOpenChange={onOpenChange} className="gap-4 overflow-y-auto p-5">
         <DialogHeader>
           <DialogTitle>{m["rules.edit_title"]()}</DialogTitle>
           <DialogDescription>{rule.title}. {m["rules.edit_hint"]()}</DialogDescription>

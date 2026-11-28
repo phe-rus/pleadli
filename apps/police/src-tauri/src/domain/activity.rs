@@ -216,7 +216,7 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
     handover_items.truncate(PER_DOMAIN_CAP);
     items.extend(handover_items);
 
-    items.sort_by(|a, b| b.occurred_at.cmp(&a.occurred_at));
+    items.sort_by_key(|i| std::cmp::Reverse(i.occurred_at));
     items.truncate(TOTAL_CAP);
 
     Ok(items)

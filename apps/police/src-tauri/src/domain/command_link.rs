@@ -20,6 +20,9 @@ use super::error::DomainError;
 use super::sessions::Actor;
 use super::time::now_ms;
 
+/// One officer as the station reports them to its command.
+type RosterRow = (String, Option<String>, Option<String>, Option<String>, String, bool);
+
 const HEARTBEAT_MS: i64 = 5 * 60_000;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -170,7 +173,7 @@ pub async fn build_report(pool: &SqlitePool) -> Result<Value, sqlx::Error> {
     let open_cases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cases WHERE status = 'open'").fetch_one(pool).await?;
     let referrals: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals WHERE status = 'pending'").fetch_one(pool).await?;
     let on_duty: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM duty_assignments WHERE shift_start <= ?1 AND shift_end >= ?1").bind(now).fetch_one(pool).await?;
-    let roster: Vec<(String, Option<String>, Option<String>, Option<String>, String, bool)> =
+    let roster: Vec<RosterRow> =
         sqlx::query_as("SELECT name, rank, post, badge_number, role, active FROM officers ORDER BY name").fetch_all(pool).await?;
     let officers_active = roster.iter().filter(|o| o.5).count();
 

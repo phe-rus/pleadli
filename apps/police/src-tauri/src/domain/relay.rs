@@ -28,6 +28,9 @@ use sqlx::SqlitePool;
 use super::error::DomainError;
 use super::exchange;
 
+/// One receipt read back from the relay.
+type ReceiptRow = (String, Option<String>, Option<String>, Option<String>);
+
 const EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 /// A little under the relay's 25 MB, for the envelope.
 const MAX_PACKAGE: usize = 24 * 1024 * 1024;
@@ -155,7 +158,7 @@ impl Relay {
         .map(|(id, office, reference, state, why)| (id, (office, reference, state, why)))
         .collect();
         let mut answers: HashMap<String, (String, Option<String>, Option<String>)> = HashMap::new();
-        let receipts: Vec<(String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        let receipts: Vec<ReceiptRow> = sqlx::query_as(
             "SELECT in_reply_to, json_extract(payload, '$.outcome'), json_extract(payload, '$.reason'), json_extract(payload, '$.dppReference') FROM exchange_incoming WHERE kind = 'receipt' AND in_reply_to IS NOT NULL ORDER BY received_at",
         )
         .fetch_all(&self.pool)

@@ -53,3 +53,25 @@ export async function exportCaseDocument(id: string, format: DocumentFormat, ref
   window.open(`${DEV_SERVER_URL}/cases/${encodeURIComponent(id)}/export/${format}`, '_blank')
   return true
 }
+
+export const caseHandlerSchema = z.object({
+  caseId: z.string(),
+  officerId: z.string(),
+  officerName: z.string(),
+  officerRank: z.string().nullable(),
+  assignedByName: z.string().nullable(),
+  assignedAt: z.number(),
+})
+export type CaseHandler = z.infer<typeof caseHandlerSchema>
+
+export async function getCaseHandler(caseId: string) {
+  return caseHandlerSchema.nullable().parse(await api(`/cases/${encodeURIComponent(caseId)}/handler`))
+}
+
+export async function listCaseHandlers() {
+  return z.array(caseHandlerSchema).parse(await api('/case-handlers'))
+}
+
+export async function setCaseHandler(caseId: string, officerId: string) {
+  return caseHandlerSchema.nullable().parse(await api(`/cases/${encodeURIComponent(caseId)}/handler`, { method: 'PUT', body: JSON.stringify({ officerId }) }))
+}
