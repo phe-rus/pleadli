@@ -1660,7 +1660,18 @@
     "starter_court": "Documents du tribunal",
     "starter_forms": "Formulaires et modèles",
     "starter_circulars": "Circulaires et ordres",
-    "starter_reference": "Lois et guides"
+    "starter_reference": "Lois et guides",
+    "locked": "Protégé",
+    "changed_outside": "Modifié hors de Pleadli",
+    "new_folder_title": "Nouveau dossier",
+    "rename_title": "Renommer",
+    "show_folder": "Afficher dans le dossier",
+    "review": "Examiner la modification",
+    "review_title": "Ce document a été modifié hors de Pleadli",
+    "review_body": "Quelqu'un a modifié ce fichier dans un autre programme. Choisissez ce que le poste conserve. Rien n'est supprimé : votre modification est toujours conservée.",
+    "review_keep_mine": "Garder le fichier modifié",
+    "review_use_app": "Utiliser la version enregistrée",
+    "review_keep_both": "Garder les deux"
   },
   "files": {
     "open_case": "Ouvrir le dossier",

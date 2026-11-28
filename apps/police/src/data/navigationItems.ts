@@ -95,11 +95,12 @@ export const policeNav: readonly NavItem[] = [
   // Cases are drawn as folders by the sidebar itself (see caseFolders).
   { get label() { return m["nav.cases"]() }, icon: BinocularsIcon, to: '/investigations' },
 
-  // The records a case gathers, each a register across all cases.
-  { get label() { return m["nav.statements"]() }, icon: Mic01Icon, to: '/statements', section: 'cases' },
-  { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence', section: 'cases' },
-  { get label() { return m["nav.charge_sheets"]() }, icon: File02Icon, to: '/legal-forms', section: 'cases' },
-  { get label() { return m["nav.referrals"]() }, icon: Share08Icon, to: '/referrals', section: 'cases' },
+  // The papers a case gathers. Each opens from the case (Papers tab) and is found across cases in Documents,
+  // so none is a sidebar place; the entry exists so an open one has a titled tab and an icon.
+  { get label() { return m["nav.statements"]() }, icon: Mic01Icon, to: '/statements' },
+  { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence' },
+  { get label() { return m["nav.charge_sheets"]() }, icon: File02Icon, to: '/legal-forms' },
+  { get label() { return m["nav.referrals"]() }, icon: Share08Icon, to: '/referrals' },
   { get label() { return m["nav.medical"]() }, icon: StethoscopeIcon, to: '/medical' },
 
   // The station is one place with six tabs (see features/station-desk). Its other

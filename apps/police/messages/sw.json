@@ -1660,7 +1660,18 @@
     "starter_court": "Nyaraka za mahakama",
     "starter_forms": "Fomu na violezo",
     "starter_circulars": "Nyaraka na maagizo",
-    "starter_reference": "Sheria na miongozo"
+    "starter_reference": "Sheria na miongozo",
+    "locked": "Imefungwa",
+    "changed_outside": "Imebadilishwa nje ya Pleadli",
+    "new_folder_title": "Folda mpya",
+    "rename_title": "Badilisha jina",
+    "show_folder": "Onyesha kwenye folda",
+    "review": "Kagua mabadiliko",
+    "review_title": "Waraka huu ulibadilishwa nje ya Pleadli",
+    "review_body": "Mtu amehariri faili hii kwenye programu nyingine. Chagua kituo kihifadhi nini. Hakuna kinachofutwa: mabadiliko yako daima huhifadhiwa.",
+    "review_keep_mine": "Weka faili lililohaririwa",
+    "review_use_app": "Tumia toleo lililohifadhiwa",
+    "review_keep_both": "Weka yote mawili"
   },
   "files": {
     "open_case": "Fungua kesi",

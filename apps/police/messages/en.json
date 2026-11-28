@@ -1660,7 +1660,18 @@
     "starter_court": "Court documents",
     "starter_forms": "Forms and templates",
     "starter_circulars": "Circulars and orders",
-    "starter_reference": "Laws and guides"
+    "starter_reference": "Laws and guides",
+    "locked": "Kept locked",
+    "changed_outside": "Changed outside Pleadli",
+    "new_folder_title": "New folder",
+    "rename_title": "Rename",
+    "show_folder": "Show in folder",
+    "review": "Review the change",
+    "review_title": "This paper was changed outside Pleadli",
+    "review_body": "Someone edited this file in another program. Choose what the station keeps. Nothing is deleted: your edit is always kept somewhere.",
+    "review_keep_mine": "Keep the edited file",
+    "review_use_app": "Use the saved version",
+    "review_keep_both": "Keep both"
   },
   "files": {
     "open_case": "Open the case",

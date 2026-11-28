@@ -194,13 +194,8 @@ async fn folder_of(pool: &SqlitePool, entity_type: &str, entity_id: &str) -> Res
                 None => vault_root.join("evidence"),
             }
         }
-        "library" => {
-            let mut dir = vault_root.join("library");
-            for crumb in crate::domain::library::crumbs(pool, entity_id).await.map_err(AttachmentError::Vault)? {
-                dir = dir.join(sanitize_folder_name(&crumb.name));
-            }
-            dir
-        }
+        // Files an earlier version filed in its own library tables; the Library now reads the records folder.
+        "library" => vault_root.join("library"),
         // An officer's own signature, kept sealed beside the rest of the vault and shown in no file listing.
         "officer_signature" => vault_root.join("signatures"),
         "incident" => vault_root.join("incidents"),
@@ -563,7 +558,7 @@ pub async fn list_vault_directory(pool: &SqlitePool, relative_path: &str, hidden
     let mut files = Vec::new();
     let mut folder_cache: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for attachment in all_attachments(pool).await? {
-        if attachment.entity_type == crate::domain::library::ENTITY || attachment.entity_type == "officer_signature" {
+        if attachment.entity_type == "library" || attachment.entity_type == "officer_signature" {
             continue;
         }
         if !crate::domain::cases::may_see_entity(pool, &attachment.entity_type, &attachment.entity_id, hidden).await? {

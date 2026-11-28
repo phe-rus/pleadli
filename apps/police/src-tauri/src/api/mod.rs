@@ -1765,6 +1765,8 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
         .route("/records/found", get(records::found))
         .route("/records/restore", post(records::restore))
         .route("/library", get(library::list))
+        .route("/library/file", get(library::file))
+        .route("/library/review", post(library::review))
         .route("/library/search", get(library::search))
         .route("/library/folders", post(library::create_folder))
         .route("/library/rename", post(library::rename))

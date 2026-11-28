@@ -28,6 +28,8 @@ pub mod paper;
 #[cfg(feature = "records")]
 pub mod records;
 #[cfg(feature = "records")]
+pub mod library_fs;
+#[cfg(feature = "records")]
 pub mod records_db;
 pub mod site;
 pub mod timezone;

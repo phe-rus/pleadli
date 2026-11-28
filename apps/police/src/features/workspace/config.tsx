@@ -81,24 +81,19 @@ const useNav = (): NavModel => {
   const open = openId ? cases?.find((c) => c.id === openId) : undefined
   const inSection = (id: string) => items.filter((item) => item.section === id).map(rowOf)
   const today = items.find((item) => item.to === '/' && item.section === 'main')!
+  // One place for every case: where each stands is shown on the case, and filtered on the page.
+  const caseRows: NavRow[] = [
+    { id: 'cases', to: '/investigations', label: m["nav.cases"](), icon: BinocularsIcon, match: ({ pathname }) => pathname === '/investigations' },
+    ...(open ? [{ id: `case:${open.id}`, to: `/investigations/${open.id}`, label: `${m["nav.investigation"]()} ${open.reference.split(" ").slice(-2).join(" ")}`, icon: BinocularsIcon, match: ({ pathname }: { pathname: string }) => pathname.startsWith(`/investigations/${open.id}`) }] : []),
+  ]
+  // The cases sit right after the front desk, where a complaint becomes one; the station stays at the foot.
+  const main = inSection('main').filter((row) => row.to !== '/')
+  main.splice(1, 0, ...caseRows)
   return {
     today: rowOf(today),
     sections: [
-      { id: 'main', rows: inSection('main').filter((row) => row.to !== '/') },
-      ...sectionsFor(mode).map((section) =>
-        section.id === 'cases'
-          ? {
-              id: section.id,
-              label: section.label,
-              // One place for every case: where each stands is shown on the case, and filtered on the page.
-              rows: [
-                { id: 'cases', to: '/investigations', label: m["nav.cases"](), icon: BinocularsIcon, match: ({ pathname }: { pathname: string }) => pathname === '/investigations' },
-                ...(open ? [{ id: `case:${open.id}`, to: `/investigations/${open.id}`, label: `${m["nav.investigation"]()} ${open.reference.split(" ").slice(-2).join(" ")}`, icon: BinocularsIcon, match: ({ pathname }: { pathname: string }) => pathname.startsWith(`/investigations/${open.id}`) }] : []),
-                ...inSection('cases'),
-              ],
-            }
-          : { id: section.id, label: section.label, rows: inSection(section.id) },
-      ),
+      { id: 'main', rows: main },
+      ...sectionsFor(mode).filter((s) => s.id !== 'cases').map((section) => ({ id: section.id, label: section.label, rows: inSection(section.id) })),
     ],
   }
 }
