@@ -694,7 +694,14 @@
     "active": "Actuellement à ce poste (désactivé pour un agent parti)",
     "submit": "Ajouter l'agent",
     "not_on_books": "Quelqu'un qui n'est pas dans les effectifs du poste",
-    "admin_needs_password": "Un administrateur a besoin de son propre mot de passe."
+    "admin_needs_password": "Un administrateur a besoin de son propre mot de passe.",
+    "pin": "Code PIN",
+    "new_pin": "Nouveau code PIN",
+    "keep_pin": "Laisser vide pour garder le code actuel",
+    "pin_placeholder": "Six chiffres",
+    "pin_hint": "Six chiffres. C'est ainsi que l'agent se connecte à ce poste.",
+    "pin_needed": "Donnez un code PIN à l'agent pour qu'il puisse se connecter à ce poste.",
+    "pin_six": "Le code PIN compte exactement 6 chiffres."
   },
   "backup": {
     "responding": "{name} répond.",
@@ -1393,7 +1400,9 @@
     "glance_take_from": "Recueillir la déposition de {name} ({role})",
     "glance_add": "Ajouter à cette affaire :",
     "glance_not_booked": "Nommé dans cette affaire, pas encore placé en garde à vue :",
-    "glance_book_in": "Placer {name} en garde à vue"
+    "glance_book_in": "Placer {name} en garde à vue",
+    "glance_needed": "Déclaration encore attendue de :",
+    "glance_optional": "Autres déclarations possibles :"
   },
   "legal_page": {
     "back": "Retour aux Procès-verbaux et formulaires",
@@ -1604,7 +1613,8 @@
     "due": "{count} proches du délai ou au-delà",
     "view": "Afficher",
     "in_the_cells": "Dans les cellules",
-    "all_records": "Tous les dossiers"
+    "all_records": "Tous les dossiers",
+    "earlier": "Dossiers antérieurs"
   },
   "library": {
     "filed": "Gardé par Pleadli",
@@ -1717,14 +1727,16 @@
     "more": "Plus",
     "view": "Afficher",
     "subtitle": "Les pièces que la station a préparées, imprimées et envoyées, et chaque fichier joint à ses dossiers.",
-    "papers": "Imprimés",
+    "papers": "Pièces",
     "files": "Tous les fichiers",
     "station_folder": "Dossier du poste",
     "station_folder_about": "Les enregistrements du poste sous forme de fichiers sur cet ordinateur, tenus à jour avec la base de données.",
     "search_papers": "Rechercher des documents par titre, référence ou code",
     "search_files": "Rechercher des fichiers par nom",
-    "no_papers": "Rien n'a encore été imprimé. Un document apparaît ici une fois imprimé ou enregistré en Word.",
-    "no_files": "Aucune photo, numérisation ni fichier n'a encore été joint à un enregistrement."
+    "no_papers": "Aucune pièce pour l'instant. Une déclaration, une pièce à conviction, un acte d'accusation, un renvoi ou un formulaire médical apparaît ici dès sa création.",
+    "no_files": "Aucune photo, numérisation ni fichier n'a encore été joint à un enregistrement.",
+    "printed": "Imprimé",
+    "not_printed": "Non imprimé"
   },
   "people_page": {
     "lead": "Trouvez une personne, ou ajoutez-en une si elle n'est pas encore connue du système.",

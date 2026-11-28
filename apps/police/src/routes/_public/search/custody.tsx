@@ -25,15 +25,11 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { PaperField, SignatureLine } from '@pleadli/paper'
 import { Group, GroupRow } from '@pleadli/ui/grouped'
 import { cn } from '@pleadli/ui/lib/utils'
-import { Segmented } from '@pleadli/ui/segmented'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
-type View = 'cells' | 'all'
-
 export const Route = createFileRoute('/_public/search/custody')({
-  validateSearch: (search: Record<string, unknown>): { open?: string; view?: View } => ({
+  validateSearch: (search: Record<string, unknown>): { open?: string } => ({
     ...(typeof search.open === 'string' ? { open: search.open } : {}),
-    ...(search.view === 'all' ? { view: 'all' as const } : {}),
   }),
   loader: async ({ context }) => {
     await Promise.all([context.queryClient.query({ ...custodyRecordsOptions(''), staleTime: 'static' }), context.queryClient.query({ ...bondsOptions(''), staleTime: 'static' })])
@@ -118,17 +114,18 @@ function CustodyPaper({ record }: { record: CustodyRecord }) {
  * person turns red only when near it or past it.
  */
 function RouteComponent() {
-  const { open, view = 'cells' } = Route.useSearch()
+  const { open } = Route.useSearch()
   const navigate = useNavigate()
   const { data: records } = useCustodyRecords('')
-  const setOpen = (id: string | null) => void navigate({ to: '/search/custody', search: { ...(view === 'all' ? { view } : {}), ...(id ? { open: id } : {}) }, replace: true })
+  const setOpen = (id: string | null) => void navigate({ to: '/search/custody', search: id ? { open: id } : {}, replace: true })
 
   const inCells = records
     .filter((r) => r.status === 'in_custody')
     .map((record) => ({ record, limit: custodyCompliance(record) }))
     .sort((a, b) => a.limit.deadline - b.limit.deadline)
   const due = inCells.filter(({ limit }) => limit.isOverdue || limit.hoursRemaining <= NEAR_HOURS).length
-  const current = view === 'cells' && open ? records.find((r) => r.id === open) : undefined
+  const earlier = records.filter((r) => r.status !== 'in_custody')
+  const current = open ? records.find((r) => r.id === open) : undefined
 
   return (
     <article className="page">
@@ -141,15 +138,6 @@ function RouteComponent() {
           </p>
         </div>
         <div className="page-actions">
-          <Segmented
-            label={m["custody_page.view"]()}
-            value={view}
-            onChange={(v) => void navigate({ to: '/search/custody', search: v === 'all' ? { view: v } : {}, replace: true })}
-            items={[
-              { value: 'cells', label: m["custody_page.in_the_cells"]() },
-              { value: 'all', label: m["custody_page.all_records"]() },
-            ]}
-          />
           <PanelButton label={m["custody_page.new"]()} title={m["custody_page.new"]()} description={m["custody_page.new_desc"](custodyLimits())} variant="default">
             {({ close, setDirty }) => <CustodyRecordForm onSuccess={close} onDirtyChange={setDirty} />}
           </PanelButton>
@@ -158,47 +146,50 @@ function RouteComponent() {
 
       <CellsTabs active="custody" />
 
-      {view === 'cells' ? (
-        inCells.length === 0 ? (
-          <EmptyNote icon={<HugeiconsIcon icon={CheckmarkCircle02Icon} />}>{m["custody.nobody"]()}</EmptyNote>
-        ) : (
-          <Group>
-            {inCells.map(({ record, limit }) => {
-              const past = limit.isOverdue
-              const near = !past && limit.hoursRemaining <= NEAR_HOURS
-              return (
-                <GroupRow
-                  key={record.id}
-                  icon={<CellsFace personId={record.personId} name={custodyPersonName(record)} />}
-                  label={custodyPersonName(record)}
-                  detail={[m["custody.arrested_summary"]({ when: formatDistanceToNowStrict(record.arrestedAt, { addSuffix: true }) }), record.location, record.caseReference, record.legalAccess ? m["custody.legal.shown"]({ what: legalAccessLabel(record.legalAccess) + (record.legalName ? `, ${record.legalName}` : "") }) : null].filter(Boolean).join(' · ')}
-                  value={
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', past ? 'bg-destructive text-white' : near ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300' : 'text-muted-foreground')}>
-                      {past ? m["custody.past_by"]({ time: remaining(limit.hoursRemaining) }) : m["custody.left"]({ time: remaining(limit.hoursRemaining) })}
-                    </span>
-                  }
-                  chevron
-                  onClick={() => setOpen(record.id)}
-                />
-              )
-            })}
-          </Group>
-        )
+      {inCells.length === 0 ? (
+        <EmptyNote icon={<HugeiconsIcon icon={CheckmarkCircle02Icon} />}>{m["custody.nobody"]()}</EmptyNote>
       ) : (
-        <RecordList
-          items={records}
-          date={(r) => r.arrestedAt}
-          label={(r) => custodyPersonName(r)}
-          detail={(r) => [format(r.arrestedAt, 'd MMM, HH:mm'), custodyStatusLabel(r.status), r.caseReference].filter(Boolean).join(' · ')}
-          searchText={(r) => [custodyPersonName(r), r.location ?? '', r.caseReference ?? '', custodyStatusLabel(r.status)].join(' ')}
-          paper={(r) => <CustodyPaper record={r} />}
-          windowTitle={(r) => custodyPersonName(r)}
-          empty={m["custody_page.empty"]()}
-          emptyIcon={<HugeiconsIcon icon={CellsIcon} />}
-          searchPlaceholder={m["custody_page.search"]()}
-          opened={open ?? null}
-          onOpened={setOpen}
-        />
+        <Group>
+          {inCells.map(({ record, limit }) => {
+            const past = limit.isOverdue
+            const near = !past && limit.hoursRemaining <= NEAR_HOURS
+            return (
+              <GroupRow
+                key={record.id}
+                icon={<CellsFace personId={record.personId} name={custodyPersonName(record)} />}
+                label={custodyPersonName(record)}
+                detail={[m["custody.arrested_summary"]({ when: formatDistanceToNowStrict(record.arrestedAt, { addSuffix: true }) }), record.location, record.caseReference, record.legalAccess ? m["custody.legal.shown"]({ what: legalAccessLabel(record.legalAccess) + (record.legalName ? `, ${record.legalName}` : "") }) : null].filter(Boolean).join(' · ')}
+                value={
+                  <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium tabular-nums', past ? 'bg-destructive text-white' : near ? 'bg-warning/20 text-warning-foreground' : 'bg-success/15 text-success')}>
+                    {past ? m["custody.past_by"]({ time: remaining(limit.hoursRemaining) }) : m["custody.left"]({ time: remaining(limit.hoursRemaining) })}
+                  </span>
+                }
+                chevron
+                onClick={() => setOpen(record.id)}
+              />
+            )
+          })}
+        </Group>
+      )}
+
+      {earlier.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="px-1">{m["custody_page.earlier"]()}</h2>
+          <RecordList
+            items={earlier}
+            date={(r) => r.arrestedAt}
+            label={(r) => custodyPersonName(r)}
+            detail={(r) => [format(r.arrestedAt, 'd MMM, HH:mm'), custodyStatusLabel(r.status), r.caseReference].filter(Boolean).join(' · ')}
+            searchText={(r) => [custodyPersonName(r), r.location ?? '', r.caseReference ?? '', custodyStatusLabel(r.status)].join(' ')}
+            paper={(r) => <CustodyPaper record={r} />}
+            windowTitle={(r) => custodyPersonName(r)}
+            empty={m["custody_page.empty"]()}
+            emptyIcon={<HugeiconsIcon icon={CellsIcon} />}
+            searchPlaceholder={m["custody_page.search"]()}
+            opened={open ?? null}
+            onOpened={setOpen}
+          />
+        </section>
       )}
 
       {current && (

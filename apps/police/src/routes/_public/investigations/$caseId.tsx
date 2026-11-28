@@ -116,7 +116,12 @@ type TimelineEvent = { at: number; label: string }
 /** The papers a case gathers, each started from inside the case so it is
  * already attached to it. Booking someone in stays a link: custody is a
  * place of its own (Cells), not a paper of the case. */
-function AddPapers({ caseId, withArrest }: { caseId: string; withArrest?: boolean }) {
+function AddPapers({ caseId, withArrest, people = [] }: { caseId: string; withArrest?: boolean; people?: CasePerson[] }) {
+  // Prefill only what is unambiguous: one suspect to charge, one injured complainant to examine.
+  const only = (roles: string[]) => {
+    const found = people.filter((p) => roles.includes(p.role))
+    return found.length === 1 ? found[0].personId : undefined
+  }
   return (
     <div className="flex flex-wrap gap-2">
       <PanelButton label={m["investigation.next_statement"]()} title={m["statements_page.new"]()} description={m["statements_page.add_desc"]()}>
@@ -126,10 +131,10 @@ function AddPapers({ caseId, withArrest }: { caseId: string; withArrest?: boolea
         {({ close, setDirty }) => <ExhibitForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
       </PanelButton>
       <PanelButton label={m["investigation.next_medical"]()} title={m["medical.record"]()} description={m["medical.add_desc"]()}>
-        {({ close, setDirty }) => <MedicalForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
+        {({ close, setDirty }) => <MedicalForm caseId={caseId} personId={only(['complainant', 'victim'])} onSuccess={close} onDirtyChange={setDirty} />}
       </PanelButton>
       <PanelButton label={m["legal_page.new"]()} title={m["legal_page.new"]()} description={m["legal_page.add_desc"]()}>
-        {({ close, setDirty }) => <ChargeSheetForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
+        {({ close, setDirty }) => <ChargeSheetForm caseId={caseId} accusedPersonId={only(['suspect', 'accused'])} onSuccess={close} onDirtyChange={setDirty} />}
       </PanelButton>
       <PanelButton label={m["investigation.next_refer"]()} title={m["referrals.submit"]()} description={m["referrals_page.add_desc"]()}>
         {({ close, setDirty }) => <ReferralForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
@@ -163,7 +168,20 @@ function Glance({
 }) {
   const given = new Set(statements.map((s) => s.personId))
   const toBook = people.filter((p) => (p.role === 'suspect' || p.role === 'accused') && !held.has(p.personId))
-  const waiting = people.filter((p) => !given.has(p.personId))
+  // Only the complainant's account is the work the case waits on. A witness or a suspect may be asked for one, but nothing
+  // here says they owe it, so those are offered as optional rather than listed as outstanding.
+  const needed = people.filter((p) => (p.role === 'complainant' || p.role === 'victim') && !given.has(p.personId))
+  const optional = people.filter((p) => p.role !== 'complainant' && p.role !== 'victim' && !given.has(p.personId))
+  const statementButton = (p: CasePerson) => (
+    <PanelButton
+      key={p.id}
+      label={m["investigation.glance_take_from"]({ name: `${p.personFirstName} ${p.personLastName}`.trim(), role: caseRoleLabel(p.role).toLowerCase() })}
+      title={m["statements_page.new"]()}
+      description={m["statements_page.add_desc"]()}
+    >
+      {({ close, setDirty }) => <StatementForm caseId={caseId} personId={p.personId} onSuccess={close} onDirtyChange={setDirty} />}
+    </PanelButton>
+  )
   return (
     <section className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4 md:col-span-2" aria-label={m["investigation.glance_title"]()}>
       <h2 className="text-sm font-medium">{m["investigation.glance_title"]()}</h2>
@@ -175,21 +193,16 @@ function Glance({
           </div>
         ))}
       </dl>
-      {waiting.length > 0 && (
+      {needed.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">{m["investigation.glance_waiting"]()}</p>
-          <div className="flex flex-wrap gap-2">
-            {waiting.map((p) => (
-              <PanelButton
-                key={p.id}
-                label={m["investigation.glance_take_from"]({ name: `${p.personFirstName} ${p.personLastName}`.trim(), role: caseRoleLabel(p.role).toLowerCase() })}
-                title={m["statements_page.new"]()}
-                description={m["statements_page.add_desc"]()}
-              >
-                {({ close, setDirty }) => <StatementForm caseId={caseId} personId={p.personId} onSuccess={close} onDirtyChange={setDirty} />}
-              </PanelButton>
-            ))}
-          </div>
+          <p className="text-xs font-medium text-warning-foreground">{m["investigation.glance_needed"]()}</p>
+          <div className="flex flex-wrap gap-2">{needed.map(statementButton)}</div>
+        </div>
+      )}
+      {optional.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">{m["investigation.glance_optional"]()}</p>
+          <div className="flex flex-wrap gap-2">{optional.map(statementButton)}</div>
         </div>
       )}
       {toBook.length > 0 && (
@@ -211,7 +224,7 @@ function Glance({
       )}
       <div className="flex flex-col gap-2">
         <p className="text-xs text-muted-foreground">{m["investigation.glance_add"]()}</p>
-        <AddPapers caseId={caseId} withArrest={withArrest} />
+        <AddPapers caseId={caseId} withArrest={withArrest} people={people} />
       </div>
     </section>
   )
@@ -394,7 +407,7 @@ function RouteComponent() {
           ),
           papers: (
             <div className="flex flex-col gap-8 p-4">
-      <AddPapers caseId={caseId} />
+      <AddPapers caseId={caseId} people={people} />
       <CaseBinder reference={kase.reference} summary={kase.summary} statements={statements} exhibits={exhibits} chargeSheets={chargeSheets} referrals={referrals} medicalExams={medicalExams} />
 
 

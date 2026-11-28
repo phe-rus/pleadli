@@ -22,6 +22,8 @@ export type ChargeSheetFormProps = {
   onSuccess?: (chargeSheet: ChargeSheet) => void
   /** Opened from inside a case: the charge sheet starts attached to it. */
   caseId?: string
+  /** Opened from a case with one suspect: the accused starts as that person. */
+  accusedPersonId?: string
   onDirtyChange?: (dirty: boolean) => void
 }
 
@@ -31,7 +33,7 @@ function toDatetimeLocal(ms: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function ChargeSheetForm({ chargeSheet, caseId, onSuccess, onDirtyChange }: ChargeSheetFormProps) {
+export function ChargeSheetForm({ chargeSheet, caseId, accusedPersonId, onSuccess, onDirtyChange }: ChargeSheetFormProps) {
   const createChargeSheet = useCreateChargeSheet()
   const updateChargeSheet = useUpdateChargeSheet()
   const { data: cases } = useSuspenseQuery(casesOptions(''))
@@ -41,7 +43,7 @@ export function ChargeSheetForm({ chargeSheet, caseId, onSuccess, onDirtyChange 
   const form = useAppForm({
     defaultValues: {
       caseId: chargeSheet?.caseId ?? caseId ?? '',
-      accusedPersonId: chargeSheet?.accusedPersonId ?? (null as string | null),
+      accusedPersonId: chargeSheet?.accusedPersonId ?? accusedPersonId ?? (null as string | null),
       offence: chargeSheet?.offence ?? '',
       statutorySection: chargeSheet?.statutorySection ?? '',
       particulars: chargeSheet?.particulars ?? '',

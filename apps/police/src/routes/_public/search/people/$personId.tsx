@@ -73,7 +73,7 @@ type Event = { at: number; key: string; icon: typeof CellsIcon; label: string; d
 /** Everything the station holds about the person, as one story in time. */
 function timeline(p: PersonProfile): Event[] {
   return [
-    ...p.custodyRecords.map((r) => ({ at: r.arrestedAt, key: `c${r.id}`, icon: CellsIcon, label: m["person.event.arrested"](), detail: [r.location, r.caseReference, custodyStatusLabel(r.status)].filter(Boolean).join(' · '), to: '/search/custody', search: { view: 'all', open: r.id } })),
+    ...p.custodyRecords.map((r) => ({ at: r.arrestedAt, key: `c${r.id}`, icon: CellsIcon, label: m["person.event.arrested"](), detail: [r.location, r.caseReference, custodyStatusLabel(r.status)].filter(Boolean).join(' · '), to: '/search/custody', search: { open: r.id } })),
     ...p.bonds.map((b) => ({ at: b.grantedAt, key: `b${b.id}`, icon: AlarmClockIcon, label: m["person.event.bond"](), detail: [bondStatusLabel(b.status), b.withSurety ? b.suretyName : null].filter(Boolean).join(' · '), to: '/search/bonds', search: { view: 'all', open: b.id } })),
     ...p.statements.map((s) => ({ at: s.givenAt, key: `s${s.id}`, icon: Mic01Icon, label: m["person.event.statement"](), detail: [s.caseReference, s.officerName ? m["investigation.taken_by"]({ name: s.officerName }) : null].filter(Boolean).join(' · '), to: '/statements', search: { open: s.id } })),
     ...p.chargeSheets.map((c) => ({ at: c.chargedAt, key: `h${c.id}`, icon: File02Icon, label: m["person.event.charged"]({ offence: c.offence }), detail: c.caseReference, to: '/legal-forms', search: { open: c.id } })),

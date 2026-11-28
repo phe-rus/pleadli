@@ -694,7 +694,14 @@
     "active": "Yupo kituoni hiki kwa sasa (zima kwa afisa aliyeondoka)",
     "submit": "Ongeza afisa",
     "not_on_books": "Mtu asiye kwenye daftari la kituo",
-    "admin_needs_password": "Msimamizi anahitaji nenosiri lake mwenyewe."
+    "admin_needs_password": "Msimamizi anahitaji nenosiri lake mwenyewe.",
+    "pin": "PIN",
+    "new_pin": "PIN mpya",
+    "keep_pin": "Acha wazi kubaki na PIN ya sasa",
+    "pin_placeholder": "Tarakimu sita",
+    "pin_hint": "Tarakimu sita. Hivi ndivyo askari anavyoingia kwenye kompyuta hii.",
+    "pin_needed": "Mpe askari PIN ili aweze kuingia kwenye kompyuta hii.",
+    "pin_six": "PIN ina tarakimu 6 kamili."
   },
   "backup": {
     "responding": "{name} anaitikia.",
@@ -1393,7 +1400,9 @@
     "glance_take_from": "Chukua maelezo ya {name} ({role})",
     "glance_add": "Ongeza kwenye kesi hii:",
     "glance_not_booked": "Ametajwa kwenye kesi hii, bado hajawekwa mahabusu:",
-    "glance_book_in": "Mweke {name} mahabusu"
+    "glance_book_in": "Mweke {name} mahabusu",
+    "glance_needed": "Maelezo bado yanahitajika kutoka kwa:",
+    "glance_optional": "Maelezo mengine unayoweza kuchukua:"
   },
   "legal_page": {
     "back": "Rudi kwenye Hati za Mashtaka na Fomu",
@@ -1604,7 +1613,8 @@
     "due": "{count} wanakaribia au wamepita muda",
     "view": "Onyesha",
     "in_the_cells": "Mahabusu sasa",
-    "all_records": "Kumbukumbu zote"
+    "all_records": "Kumbukumbu zote",
+    "earlier": "Rekodi za awali"
   },
   "library": {
     "filed": "Imehifadhiwa na Pleadli",
@@ -1717,14 +1727,16 @@
     "more": "Zaidi",
     "view": "Tazama",
     "subtitle": "Hati ambazo kituo kimetayarisha, kuchapisha na kutuma, na kila faili iliyoambatishwa kwenye rekodi zake.",
-    "papers": "Vilivyochapishwa",
+    "papers": "Karatasi",
     "files": "Faili zote",
     "station_folder": "Folda ya kituo",
     "station_folder_about": "Kumbukumbu za kituo kama faili kwenye kompyuta hii.",
     "search_papers": "Tafuta nyaraka kwa jina, namba au msimbo",
     "search_files": "Tafuta faili kwa jina",
-    "no_papers": "Hakuna kilichochapishwa bado. Nyaraka inaonekana hapa ikishachapishwa au kuhifadhiwa kama Word.",
-    "no_files": "Hakuna picha, skani au faili iliyoambatishwa bado."
+    "no_papers": "Hakuna karatasi bado. Maelezo, kielelezo, hati ya mashtaka, rufaa au fomu ya matibabu itaonekana hapa mara tu inapotengenezwa.",
+    "no_files": "Hakuna picha, skani au faili iliyoambatishwa bado.",
+    "printed": "Imechapishwa",
+    "not_printed": "Haijachapishwa"
   },
   "people_page": {
     "lead": "Tafuta mtu, au mwongeze ikiwa bado hajulikani kwenye mfumo.",

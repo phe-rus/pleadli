@@ -694,7 +694,14 @@
     "active": "Currently at this station (off for an officer who has left)",
     "submit": "Add officer",
     "not_on_books": "Someone not on the station books",
-    "admin_needs_password": "An administrator needs a password of their own."
+    "admin_needs_password": "An administrator needs a password of their own.",
+    "pin": "PIN",
+    "new_pin": "New PIN",
+    "keep_pin": "Leave blank to keep the current PIN",
+    "pin_placeholder": "Six digits",
+    "pin_hint": "Six digits. This is how the officer signs in at this desk.",
+    "pin_needed": "Give the officer a PIN so they can sign in at this desk.",
+    "pin_six": "The PIN is exactly 6 digits."
   },
   "backup": {
     "responding": "{name} is responding.",
@@ -1393,7 +1400,9 @@
     "glance_take_from": "Take {name}'s statement ({role})",
     "glance_add": "Add to this case:",
     "glance_not_booked": "Named in this case, not yet booked in:",
-    "glance_book_in": "Book {name} in"
+    "glance_book_in": "Book {name} in",
+    "glance_needed": "Statement still needed from:",
+    "glance_optional": "Other statements you can take:"
   },
   "legal_page": {
     "back": "Back to Charge Sheets & Forms",
@@ -1604,7 +1613,8 @@
     "due": "{count} near or past the limit",
     "view": "Show",
     "in_the_cells": "In the cells",
-    "all_records": "All records"
+    "all_records": "All records",
+    "earlier": "Earlier records"
   },
   "library": {
     "filed": "Kept by Pleadli",
@@ -1717,14 +1727,16 @@
     "more": "More",
     "view": "View",
     "subtitle": "The papers the station has prepared, printed and sent, and every file attached to its records.",
-    "papers": "Printed",
+    "papers": "Papers",
     "files": "All files",
     "station_folder": "Station folder",
     "station_folder_about": "The station's records as files on this computer, kept in step with the database.",
     "search_papers": "Search papers by title, reference or code",
     "search_files": "Search files by name",
-    "no_papers": "Nothing has been printed yet. A paper appears here once it is printed or saved as Word.",
-    "no_files": "No photo, scan or file has been attached to a record yet."
+    "no_papers": "No paper yet. A statement, exhibit, charge sheet, referral or medical form appears here as soon as it is made.",
+    "no_files": "No photo, scan or file has been attached to a record yet.",
+    "printed": "Printed",
+    "not_printed": "Not printed"
   },
   "people_page": {
     "lead": "Find a person, or add one if they aren't known to the system yet.",

@@ -22,7 +22,7 @@ function toLocal(ms: number | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function MedicalForm({ exam, caseId, onSuccess, onDirtyChange }: { exam?: MedicalExam; caseId?: string; onSuccess?: (exam: MedicalExam) => void; onDirtyChange?: (dirty: boolean) => void }) {
+export function MedicalForm({ exam, caseId, personId, onSuccess, onDirtyChange }: { exam?: MedicalExam; caseId?: string; personId?: string; onSuccess?: (exam: MedicalExam) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const create = useCreateMedicalExam()
   const update = useUpdateMedicalExam()
   const { data: cases } = useSuspenseQuery(casesOptions(''))
@@ -32,7 +32,7 @@ export function MedicalForm({ exam, caseId, onSuccess, onDirtyChange }: { exam?:
   const form = useAppForm({
     defaultValues: {
       kind: exam?.kind ?? 'pf3',
-      personId: exam?.personId ?? '',
+      personId: exam?.personId ?? personId ?? '',
       caseId: exam?.caseId ?? caseId ?? NO_CASE,
       facility: exam?.facility ?? '',
       examinerName: exam?.examinerName ?? '',

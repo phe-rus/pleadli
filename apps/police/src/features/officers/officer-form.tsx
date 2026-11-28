@@ -1,3 +1,5 @@
+import { errorText } from '@/lib/error-text'
+import { useInstallation } from '@/features/session'
 import * as m from '@/paraglide/messages'
 import { PersonPicker } from '@/components/person-picker'
 import { useReportDirty } from '@/hooks/use-report-dirty'
@@ -19,6 +21,7 @@ export type OfficerFormProps = {
  * password are both optional; an officer with neither is simply on the
  * station's books, which is what a roster and a case record need. */
 export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormProps) {
+  const usesPin = useInstallation().data?.authMode === 'pin'
   const createOfficer = useCreateOfficer()
   const updateOfficer = useUpdateOfficer()
 
@@ -55,7 +58,7 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
         onSuccess?.(result)
       } catch (error) {
         t.error(officer ? m["officers.update_failed"]() : m["officers.add_failed"](), {
-          description: error instanceof Error && error.message ? error.message : m["common.try_again"](),
+          description: errorText(error) ?? m["common.try_again"](),
         })
       }
     },
@@ -102,19 +105,28 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
           name="password"
           validators={{
             // An administrator can change everything, so is never badge-only.
-            onSubmit: ({ value, fieldApi }) =>
-              fieldApi.form.getFieldValue('role') === 'admin' && !value.trim() && !officer?.hasSignIn ? m["officers.admin_needs_password"]() : undefined,
+            onSubmit: ({ value, fieldApi }) => {
+              const none = !value.trim()
+              if (usesPin) {
+                // At a PIN desk an officer with no PIN cannot sign in at all.
+                if (none) return officer?.hasSignIn ? undefined : m["officers.pin_needed"]()
+                return /^\d{6}$/.test(value) ? undefined : m["officers.pin_six"]()
+              }
+              if (!none && value.length < 8) return m["validation.password_must_be_at_least_8_characters"]()
+              return fieldApi.form.getFieldValue('role') === 'admin' && none && !officer?.hasSignIn ? m["officers.admin_needs_password"]() : undefined
+            },
           }}
         >
           {(f) => (
             <f.input
               type="password"
-              label={officer?.hasSignIn ? m["officers.new_password"]() : m["officers.remote_password"]()}
-              placeholder={officer?.hasSignIn ? m["officers.keep_password"]() : m["common.optional"]()}
+              label={usesPin ? (officer?.hasSignIn ? m["officers.new_pin"]() : m["officers.pin"]()) : officer?.hasSignIn ? m["officers.new_password"]() : m["officers.remote_password"]()}
+              placeholder={officer?.hasSignIn ? (usesPin ? m["officers.keep_pin"]() : m["officers.keep_password"]()) : usesPin ? m["officers.pin_placeholder"]() : m["common.optional"]()}
+              {...(usesPin ? { inputMode: 'numeric' as const, maxLength: 6, autoComplete: 'off' } : {})}
             />
           )}
         </form.AppField>
-        <FieldDescription>{m["officers.password_hint"]()}</FieldDescription>
+        <FieldDescription>{usesPin ? m["officers.pin_hint"]() : m["officers.password_hint"]()}</FieldDescription>
 
         {officer && (
           <form.AppField name="active">

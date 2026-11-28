@@ -48,7 +48,8 @@ const officerFields = {
   personId: z.string().nullable(),
 }
 
-const passwordRule = z.string().min(8, { error: () => m["validation.password_must_be_at_least_8_characters"]() })
+// A PIN (exactly six digits) or a password of eight or more characters; which one this station takes is checked in the form.
+const passwordRule = z.string().refine((v) => /^\d{6}$/.test(v) || v.length >= 8, { error: () => m["validation.password_must_be_at_least_8_characters"]() })
 
 export const createOfficerSchema = z
   .object({ ...officerFields, password: z.string() })
