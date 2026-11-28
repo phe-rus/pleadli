@@ -6,10 +6,15 @@ import {
   useCourtProductionsForPrisoner,
 } from '@/features/court-productions'
 import {
+  DecideAppealForm,
   InstrumentForm,
+  LodgeAppealForm,
   SentenceForm,
+  appealAgainstLabel,
+  appealStatusLabel,
   instrumentKindLabel,
   instrumentStatusLabels,
+  releaseDueText,
   sentenceTermText,
   usePrisonerFile,
 } from '@/features/custody'
@@ -37,7 +42,7 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
   const { data: file } = usePrisonerFile(prisonerId)
   const { data: productions } = useCourtProductionsForPrisoner(prisonerId)
   const [outcomeFor, setOutcomeFor] = useState<string | null>(null)
-  const { prisoner, sentence, clocks, instruments } = file
+  const { prisoner, clocks, instruments, sentences, appeals } = file
   const pending = instruments.filter((i) => i.status === 'pending' || i.status === 'rectification_pending')
 
   return (
@@ -86,36 +91,55 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
 
       <ProfileSection
         title={m.prisoners_sentence()}
+        count={sentences.length}
         action={
-          <FormDrawer
-            key={sentence?.id ?? 'new'}
-            label={sentence ? m.prisoners_correct_the_sentence() : m.prisoners_record_the_sentence()}
-            add={false}
-            title={sentence ? m.prisoners_correct_the_sentence() : m.prisoners_record_the_sentence()}
-            description={m.prisoners_from_the_warrant_of_conviction_or()}
-          >
-            {(close, setDirty) => (
-              <SentenceForm
-                key={sentence?.id ?? 'new'}
-                prisonerId={prisonerId}
-                current={sentence}
-                instruments={instruments}
-                onSuccess={close}
-                onDirtyChange={setDirty}
-              />
+          <>
+            {sentences.length > 0 && (
+              <FormDrawer label={m.sentence_add_another()} title={m.sentence_add_another()} description={m.sentence_add_another_hint()}>
+                {(close, setDirty) => <SentenceForm prisonerId={prisonerId} current={null} adding inForce={sentences} instruments={instruments} onSuccess={close} onDirtyChange={setDirty} />}
+              </FormDrawer>
             )}
-          </FormDrawer>
+            {sentences.length === 0 && (
+              <FormDrawer label={m.prisoners_record_the_sentence()} add={false} title={m.prisoners_record_the_sentence()} description={m.prisoners_from_the_warrant_of_conviction_or()}>
+                {(close, setDirty) => <SentenceForm prisonerId={prisonerId} current={null} instruments={instruments} onSuccess={close} onDirtyChange={setDirty} />}
+              </FormDrawer>
+            )}
+          </>
         }
       >
+        {sentences.length > 0 && (
+          <ProfileTable
+            rows={sentences}
+            getKey={(x) => x.id}
+            empty=""
+            columns={[
+              { header: m.prisoners_sentence(), cell: (x) => <span className="font-medium">{sentenceTermText(x)}{x.offence ? `, ${x.offence}` : ''}</span> },
+              { header: m.sentence_runs(), cell: (x) => (sentences.length > 1 && sentences[0].id !== x.id ? (x.runs === 'consecutive' ? m.sentence_consecutive() : m.sentence_concurrent()) : <Dash />) },
+              { header: m.prisoners_runs_from(), cell: (x) => format(x.startsOn, 'd MMM yyyy') },
+              { header: m.sentence_remand_credit(), cell: (x) => (x.remandCreditDays ? m.legal_days({ d: x.remandCreditDays }) : <Dash />) },
+              { header: m.prisoners_reference(), cell: (x) => x.courtReference ?? <Dash /> },
+              {
+                header: '',
+                cell: (x) => (
+                  <FormDrawer label={m.sentence_revise()} add={false} title={m.prisoners_correct_the_sentence()} description={m.sentence_revise_hint()}>
+                    {(close, setDirty) => <SentenceForm key={x.id} prisonerId={prisonerId} current={x} inForce={sentences} instruments={instruments} onSuccess={close} onDirtyChange={setDirty} />}
+                  </FormDrawer>
+                ),
+              },
+            ]}
+          />
+        )}
         <Card className="p-0 md:max-w-lg">
           <CardContent className="flex flex-col gap-1.5 py-3">
-            {sentence ? (
+            {sentences.length > 0 ? (
               <>
-                <Row label={m.prisoners_sentence()} value={sentenceTermText(sentence)} />
-                <Row label={m.prisoners_runs_from()} value={format(sentence.startsOn, 'd MMM yyyy')} />
+                {sentences.length > 1 && <Row label={m.sentence_taken_together()} value={m.sentence_count({ n: sentences.length })} />}
                 {!clocks.isLife && <Row label={m.prisoners_term_ends()} value={dateOnly(clocks.sentenceEndsOn)} />}
-                {!clocks.isLife && <Row label={m.prisoners_remission_one_third()} value={clocks.remissionDays != null ? m.legal_days({ d: clocks.remissionDays }) : m.prisoners_not_computed()} />}
-                {!clocks.isLife && <Row label={m.prisoners_release_due()} value={dateOnly(clocks.releaseDueOn)} />}
+                <Row label={m.prisoners_remission_one_third()} value={clocks.remissionDays != null ? m.legal_days({ d: clocks.remissionDays }) : m.prisoners_not_computed()} />
+                {clocks.isLife ? <p className="text-xs text-muted-foreground">{m.sentence_life_note()}</p> : <Row label={m.prisoners_release_due()} value={releaseDueText(clocks)} />}
+                {clocks.reviewRequired && <p className="text-xs text-muted-foreground">{m.sentence_review_note()}</p>}
+                {clocks.dischargeMovedForSunday && <Row label={m.sentence_discharge_on()} value={dateOnly(clocks.dischargeOn ?? null)} />}
+                {clocks.dischargeMovedForSunday && <p className="text-xs text-muted-foreground">{m.sentence_sunday_note()}</p>}
                 {clocks.paroleWindowOpensOn != null && <Row label={m.prisoners_parole_window_opens()} value={dateOnly(clocks.paroleWindowOpensOn)} />}
                 <p className="pt-1 text-xs text-muted-foreground">{m.prisoners_dates_are_computed_check_them_against()}</p>
               </>
@@ -127,6 +151,42 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
           </CardContent>
         </Card>
       </ProfileSection>
+
+      {(prisoner.status === 'convicted' || appeals.length > 0) && (
+        <ProfileSection
+          title={m.appeal_heading()}
+          count={appeals.length}
+          description={m.appeal_description()}
+          action={
+            <FormDrawer label={m.appeal_lodge()} title={m.appeal_lodge()} description={m.appeal_lodge_hint()}>
+              {(close) => <LodgeAppealForm prisonerId={prisonerId} onSuccess={close} />}
+            </FormDrawer>
+          }
+        >
+          <ProfileTable
+            rows={appeals}
+            getKey={(x) => x.id}
+            empty={m.appeal_none()}
+            columns={[
+              { header: m.appeal_lodged_on(), cell: (x) => format(x.lodgedOn, 'd MMM yyyy') },
+              { header: m.appeal_court(), cell: (x) => x.court ?? <Dash /> },
+              { header: m.appeal_against(), cell: (x) => appealAgainstLabel(x.against) },
+              { header: m.prisoners_status(), cell: (x) => <Badge variant={x.status === 'open' ? 'outline' : 'secondary'}>{appealStatusLabel(x.status)}</Badge> },
+              {
+                header: '',
+                cell: (x) =>
+                  x.status === 'open' ? (
+                    <FormDrawer label={m.appeal_record_decision()} add={false} title={m.appeal_record_decision()} description={m.appeal_decision_hint()}>
+                      {(close) => <DecideAppealForm appealId={x.id} onSuccess={close} />}
+                    </FormDrawer>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">{x.decidedBy ?? ''}</span>
+                  ),
+              },
+            ]}
+          />
+        </ProfileSection>
+      )}
 
       <ProfileSection
         title={m.prisoners_court_production_and_remand()}
@@ -168,7 +228,10 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
       </ProfileSection>
 
       <ItemDrawer item={outcomeFor} onClose={() => setOutcomeFor(null)} title={m.prisoners_record_the_court_outcome()} description={m.prisoners_what_the_court_decided_at_this()}>
-        {(id, close, setDirty) => <CourtOutcomeForm productionId={id} onSuccess={close} onDirtyChange={setDirty} />}
+        {(id, close, setDirty) => {
+          const p = productions.find((x) => x.id === id)
+          return <CourtOutcomeForm productionId={id} canBeHeard={!p || p.productionMethod === 'virtual' || !!p.departedAt} onSuccess={close} onDirtyChange={setDirty} />
+        }}
       </ItemDrawer>
     </div>
   )

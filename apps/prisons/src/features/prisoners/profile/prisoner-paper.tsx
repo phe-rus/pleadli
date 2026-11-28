@@ -1,9 +1,10 @@
 import { bailStateText } from '@/features/remand/schema'
 import { RecordPaper } from '@/features/paper/record-paper'
-import { instrumentKindLabel, instrumentStatusLabels, sentenceTermText, usePrisonerFile } from '@/features/custody'
+import { instrumentKindLabel, instrumentStatusLabels, releaseDueText, sentenceTermText, usePrisonerFile } from '@/features/custody'
 import { PrisonerAvatar } from '@/features/prisoners/prisoner-avatar'
 import { custodyStatusLabel, nationalities, prisonerFullName, prisonerSexes, prisonerStatusLabel } from '@/features/prisoners/schema'
 import { PaperField, SignatureLine } from '@pleadli/paper'
+import { releaseTypeLabel, useReleasesForPrisoner } from '@/features/releases'
 import { format } from '@/lib/date'
 import { m } from '@/paraglide/messages'
 
@@ -21,6 +22,8 @@ export function PrisonerRecordPaper({ prisonerId }: { prisonerId: string }) {
   const { prisoner, clocks, sentence, instruments } = file
   const name = prisonerFullName(prisoner)
   const remand = prisoner.status === 'unconvicted'
+  const { data: releases } = useReleasesForPrisoner(prisonerId)
+  const left = prisoner.currentStatus === 'released' ? releases[0] : undefined
 
   return (
     <RecordPaper
@@ -55,8 +58,20 @@ export function PrisonerRecordPaper({ prisonerId }: { prisonerId: string }) {
         <PaperField label={m.paper_status()}>{custodyStatusLabel(prisoner.currentStatus)}</PaperField>
         <PaperField label={m.paper_admitted()}>{day(prisoner.admittedAt)}</PaperField>
         <PaperField label={m.prisoners_offence()}>{prisoner.offence ?? ''}</PaperField>
-        <PaperField label={m.file_where()}>{prisoner.currentLocation ?? m.prisoners_not_placed()}</PaperField>
+        <PaperField label={left ? m.paper_last_held_at() : m.file_where()}>{prisoner.currentLocation ?? m.prisoners_not_placed()}</PaperField>
       </section>
+
+      {left && (
+        <>
+          <h3>{m.paper_section_discharge()}</h3>
+          <section className="mb-5 flex flex-col gap-0.5">
+            <PaperField label={m.paper_release_type()}>{releaseTypeLabel(left.releaseType)}</PaperField>
+            <PaperField label={m.paper_left_on()}>{format(left.releasedAt, 'd MMMM yyyy, HH:mm')}</PaperField>
+            <PaperField label={m.paper_release_basis()}>{left.basis ?? ''}</PaperField>
+            <PaperField label={m.paper_authorised_by()}>{left.authorisedBy ?? ''}</PaperField>
+          </section>
+        </>
+      )}
 
       <h3>{m.paper_section_authority()}</h3>
       {instruments.length === 0 ? (
@@ -86,7 +101,9 @@ export function PrisonerRecordPaper({ prisonerId }: { prisonerId: string }) {
 
       <h3>{m.paper_section_dates()}</h3>
       <section className="mb-5 flex flex-col gap-0.5">
-        {remand ? (
+        {left ? (
+          <PaperField label={m.paper_dates_closed()}>{m.paper_no_longer_held()}</PaperField>
+        ) : remand ? (
           <>
             {clocks.mandatoryBail.length === 0 && <PaperField label={m.bail_threshold()}>{m.bail_state_unverified()}</PaperField>}
             {clocks.mandatoryBail.map((x) => (
@@ -97,10 +114,12 @@ export function PrisonerRecordPaper({ prisonerId }: { prisonerId: string }) {
         ) : (
           <>
             {sentence && <PaperField label={m.prisoners_sentence()}>{`${sentenceTermText(sentence)}, ${m.prisoners_runs_from()} ${day(sentence.startsOn)}`}</PaperField>}
-            <PaperField label={m.file_release_due()}>{clocks.isLife ? m.file_status_serving_life() : day(clocks.releaseDueOn)}</PaperField>
+            <PaperField label={m.file_release_due()}>{clocks.isLife ? m.file_status_serving_life() : releaseDueText(clocks, day)}</PaperField>
           </>
         )}
       </section>
+
+      <p className="mt-8 text-[0.8em]">{m.paper_not_prescribed_form()}</p>
 
       <section className="mt-12 flex justify-between gap-8">
         <SignatureLine caption={m.paper_recording_officer()} />

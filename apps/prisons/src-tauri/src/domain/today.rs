@@ -139,6 +139,10 @@ pub struct StationPicture {
     pub unplaced: i64,
     pub over_capacity_units: i64,
     pub out_at_court: i64,
+    /// Productions dated today or earlier with no departure recorded, trips not back, outcomes missing.
+    pub court_attention: i64,
+    /// Old "produced" records nothing supports, kept in the register and waiting to be checked. Not new court work.
+    pub court_unverified: i64,
     pub discharges_waiting: i64,
     pub occurrences_unreviewed: i64,
     pub handovers_waiting: i64,
@@ -150,12 +154,17 @@ pub struct StationPicture {
 
 async fn station_picture(pool: &SqlitePool, start: i64) -> Result<StationPicture, sqlx::Error> {
     let units = super::station::list_units(pool).await?;
-    let last = super::station::list_counts(pool, 1).await?.into_iter().next();
+    let last = super::station::list_counts(pool, 1)
+        .await?
+        .into_iter()
+        .next();
     Ok(StationPicture {
         units: units.len() as i64,
         unplaced: count(pool, "SELECT COUNT(*) FROM prisoners WHERE current_status = 'in_custody' AND accommodation_unit_id IS NULL").await?,
         over_capacity_units: units.iter().filter(|u| u.capacity.is_some_and(|c| u.registered > c)).count() as i64,
         out_at_court: count(pool, "SELECT COUNT(*) FROM court_productions WHERE departed_at IS NOT NULL AND returned_at IS NULL AND state IN ('scheduled','produced')").await?,
+        court_attention: super::court_productions::needing_attention(pool, start + super::time::DAY_MS).await?,
+        court_unverified: super::court_productions::count_unverified(pool).await?,
         discharges_waiting: count(pool, "SELECT COUNT(*) FROM discharge_orders WHERE state = 'authorised'").await?,
         occurrences_unreviewed: count(pool, "SELECT COUNT(*) FROM occurrences WHERE reviewed_at IS NULL").await?,
         handovers_waiting: count(pool, "SELECT COUNT(*) FROM handovers WHERE acknowledged_at IS NULL").await?,
@@ -197,9 +206,21 @@ pub async fn build(pool: &SqlitePool) -> Result<TodayView, sqlx::Error> {
             .fetch_one(pool)
             .await?;
     let movements = MovementCounts {
-        preparing: count(pool, "SELECT COUNT(*) FROM transfers WHERE direction = 'out' AND state = 'preparing'").await?,
-        in_transit: count(pool, "SELECT COUNT(*) FROM transfers WHERE direction = 'out' AND state = 'in_transit'").await?,
-        awaiting_confirmation: count(pool, "SELECT COUNT(*) FROM transfers WHERE direction = 'in' AND state = 'arrived'").await?,
+        preparing: count(
+            pool,
+            "SELECT COUNT(*) FROM transfers WHERE direction = 'out' AND state = 'preparing'",
+        )
+        .await?,
+        in_transit: count(
+            pool,
+            "SELECT COUNT(*) FROM transfers WHERE direction = 'out' AND state = 'in_transit'",
+        )
+        .await?,
+        awaiting_confirmation: count(
+            pool,
+            "SELECT COUNT(*) FROM transfers WHERE direction = 'in' AND state = 'arrived'",
+        )
+        .await?,
         court_today,
         court_done_today,
     };
@@ -211,10 +232,26 @@ pub async fn build(pool: &SqlitePool) -> Result<TodayView, sqlx::Error> {
     let station = station_picture(pool, start).await?;
 
     let obligations = obligations::derive(pool, now).await?;
-    Ok(TodayView { now, facility, population, movements, day, recent, remand, court, care, station, obligations })
+    Ok(TodayView {
+        now,
+        facility,
+        population,
+        movements,
+        day,
+        recent,
+        remand,
+        court,
+        care,
+        station,
+        obligations,
+    })
 }
 
-async fn timestamps_since(pool: &SqlitePool, sql: &'static str, since: i64) -> Result<Vec<i64>, sqlx::Error> {
+async fn timestamps_since(
+    pool: &SqlitePool,
+    sql: &'static str,
+    since: i64,
+) -> Result<Vec<i64>, sqlx::Error> {
     sqlx::query_scalar(sql).bind(since).fetch_all(pool).await
 }
 
@@ -222,7 +259,13 @@ async fn timestamps_since(pool: &SqlitePool, sql: &'static str, since: i64) -> R
 /// transfer, not an admission, so they are left out of `admitted`.
 async fn day_counts(pool: &SqlitePool, start: i64) -> Result<DayCounts, sqlx::Error> {
     let end = start + DAY_MS;
-    let between = |sql: &'static str| async move { sqlx::query_scalar::<_, i64>(sql).bind(start).bind(end).fetch_one(pool).await };
+    let between = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, i64>(sql)
+            .bind(start)
+            .bind(end)
+            .fetch_one(pool)
+            .await
+    };
     Ok(DayCounts {
         admitted: between(
             "SELECT COUNT(*) FROM prisoners WHERE admitted_at >= ?1 AND admitted_at < ?2
@@ -242,7 +285,11 @@ async fn day_counts(pool: &SqlitePool, start: i64) -> Result<DayCounts, sqlx::Er
 }
 
 /// The latest events across the records, newest first, one row per event.
-async fn recent_events(pool: &SqlitePool, since: i64, now: i64) -> Result<Vec<RecentEvent>, sqlx::Error> {
+async fn recent_events(
+    pool: &SqlitePool,
+    since: i64,
+    now: i64,
+) -> Result<Vec<RecentEvent>, sqlx::Error> {
     sqlx::query_as::<_, RecentEvent>(
         "SELECT e.at AS at, e.kind AS kind, e.prisoner_id AS prisoner_id,
                 COALESCE(p.last_name || ', ' || p.first_name, e.person_name) AS prisoner_name,
@@ -292,7 +339,12 @@ async fn recent(pool: &SqlitePool, now: i64) -> Result<Recent, sqlx::Error> {
     let today = start_of_day(now);
     // Eight weeks ending at the end of today; week 0 is the oldest.
     let span_start = today + DAY_MS - WEEKS * 7 * DAY_MS;
-    let admitted = timestamps_since(pool, "SELECT admitted_at FROM prisoners WHERE admitted_at >= ?", span_start).await?;
+    let admitted = timestamps_since(
+        pool,
+        "SELECT admitted_at FROM prisoners WHERE admitted_at >= ?",
+        span_start,
+    )
+    .await?;
     // A correction after an erroneous release is a re-detention, not a discharge.
     let discharged = timestamps_since(
         pool,
@@ -305,12 +357,21 @@ async fn recent(pool: &SqlitePool, now: i64) -> Result<Recent, sqlx::Error> {
         .map(|k| {
             let starts_at = span_start + k * 7 * DAY_MS;
             let within = |t: &&i64| **t >= starts_at && **t < starts_at + 7 * DAY_MS;
-            WeekFlow { starts_at, admitted: admitted.iter().filter(within).count() as i64, discharged: discharged.iter().filter(within).count() as i64 }
+            WeekFlow {
+                starts_at,
+                admitted: admitted.iter().filter(within).count() as i64,
+                discharged: discharged.iter().filter(within).count() as i64,
+            }
         })
         .collect();
 
     let since = today + DAY_MS - RECENT_DAYS * DAY_MS;
-    let transferred = |sql: &'static str| async move { sqlx::query_scalar::<_, i64>(sql).bind(since).fetch_one(pool).await };
+    let transferred = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, i64>(sql)
+            .bind(since)
+            .fetch_one(pool)
+            .await
+    };
     Ok(Recent {
         admitted: admitted.iter().filter(|t| **t >= since).count() as i64,
         discharged: discharged.iter().filter(|t| **t >= since).count() as i64,
@@ -327,16 +388,47 @@ async fn recent(pool: &SqlitePool, now: i64) -> Result<Recent, sqlx::Error> {
     })
 }
 
-async fn legal_picture(pool: &SqlitePool, start_of_today: i64) -> Result<(Remand, CourtActivity), sqlx::Error> {
+async fn legal_picture(
+    pool: &SqlitePool,
+    start_of_today: i64,
+) -> Result<(Remand, CourtActivity), sqlx::Error> {
     let legal = legal::overview(pool).await?;
     let remand = Remand {
-        past_threshold: legal.thresholds.iter().filter(|t| matches!(t.matter.state, "reached" | "accrued_before_stop")).count() as i64,
-        within_14_days: legal.thresholds.iter().filter(|t| t.matter.state == "running" && t.matter.days_remaining.is_some_and(|d| (0..=14).contains(&d))).count() as i64,
-        longest_held_days: legal.thresholds.iter().filter_map(|t| t.matter.days_on_remand).max(),
+        past_threshold: legal
+            .thresholds
+            .iter()
+            .filter(|t| matches!(t.matter.state, "reached" | "accrued_before_stop"))
+            .count() as i64,
+        within_14_days: legal
+            .thresholds
+            .iter()
+            .filter(|t| {
+                t.matter.state == "running"
+                    && t.matter
+                        .days_remaining
+                        .is_some_and(|d| (0..=14).contains(&d))
+            })
+            .count() as i64,
+        longest_held_days: legal
+            .thresholds
+            .iter()
+            .filter_map(|t| t.matter.days_on_remand)
+            .max(),
     };
     let court = CourtActivity {
-        next_7_days: legal.diary.iter().filter(|d| d.production_date >= start_of_today && d.production_date < start_of_today + 7 * DAY_MS).count() as i64,
-        awaiting_outcome: legal.diary.iter().filter(|d| d.production_date < start_of_today).count() as i64,
+        next_7_days: legal
+            .diary
+            .iter()
+            .filter(|d| {
+                d.production_date >= start_of_today
+                    && d.production_date < start_of_today + 7 * DAY_MS
+            })
+            .count() as i64,
+        awaiting_outcome: legal
+            .diary
+            .iter()
+            .filter(|d| d.production_date < start_of_today)
+            .count() as i64,
     };
     Ok((remand, court))
 }
@@ -349,19 +441,38 @@ async fn care(pool: &SqlitePool, now: i64, start_of_today: i64) -> Result<Care, 
     .bind(start_of_today + DAY_MS)
     .fetch_one(pool)
     .await?;
-    let health_events_30_days = sqlx::query_scalar("SELECT COUNT(*) FROM health_events WHERE occurred_at >= ?")
-        .bind(now - RECENT_DAYS * DAY_MS)
-        .fetch_one(pool)
-        .await?;
+    let health_events_30_days =
+        sqlx::query_scalar("SELECT COUNT(*) FROM health_events WHERE occurred_at >= ?")
+            .bind(now - RECENT_DAYS * DAY_MS)
+            .fetch_one(pool)
+            .await?;
     let visits_completed_today = sqlx::query_scalar("SELECT COUNT(*) FROM visits WHERE status = 'completed' AND visited_at >= ? AND visited_at < ?")
         .bind(start_of_today)
         .bind(start_of_today + DAY_MS)
         .fetch_one(pool)
         .await?;
-    let visits_awaiting_decision = count(pool, "SELECT COUNT(*) FROM visits WHERE status = 'requested'").await?;
-    let open_requests = count(pool, "SELECT COUNT(*) FROM requests WHERE resolved_at IS NULL").await?;
-    let oldest_open_request_at = sqlx::query_scalar("SELECT MIN(raised_at) FROM requests WHERE resolved_at IS NULL").fetch_one(pool).await?;
-    Ok(Care { visits_today, visits_completed_today, visits_awaiting_decision, health_events_30_days, open_requests, oldest_open_request_at })
+    let visits_awaiting_decision = count(
+        pool,
+        "SELECT COUNT(*) FROM visits WHERE status = 'requested'",
+    )
+    .await?;
+    let open_requests = count(
+        pool,
+        "SELECT COUNT(*) FROM requests WHERE resolved_at IS NULL",
+    )
+    .await?;
+    let oldest_open_request_at =
+        sqlx::query_scalar("SELECT MIN(raised_at) FROM requests WHERE resolved_at IS NULL")
+            .fetch_one(pool)
+            .await?;
+    Ok(Care {
+        visits_today,
+        visits_completed_today,
+        visits_awaiting_decision,
+        health_events_30_days,
+        open_requests,
+        oldest_open_request_at,
+    })
 }
 
 #[cfg(test)]
@@ -370,7 +481,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -392,9 +507,26 @@ mod tests {
     async fn an_empty_facility_has_a_quiet_day_and_no_events() {
         let pool = pool().await;
         let view = build(&pool).await.unwrap();
-        assert_eq!((view.day.admitted, view.day.discharged, view.day.transferred_in, view.day.transferred_out), (0, 0, 0, 0));
-        assert_eq!((view.movements.court_today, view.movements.court_done_today), (0, 0));
-        assert_eq!((view.care.visits_completed_today, view.care.visits_awaiting_decision), (0, 0));
+        assert_eq!(
+            (
+                view.day.admitted,
+                view.day.discharged,
+                view.day.transferred_in,
+                view.day.transferred_out
+            ),
+            (0, 0, 0, 0)
+        );
+        assert_eq!(
+            (view.movements.court_today, view.movements.court_done_today),
+            (0, 0)
+        );
+        assert_eq!(
+            (
+                view.care.visits_completed_today,
+                view.care.visits_awaiting_decision
+            ),
+            (0, 0)
+        );
         assert!(view.recent.events.is_empty());
     }
 
@@ -418,18 +550,55 @@ mod tests {
         }
 
         let view = build(&pool).await.unwrap();
-        assert_eq!((view.day.admitted, view.day.transferred_in, view.day.discharged), (1, 1, 1));
-        assert_eq!((view.movements.court_today, view.movements.court_done_today), (1, 1));
-        assert_eq!((view.care.visits_completed_today, view.care.visits_awaiting_decision), (1, 1));
+        assert_eq!(
+            (
+                view.day.admitted,
+                view.day.transferred_in,
+                view.day.discharged
+            ),
+            (1, 1, 1)
+        );
+        assert_eq!(
+            (view.movements.court_today, view.movements.court_done_today),
+            (1, 1)
+        );
+        assert_eq!(
+            (
+                view.care.visits_completed_today,
+                view.care.visits_awaiting_decision
+            ),
+            (1, 1)
+        );
 
         let kinds: Vec<&str> = view.recent.events.iter().map(|e| e.kind.as_str()).collect();
-        assert_eq!(kinds.iter().filter(|k| **k == "admitted").count(), 1, "a transfer is not also an admission");
-        for kind in ["transfer_in", "discharged", "court", "visit", "request_raised"] {
+        assert_eq!(
+            kinds.iter().filter(|k| **k == "admitted").count(),
+            1,
+            "a transfer is not also an admission"
+        );
+        for kind in [
+            "transfer_in",
+            "discharged",
+            "court",
+            "visit",
+            "request_raised",
+        ] {
             assert!(kinds.contains(&kind), "{kind} missing from {kinds:?}");
         }
         assert!(!kinds.contains(&"health"), "no health event was recorded");
-        let arrival = view.recent.events.iter().find(|e| e.kind == "transfer_in").unwrap();
-        assert_eq!((arrival.prisoner_name.as_deref(), arrival.detail.as_deref()), (Some("Namata, A"), Some("Luzira")));
-        assert!(view.recent.events.windows(2).all(|w| w[0].at >= w[1].at), "newest first");
+        let arrival = view
+            .recent
+            .events
+            .iter()
+            .find(|e| e.kind == "transfer_in")
+            .unwrap();
+        assert_eq!(
+            (arrival.prisoner_name.as_deref(), arrival.detail.as_deref()),
+            (Some("Namata, A"), Some("Luzira"))
+        );
+        assert!(
+            view.recent.events.windows(2).all(|w| w[0].at >= w[1].at),
+            "newest first"
+        );
     }
 }

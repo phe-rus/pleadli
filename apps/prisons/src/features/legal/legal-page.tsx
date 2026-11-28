@@ -1,5 +1,6 @@
 import { bailNeedsAction } from '@/features/remand/schema'
-import { RemandList } from '@/features/court-productions'
+import { RemandList, UnverifiedHistory, useUnverifiedHistory } from '@/features/court-productions'
+import { usePermissions } from '@/features/session'
 import { DiaryTable, PendingInstrumentTable, SentenceTable, ThresholdTable } from './legal-tables'
 import { useLegalOverview } from './queries'
 import { Segmented } from '@pleadli/ui/segmented'
@@ -15,6 +16,8 @@ import { m } from '@/paraglide/messages'
 export function LegalPage() {
   const { data: legal } = useLegalOverview()
   const [view, setView] = useState<'diary' | 'thresholds' | 'sentences' | 'instruments' | 's118'>('diary')
+  const { can } = usePermissions()
+  const history = useUnverifiedHistory(can('court.authorise'))
   const overdueThresholds = legal.thresholds.filter((t) => bailNeedsAction(t.matter)).length
 
   return (
@@ -43,6 +46,7 @@ export function LegalPage() {
       />
 
       {view === 'diary' && <DiaryTable diary={legal.diary} />}
+      {view === 'diary' && history.data && <UnverifiedHistory rows={history.data} />}
       {view === 'thresholds' && <ThresholdTable rows={legal.thresholds} />}
       {view === 'sentences' && <SentenceTable rows={legal.sentences} unsentenced={legal.unsentenced} />}
       {view === 'instruments' && <PendingInstrumentTable rows={legal.pendingInstruments} />}

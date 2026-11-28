@@ -52,63 +52,95 @@ pub struct ExpectInstrumentInput {
     pub kind: String,
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<Instrument>, sqlx::Error> {
-    sqlx::query_as::<_, Instrument>("SELECT * FROM instruments WHERE prisoner_id = ? ORDER BY created_at DESC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<Instrument>, sqlx::Error> {
+    sqlx::query_as::<_, Instrument>(
+        "SELECT * FROM instruments WHERE prisoner_id = ? ORDER BY created_at DESC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 async fn get_conn(conn: &mut SqliteConnection, id: &str) -> Result<Instrument, sqlx::Error> {
-    sqlx::query_as::<_, Instrument>("SELECT * FROM instruments WHERE id = ?").bind(id).fetch_one(&mut *conn).await
+    sqlx::query_as::<_, Instrument>("SELECT * FROM instruments WHERE id = ?")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await
 }
 
 /// Keeps `prisoners.documents_pending` (read by search, reports and the
 /// roster) true exactly while an instrument is still awaited or awaiting
 /// rectification. The instruments are the fact; the flag is derived.
-pub async fn sync_pending_flag(conn: &mut SqliteConnection, prisoner_id: &str) -> Result<(), sqlx::Error> {
+pub async fn sync_pending_flag(
+    conn: &mut SqliteConnection,
+    prisoner_id: &str,
+) -> Result<(), sqlx::Error> {
     let first_pending: Option<String> = sqlx::query_scalar(
         "SELECT kind FROM instruments WHERE prisoner_id = ? AND status IN ('pending', 'rectification_pending') ORDER BY created_at ASC LIMIT 1",
     )
     .bind(prisoner_id)
     .fetch_optional(&mut *conn)
     .await?;
-    sqlx::query("UPDATE prisoners SET documents_pending = ?, pending_document_type = ? WHERE id = ?")
-        .bind(first_pending.is_some())
-        .bind(&first_pending)
-        .bind(prisoner_id)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE prisoners SET documents_pending = ?, pending_document_type = ? WHERE id = ?",
+    )
+    .bind(first_pending.is_some())
+    .bind(&first_pending)
+    .bind(prisoner_id)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
 /// An instrument that is owed and has not arrived (accept-with-document-
 /// pending at reception, s.58(4) rectification).
-pub async fn expect_instrument(conn: &mut SqliteConnection, actor: &Actor, input: ExpectInstrumentInput) -> Result<Instrument, DomainError> {
+pub async fn expect_instrument(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: ExpectInstrumentInput,
+) -> Result<Instrument, DomainError> {
     if input.kind.trim().is_empty() {
         return Err(DomainError::rejected("Say which document is awaited."));
     }
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO instruments (id, prisoner_id, kind, status) VALUES (?, ?, ?, 'pending')")
-        .bind(&id)
-        .bind(&input.prisoner_id)
-        .bind(&input.kind)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "INSERT INTO instruments (id, prisoner_id, kind, status) VALUES (?, ?, ?, 'pending')",
+    )
+    .bind(&id)
+    .bind(&input.prisoner_id)
+    .bind(&input.kind)
+    .execute(&mut *conn)
+    .await?;
     sync_pending_flag(conn, &input.prisoner_id).await?;
     let instrument = get_conn(conn, &id).await?;
-    audit::record(conn, actor, AuditEntry::new("instrument.expected", "instrument", Some(&id)).after(&instrument)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("instrument.expected", "instrument", Some(&id)).after(&instrument),
+    )
+    .await?;
     Ok(instrument)
 }
 
 /// Records an instrument that has arrived. If it fulfils a pending one, that
 /// is superseded in the same step, so the chain shows what replaced what.
-pub async fn record_instrument(conn: &mut SqliteConnection, actor: &Actor, input: RecordInstrumentInput) -> Result<Instrument, DomainError> {
+pub async fn record_instrument(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: RecordInstrumentInput,
+) -> Result<Instrument, DomainError> {
     if input.kind.trim().is_empty() {
         return Err(DomainError::rejected("Choose the instrument type."));
     }
     let id = Uuid::new_v4().to_string();
-    let status = if input.authenticated { "verified" } else { "rectification_pending" };
+    let status = if input.authenticated {
+        "verified"
+    } else {
+        "rectification_pending"
+    };
     sqlx::query(
         "INSERT INTO instruments
             (id, prisoner_id, kind, issuing_authority, reference, issued_on, received_at, authenticated,
@@ -124,7 +156,7 @@ pub async fn record_instrument(conn: &mut SqliteConnection, actor: &Actor, input
     .bind(input.received_at)
     .bind(input.authenticated)
     .bind(&input.verification_note)
-    .bind(&actor.name)
+    .bind(if input.authenticated { Some(actor.name.clone()) } else { None })
     .bind(status)
     .execute(&mut *conn)
     .await?;
@@ -142,19 +174,34 @@ pub async fn record_instrument(conn: &mut SqliteConnection, actor: &Actor, input
     }
     sync_pending_flag(conn, &input.prisoner_id).await?;
     let instrument = get_conn(conn, &id).await?;
-    audit::record(conn, actor, AuditEntry::new("instrument.received", "instrument", Some(&id)).after(&instrument)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("instrument.received", "instrument", Some(&id)).after(&instrument),
+    )
+    .await?;
     Ok(instrument)
 }
 
 /// Correction of an erroneous legal record (W18): the original is kept and
 /// marked superseded, never overwritten. A reason is mandatory.
-pub async fn supersede_instrument(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason: &str) -> Result<Instrument, DomainError> {
+pub async fn supersede_instrument(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    reason: &str,
+) -> Result<Instrument, DomainError> {
     if reason.trim().is_empty() {
-        return Err(DomainError::rejected("A reason is required to correct a legal instrument."));
+        return Err(DomainError::rejected(
+            "A reason is required to correct a legal instrument.",
+        ));
     }
     let before = get_conn(conn, id).await?;
     if before.status == "superseded" {
-        return Err(DomainError::conflict("ALREADY_SUPERSEDED", "That instrument has already been superseded."));
+        return Err(DomainError::conflict(
+            "ALREADY_SUPERSEDED",
+            "That instrument has already been superseded.",
+        ));
     }
     sqlx::query("UPDATE instruments SET status = 'superseded', supersede_reason = ? WHERE id = ?")
         .bind(reason.trim())
@@ -166,7 +213,10 @@ pub async fn supersede_instrument(conn: &mut SqliteConnection, actor: &Actor, id
     audit::record(
         conn,
         actor,
-        AuditEntry::new("instrument.superseded", "instrument", Some(id)).before(&before).after(&after).reason(reason.trim()),
+        AuditEntry::new("instrument.superseded", "instrument", Some(id))
+            .before(&before)
+            .after(&after)
+            .reason(reason.trim()),
     )
     .await?;
     Ok(after)

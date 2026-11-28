@@ -75,6 +75,13 @@ export const sentenceSchema = z.object({
   remissionForfeitedDays: z.number(),
   supersededAt: z.number().nullable(),
   createdAt: z.number(),
+  offence: z.string().nullable().optional(),
+  courtReference: z.string().nullable().optional(),
+  runs: z.string().optional().default('concurrent'),
+  followsId: z.string().nullable().optional(),
+  remandCreditDays: z.number().optional().default(0),
+  revisionReason: z.string().nullable().optional(),
+  recordedBy: z.string().nullable().optional(),
 })
 
 export type Sentence = z.infer<typeof sentenceSchema>
@@ -97,9 +104,15 @@ export const clocksSchema = z.object({
   sentenceEndsOn: z.number().nullable(),
   remissionDays: z.number().nullable(),
   releaseDueOn: z.number().nullable(),
+  reviewRequired: z.boolean().optional(),
+  releaseEarliestOn: z.number().nullable().optional(),
+  releaseLatestOn: z.number().nullable().optional(),
   paroleWindowOpensOn: z.number().nullable(),
   isLife: z.boolean(),
   reviewable: z.boolean(),
+  dischargeOn: z.number().nullable().optional(),
+  dischargeMovedForSunday: z.boolean().optional(),
+  sentenceCount: z.number().optional(),
 })
 
 export type Clocks = z.infer<typeof clocksSchema>
@@ -118,12 +131,31 @@ export const contactSchema = z.object({
 
 export type Contact = z.infer<typeof contactSchema>
 
+export const appealSchema = z.object({
+  id: z.string(),
+  prisonerId: z.string(),
+  court: z.string().nullable(),
+  reference: z.string().nullable(),
+  lodgedOn: z.number(),
+  against: z.string(),
+  status: z.string(),
+  bailPendingAppeal: z.boolean(),
+  decidedOn: z.number().nullable(),
+  note: z.string().nullable(),
+  recordedBy: z.string().nullable(),
+  decidedBy: z.string().nullable(),
+})
+
+export type Appeal = z.infer<typeof appealSchema>
+
 export const prisonerFileSchema = z.object({
   prisoner: prisonerSchema,
   stays: z.array(staySchema),
   clocks: clocksSchema,
   remandProceedings: z.array(remandProceedingSchema),
   sentence: sentenceSchema.nullable(),
+  sentences: z.array(sentenceSchema).optional().default([]),
+  appeals: z.array(appealSchema).optional().default([]),
   instruments: z.array(instrumentSchema),
   contacts: z.array(contactSchema),
   obligations: z.array(obligationSchema),
@@ -157,6 +189,13 @@ export const setSentenceSchema = z.object({
   startsOn: z.number(),
   remissionForfeitedDays: z.number().int().min(0),
   reason: z.string(),
+  add: z.boolean().optional(),
+  replacesId: z.string().nullable().optional(),
+  offence: z.string().nullable().optional(),
+  courtReference: z.string().nullable().optional(),
+  runs: z.string().nullable().optional(),
+  followsId: z.string().nullable().optional(),
+  remandCreditDays: z.number().int().min(0).optional(),
 })
 
 export type SetSentenceInput = z.infer<typeof setSentenceSchema>

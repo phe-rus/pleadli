@@ -50,11 +50,25 @@ export const gateCheckSchema = z.object({
 
 export type GateCheck = z.infer<typeof gateCheckSchema>
 
+export const authorityViewSchema = z.object({
+  kind: z.string(),
+  id: z.string(),
+  title: z.string(),
+  reference: z.string().nullable(),
+  issuingAuthority: z.string().nullable(),
+  status: z.string().nullable(),
+  since: z.number().nullable(),
+  clarification: z.string().nullable(),
+})
+
+export type AuthorityView = z.infer<typeof authorityViewSchema>
+
 export const dischargeAssessmentSchema = z.object({
   inCustody: z.boolean(),
   gates: z.array(gateCheckSchema),
   releaseDueOn: z.number().nullable(),
   blocked: z.boolean(),
+  authorities: z.array(authorityViewSchema).default([]),
 })
 
 export type DischargeAssessment = z.infer<typeof dischargeAssessmentSchema>

@@ -1,6 +1,7 @@
+import { releaseDueText } from '@/features/custody/release-text'
 import { bailNeedsAction, bailStateText } from '@/features/remand/schema'
 import { Createpanel } from '@/components/create-panel'
-import { CourtOutcomeForm, productionMethodLabel } from '@/features/court-productions'
+import { CourtOutcomeForm, productionMethodLabel, productionStage } from '@/features/court-productions'
 import { instrumentKindLabel, instrumentStatusLabels } from '@/features/custody/schema'
 import { DataTable, type DataTableColumnDef } from '@pleadli/forms-tables'
 import { Badge } from '@pleadli/ui/badge'
@@ -23,7 +24,7 @@ const dateOrDash = (ms: number | null) => (ms == null ? '·' : format(ms, 'd MMM
 
 export function DiaryTable({ diary }: { diary: readonly DiaryEntry[] }) {
   const openPrisoner = useOpenPrisoner()
-  const [outcomeFor, setOutcomeFor] = useState<string | null>(null)
+  const [outcomeFor, setOutcomeFor] = useState<DiaryEntry | null>(null)
   const [dirty, setDirty] = useState(false)
   const now = Date.now()
 
@@ -38,20 +39,30 @@ export function DiaryTable({ diary }: { diary: readonly DiaryEntry[] }) {
         id: 'when',
         header: m.legal_when(),
         cell: ({ row }) => {
-          const diff = row.original.productionDate - now
-          if (diff < 0) return <Badge variant="destructive">{m.legal_outcome_not_recorded()}</Badge>
-          const days = Math.floor(diff / DAY_MS)
-          return <Badge variant="outline">{days === 0 ? m.legal_today() : days === 1 ? m.legal_in_one_day() : m.legal_in_days({ days })}</Badge>
+          const stage = productionStage(row.original, now)
+          if (stage === 'attention') return <Badge variant="destructive">{row.original.productionDate < now - DAY_MS ? m.court_stage_overdue() : m.court_stage_due_today()}</Badge>
+          if (stage === 'out') return <Badge variant="secondary">{m.court_stage_out()}</Badge>
+          if (stage === 'awaiting_outcome') return <Badge variant="destructive">{m.court_stage_awaiting_outcome()}</Badge>
+          const days = Math.floor((row.original.productionDate - now) / DAY_MS)
+          return <Badge variant="outline">{days <= 0 ? m.legal_today() : days === 1 ? m.legal_in_one_day() : m.legal_in_days({ days })}</Badge>
         },
       },
       {
         id: 'action',
         header: '',
-        cell: ({ row }) => (
-          <Button size="xs" variant="secondary" onClick={() => setOutcomeFor(row.original.id)}>
-            {m.legal_record_outcome()}
-          </Button>
-        ),
+        cell: ({ row }) => {
+          const e = row.original
+          const stage = productionStage(e, now)
+          return (
+            <div className="flex justify-end gap-1.5" onClick={(ev) => ev.stopPropagation()}>
+              {stage !== 'booked' && (
+                <Button size="xs" variant="secondary" onClick={() => setOutcomeFor(e)}>
+                  {m.legal_record_outcome()}
+                </Button>
+              )}
+            </div>
+          )
+        },
       },
     ],
     [now],
@@ -74,7 +85,7 @@ export function DiaryTable({ diary }: { diary: readonly DiaryEntry[] }) {
         isDirty={dirty}
         headings={{ title: m.legal_record_the_court_outcome(), description: m.legal_what_the_court_decided_at_this() }}
       >
-        {outcomeFor && <CourtOutcomeForm productionId={outcomeFor} onSuccess={() => setOutcomeFor(null)} onDirtyChange={setDirty} />}
+        {outcomeFor && <CourtOutcomeForm productionId={outcomeFor.id} canBeHeard={outcomeFor.productionMethod === 'virtual' || !!outcomeFor.departedAt} onSuccess={() => setOutcomeFor(null)} onDirtyChange={setDirty} />}
       </Createpanel>
     </>
   )
@@ -128,7 +139,7 @@ export function SentenceTable({ rows, unsentenced }: { rows: readonly SentenceRo
       { accessorKey: 'termText', header: m.legal_sentence() },
       { accessorKey: 'startsOn', header: m.legal_runs_from(), cell: ({ row }) => dateOrDash(row.original.startsOn) },
       { accessorKey: 'sentenceEndsOn', header: m.legal_term_ends(), cell: ({ row }) => (row.original.isLife ? m.legal_life() : dateOrDash(row.original.sentenceEndsOn)) },
-      { accessorKey: 'releaseDueOn', header: m.legal_release_due(), cell: ({ row }) => (row.original.isLife ? '·' : dateOrDash(row.original.releaseDueOn)) },
+      { accessorKey: 'releaseDueOn', header: m.legal_release_due(), cell: ({ row }) => (row.original.isLife ? '·' : row.original.reviewRequired ? releaseDueText({ reviewRequired: true, releaseEarliestOn: row.original.releaseEarliestOn, releaseLatestOn: row.original.releaseLatestOn } as never) : dateOrDash(row.original.releaseDueOn)) },
       { accessorKey: 'paroleWindowOpensOn', header: m.legal_parole_window(), cell: ({ row }) => dateOrDash(row.original.paroleWindowOpensOn) },
       { accessorKey: 'reviewable', header: 's.88 review', cell: ({ row }) => (row.original.reviewable ? <Badge variant="outline">{m.legal_applies()}</Badge> : '·') },
     ],

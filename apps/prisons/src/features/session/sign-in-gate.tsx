@@ -12,6 +12,7 @@ import { cn } from '@pleadli/ui/lib/utils'
 import { useAppForm } from '@pleadli/forms-tables/forms'
 import { t } from '@pleadli/ui/goey-toaster'
 import { useQueryClient } from '@tanstack/react-query'
+import { forgetOfficerData } from './reset'
 import { useRouter } from '@tanstack/react-router'
 import { motion } from 'framer-motion'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
@@ -39,8 +40,8 @@ export function SignInGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     return onSessionChange(() => {
-      queryClient.clear()
-      router.invalidate()
+      forgetOfficerData(queryClient)
+      void router.invalidate()
     })
   }, [queryClient, router])
 
@@ -427,16 +428,12 @@ function SignInScreen({ headOffice, authMode }: { headOffice: boolean; authMode:
  * same screen the other Pleadli apps use. */
 function SharedSignInGate({ officeName }: { officeName: string | null }) {
   const { src } = useBrandLogo()
-  const queryClient = useQueryClient()
-  const router = useRouter()
   return (
     <SharedSignIn
       officeName={officeName}
       logo={src}
-      onSignedIn={() => {
-        void queryClient.clear()
-        void router.invalidate()
-      }}
+      // The session listener above has already dropped the last officer's data.
+      onSignedIn={() => {}}
     />
   )
 }

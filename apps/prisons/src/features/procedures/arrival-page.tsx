@@ -150,13 +150,16 @@ export function ArrivalPage({ transferId }: { transferId: string }) {
             <Row label={m.route_procedures_national_id()}>{p.nationalId}</Row>
             <Row label={m.route_procedures_date_of_birth()}>{p.dateOfBirth ? format(p.dateOfBirth, 'PP') : null}</Row>
             <Row label={m.route_procedures_sex()}>{p.sex}</Row>
-            <Row label={m.route_procedures_sentence()}>
-              {dossier.sentence
-                ? dossier.sentence.isLife
-                  ? m.route_procedures_life_from({ startsOn: format(dossier.sentence.startsOn, 'PP') })
-                  : `${[dossier.sentence.termYears && `${dossier.sentence.termYears} y`, dossier.sentence.termMonths && `${dossier.sentence.termMonths} m`, dossier.sentence.termDays && `${dossier.sentence.termDays} d`].filter(Boolean).join(' ')}, from ${format(dossier.sentence.startsOn, 'PP')}`
-                : null}
-            </Row>
+            {(dossier.sentences.length > 0 ? dossier.sentences : dossier.sentence ? [dossier.sentence] : []).map((s, i) => (
+              <Row key={i} label={m.route_procedures_sentence()}>
+                {[
+                  s.isLife ? m.route_procedures_life_from({ startsOn: format(s.startsOn, 'PP') }) : `${[s.termYears && `${s.termYears} y`, s.termMonths && `${s.termMonths} m`, s.termDays && `${s.termDays} d`].filter(Boolean).join(' ')}, from ${format(s.startsOn, 'PP')}`,
+                  s.offence,
+                  s.courtReference,
+                  i > 0 ? (s.runs === 'unstated' ? m.sentence_unstated() : s.runs === 'consecutive' ? m.sentence_consecutive() : m.sentence_concurrent()) : null,
+                ].filter(Boolean).join(' · ')}
+              </Row>
+            ))}
           </dl>
 
           <Block title={m.route_procedures_legal_instruments()}>

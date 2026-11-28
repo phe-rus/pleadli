@@ -31,7 +31,13 @@ pub struct Stay {
     pub created_at: i64,
 }
 
-pub async fn open_stay(conn: &mut SqliteConnection, prisoner_id: &str, episode_id: &str, entry_kind: &str, entered_at: i64) -> Result<(), sqlx::Error> {
+pub async fn open_stay(
+    conn: &mut SqliteConnection,
+    prisoner_id: &str,
+    episode_id: &str,
+    entry_kind: &str,
+    entered_at: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query("INSERT INTO stays (id, prisoner_id, episode_id, entry_kind, entered_at) VALUES (?, ?, ?, ?, ?)")
         .bind(Uuid::new_v4().to_string())
         .bind(prisoner_id)
@@ -96,7 +102,11 @@ pub struct ContactInput {
     pub notify_on_imprisonment: bool,
 }
 
-pub async fn insert_contact(conn: &mut SqliteConnection, prisoner_id: &str, c: &ContactInput) -> Result<(), sqlx::Error> {
+pub async fn insert_contact(
+    conn: &mut SqliteConnection,
+    prisoner_id: &str,
+    c: &ContactInput,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO prisoner_contacts (id, prisoner_id, name, relationship, phone, address, is_emergency, notify_on_imprisonment)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -114,11 +124,16 @@ pub async fn insert_contact(conn: &mut SqliteConnection, prisoner_id: &str, c: &
     Ok(())
 }
 
-pub async fn list_contacts(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<Contact>, sqlx::Error> {
-    sqlx::query_as::<_, Contact>("SELECT * FROM prisoner_contacts WHERE prisoner_id = ? ORDER BY created_at ASC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_contacts(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<Contact>, sqlx::Error> {
+    sqlx::query_as::<_, Contact>(
+        "SELECT * FROM prisoner_contacts WHERE prisoner_id = ? ORDER BY created_at ASC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 // ---------------------------------------------------------------------
@@ -153,7 +168,7 @@ pub struct ReceivedInstrumentInput {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceptionInput {
-    /// accept | accept_pending | refuse
+    /// accept | accept_pending | accept_rectify | refuse
     pub decision: String,
     pub refusal_ground: Option<String>,
     pub decision_reason: Option<String>,
@@ -177,9 +192,26 @@ pub struct ReceptionInput {
     pub property: Vec<String>,
     pub contacts: Vec<ContactInput>,
     pub placement: Option<String>,
+    /// A ward or cell chosen from the register. The separation the law requires is enforced as the person is placed.
+    #[serde(default)]
+    pub placement_unit_id: Option<String>,
+    /// Money taken into safe keeping, written into the property record beside the items.
+    #[serde(default)]
+    pub cash: Option<CashInput>,
+    /// Set when the person arrives from another establishment with the transfer order on paper (no sealed file). The stay is a
+    /// transfer in, and the remand dates and sentence are entered from the paperwork as they stand: nothing restarts.
+    #[serde(default)]
+    pub transfer_from: Option<String>,
     pub notes: Option<String>,
     #[serde(default)]
     pub photos: Option<super::prisoner_photos::ReceptionPhotos>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashInput {
+    pub currency: String,
+    pub amount: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -191,22 +223,40 @@ pub struct ReceptionResult {
 }
 
 fn full_name(p: &PersonInput) -> String {
-    [p.last_name.trim(), p.first_name.trim(), p.other_names.as_deref().unwrap_or("").trim()]
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>()
-        .join(", ")
+    [
+        p.last_name.trim(),
+        p.first_name.trim(),
+        p.other_names.as_deref().unwrap_or("").trim(),
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
-pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: ReceptionInput) -> Result<ReceptionResult, DomainError> {
+pub async fn receive(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: ReceptionInput,
+) -> Result<ReceptionResult, DomainError> {
     if input.person.first_name.trim().is_empty() || input.person.last_name.trim().is_empty() {
-        return Err(DomainError::rejected("Enter the person's first and last name."));
+        return Err(DomainError::rejected(
+            "Enter the person's first and last name.",
+        ));
     }
-    if !matches!(input.decision.as_str(), "accept" | "accept_pending" | "refuse") {
-        return Err(DomainError::rejected("Choose accept, accept with document pending, or refuse."));
+    if !matches!(
+        input.decision.as_str(),
+        "accept" | "accept_pending" | "accept_rectify" | "refuse"
+    ) {
+        return Err(DomainError::rejected("Choose accept, accept with document pending, accept with an error to be rectified, or refuse."));
     }
-    if !matches!(input.legal_status.as_str(), "convicted" | "unconvicted" | "civil") {
-        return Err(DomainError::rejected("Choose the legal category: convicted, unconvicted or civil."));
+    if !matches!(
+        input.legal_status.as_str(),
+        "convicted" | "unconvicted" | "civil"
+    ) {
+        return Err(DomainError::rejected(
+            "Choose the legal category: convicted, unconvicted or civil.",
+        ));
     }
 
     let reception_id = Uuid::new_v4().to_string();
@@ -214,20 +264,66 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
     let refuse = input.decision == "refuse";
 
     if refuse {
-        if input.decision_reason.as_deref().unwrap_or("").trim().is_empty() {
+        if input
+            .decision_reason
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .is_empty()
+        {
             return Err(DomainError::rejected("Record why reception is refused."));
         }
     } else {
         if input.instrument.kind.trim().is_empty() {
-            return Err(DomainError::rejected("Choose the instrument the person arrived under."));
+            return Err(DomainError::rejected(
+                "Choose the instrument the person arrived under.",
+            ));
         }
         if input.decision == "accept" && !input.instrument.authenticated {
             return Err(DomainError::rejected(
                 "The instrument has not been authenticated. Verify the seal or signature, or accept with the document pending.",
             ));
         }
-        if input.decision == "accept_pending" && input.pending_document_type.as_deref().unwrap_or("").trim().is_empty() {
-            return Err(DomainError::rejected("Say which document is still pending."));
+        if let Some(cash) = &input.cash {
+            if cash.amount.trim().is_empty()
+                || cash
+                    .amount
+                    .trim()
+                    .parse::<f64>()
+                    .map(|a| a < 0.0)
+                    .unwrap_or(true)
+            {
+                return Err(DomainError::rejected(
+                    "Enter the cash as a number, or leave it empty.",
+                ));
+            }
+        }
+        if input.decision == "accept_rectify" {
+            // s.58(4): a clerical error on the warrant is not a ground to refuse. The person is received and the error is taken up for correction.
+            if input
+                .instrument
+                .verification_note
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .is_empty()
+            {
+                return Err(DomainError::rejected(
+                    "Describe the error on the instrument, so it can be taken up for correction.",
+                ));
+            }
+        }
+        if input.decision == "accept_pending"
+            && input
+                .pending_document_type
+                .as_deref()
+                .unwrap_or("")
+                .trim()
+                .is_empty()
+        {
+            return Err(DomainError::rejected(
+                "Say which document is still pending.",
+            ));
         }
     }
 
@@ -236,6 +332,12 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
 
     if !refuse {
         let episode_id = Uuid::new_v4().simple().to_string();
+        let transfer_from = input.transfer_from.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let notes = match (&transfer_from, input.notes.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+            (Some(from), Some(n)) => Some(format!("Received on transfer from {from}. {n}")),
+            (Some(from), None) => Some(format!("Received on transfer from {from}.")),
+            (None, _) => input.notes.clone(),
+        };
         let create = CreatePrisonerInput {
             first_name: input.person.first_name.trim().to_string(),
             last_name: input.person.last_name.trim().to_string(),
@@ -254,18 +356,29 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
             offence: input.offence.clone(),
             documents_pending: false,
             pending_document_type: None,
-            notes: input.notes.clone(),
+            notes: notes,
         };
-        let prisoner = prisoners::insert_prisoner(conn, actor, create, &episode_id, "custody.admit").await?;
-        open_stay(conn, &prisoner.id, &episode_id, "reception", input.received_at).await?;
+        let prisoner =
+            prisoners::insert_prisoner(conn, actor, create, &episode_id, "custody.admit").await?;
+        open_stay(
+            conn,
+            &prisoner.id,
+            &episode_id,
+            if transfer_from.is_some() { "transfer_in" } else { "reception" },
+            input.received_at,
+        )
+        .await?;
         if input.legal_status == "unconvicted" {
-            let entry = input.remand.clone().unwrap_or(super::remand::ProceedingEntry {
-                offence: input.offence.clone(),
-                high_court_only: input.high_court_only_offence,
-                arrested_on: None,
-                first_remand_on: None,
-                first_remand_basis: None,
-            });
+            let entry = input
+                .remand
+                .clone()
+                .unwrap_or(super::remand::ProceedingEntry {
+                    offence: input.offence.clone(),
+                    high_court_only: input.high_court_only_offence,
+                    arrested_on: None,
+                    first_remand_on: None,
+                    first_remand_basis: None,
+                });
             super::remand::open_at_reception(conn, actor, &prisoner.id, &entry).await?;
         }
 
@@ -279,7 +392,7 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
                 reference: input.instrument.reference.clone(),
                 issued_on: input.instrument.issued_on,
                 received_at: input.received_at,
-                authenticated: input.instrument.authenticated,
+                authenticated: input.instrument.authenticated && input.decision != "accept_rectify",
                 verification_note: input.instrument.verification_note.clone(),
                 resolves_instrument_id: None,
             },
@@ -290,7 +403,10 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
             instruments::expect_instrument(
                 conn,
                 actor,
-                ExpectInstrumentInput { prisoner_id: prisoner.id.clone(), kind: input.pending_document_type.clone().unwrap_or_default() },
+                ExpectInstrumentInput {
+                    prisoner_id: prisoner.id.clone(),
+                    kind: input.pending_document_type.clone().unwrap_or_default(),
+                },
             )
             .await?;
         }
@@ -311,13 +427,24 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
                         starts_on: entry.starts_on,
                         remission_forfeited_days: 0,
                         reason: None,
+                        ..Default::default()
                     },
                 )
                 .await?;
             }
         }
 
-        for description in input.property.iter().map(|d| d.trim()).filter(|d| !d.is_empty()) {
+        let cash_line = input
+            .cash
+            .as_ref()
+            .filter(|c| c.amount.trim().parse::<f64>().is_ok_and(|a| a > 0.0))
+            .map(|c| format!("Cash: {} {}", c.currency.trim(), c.amount.trim()));
+        for description in cash_line
+            .iter()
+            .map(String::as_str)
+            .chain(input.property.iter().map(|d| d.trim()))
+            .filter(|d| !d.is_empty())
+        {
             sqlx::query("INSERT INTO property_records (id, prisoner_id, description, recorded_at) VALUES (?, ?, ?, ?)")
                 .bind(Uuid::new_v4().to_string())
                 .bind(&prisoner.id)
@@ -331,8 +458,28 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
             insert_contact(conn, &prisoner.id, contact).await?;
         }
 
-        if let Some(placement) = input.placement.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-            sqlx::query("UPDATE prisoners SET current_location = ? WHERE id = ?").bind(placement).bind(&prisoner.id).execute(&mut *conn).await?;
+        if let Some(unit_id) = input.placement_unit_id.as_deref().filter(|u| !u.is_empty()) {
+            super::station::place(
+                conn,
+                actor,
+                super::station::PlaceInput {
+                    prisoner_id: prisoner.id.clone(),
+                    unit_id: unit_id.to_string(),
+                    reason: Some("reception".into()),
+                },
+            )
+            .await?;
+        } else if let Some(placement) = input
+            .placement
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
+            sqlx::query("UPDATE prisoners SET current_location = ? WHERE id = ?")
+                .bind(placement)
+                .bind(&prisoner.id)
+                .execute(&mut *conn)
+                .await?;
         }
 
         prisoner_id = Some(prisoner.id.clone());
@@ -365,20 +512,32 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
     audit::record(
         conn,
         actor,
-        AuditEntry::new(if refuse { "reception.refused" } else { "reception.accepted" }, "reception", Some(&reception_id))
-            .workflow(&reception_id)
-            .after(&serde_json::json!({
-                "personName": person_name,
-                "decision": input.decision,
-                "prisonerId": prisoner_id,
-                "instrumentKind": input.instrument.kind,
-                "refusalGround": input.refusal_ground,
-            }))
-            .reason(input.decision_reason.as_deref().unwrap_or("")),
+        AuditEntry::new(
+            if refuse {
+                "reception.refused"
+            } else {
+                "reception.accepted"
+            },
+            "reception",
+            Some(&reception_id),
+        )
+        .workflow(&reception_id)
+        .after(&serde_json::json!({
+            "personName": person_name,
+            "decision": input.decision,
+            "prisonerId": prisoner_id,
+            "instrumentKind": input.instrument.kind,
+            "refusalGround": input.refusal_ground,
+        }))
+        .reason(input.decision_reason.as_deref().unwrap_or("")),
     )
     .await?;
 
-    Ok(ReceptionResult { reception_id, decision: input.decision, prisoner: created })
+    Ok(ReceptionResult {
+        reception_id,
+        decision: input.decision,
+        prisoner: created,
+    })
 }
 
 // ---------------------------------------------------------------------
@@ -393,6 +552,9 @@ pub struct PrisonerFile {
     pub clocks: sentences::Clocks,
     pub remand_proceedings: Vec<super::remand::RemandProceeding>,
     pub sentence: Option<sentences::Sentence>,
+    /// Every sentence in force, in the order recorded. `sentence` is the first, kept for older screens.
+    pub sentences: Vec<sentences::Sentence>,
+    pub appeals: Vec<super::appeals::Appeal>,
     pub instruments: Vec<instruments::Instrument>,
     pub contacts: Vec<Contact>,
     pub obligations: Vec<super::obligations::Obligation>,
@@ -403,10 +565,23 @@ pub struct PrisonerFile {
 pub async fn prisoner_file(pool: &SqlitePool, id: &str) -> Result<PrisonerFile, DomainError> {
     let rules = super::jurisdiction::for_pool(pool).await?;
     let now = super::time::now_ms();
-    let prisoner = prisoners::get_prisoner(pool, id).await?.ok_or(DomainError::NotFound("That prisoner"))?;
-    let sentence = sentences::active_for(pool, id).await?;
+    let prisoner = prisoners::get_prisoner(pool, id)
+        .await?
+        .ok_or(DomainError::NotFound("That prisoner"))?;
+    let sentence_list = sentences::list_for(pool, id).await?;
+    let sentence = sentence_list.first().cloned();
     let proceedings = super::remand::list_for_prisoner(pool, id).await?;
-    let clocks = sentences::compute_clocks(&prisoner, sentence.as_ref(), &proceedings.iter().filter(|p| p.closed_on.is_none()).cloned().collect::<Vec<_>>(), now, rules);
+    let clocks = sentences::compute_clocks_for(
+        &prisoner,
+        &sentence_list,
+        &proceedings
+            .iter()
+            .filter(|p| p.closed_on.is_none())
+            .cloned()
+            .collect::<Vec<_>>(),
+        now,
+        rules,
+    );
     let next_court_at: Option<i64> =
         sqlx::query_scalar("SELECT MIN(production_date) FROM court_productions WHERE prisoner_id = ? AND state = 'scheduled'").bind(id).fetch_one(pool).await?;
     let open_transfer = super::transfers::list_for_prisoner(pool, id)
@@ -420,6 +595,8 @@ pub async fn prisoner_file(pool: &SqlitePool, id: &str) -> Result<PrisonerFile, 
         obligations: super::obligations::for_prisoner(pool, id, now).await?,
         prisoner,
         sentence,
+        sentences: sentence_list,
+        appeals: super::appeals::list_for_prisoner(pool, id).await?,
         clocks,
         remand_proceedings: proceedings,
         next_court_at,

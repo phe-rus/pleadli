@@ -87,7 +87,10 @@ macro_rules! select_transfers {
 }
 
 async fn get_conn(conn: &mut SqliteConnection, id: &str) -> Result<Transfer, sqlx::Error> {
-    sqlx::query_as::<_, Transfer>(select_transfers!("WHERE id = ?")).bind(id).fetch_one(&mut *conn).await
+    sqlx::query_as::<_, Transfer>(select_transfers!("WHERE id = ?"))
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await
 }
 
 pub async fn list_all(pool: &SqlitePool) -> Result<Vec<Transfer>, sqlx::Error> {
@@ -98,8 +101,16 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<Transfer>, sqlx::Error> {
     .await
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<Transfer>, sqlx::Error> {
-    sqlx::query_as::<_, Transfer>(select_transfers!("WHERE prisoner_id = ? ORDER BY transferred_at DESC")).bind(prisoner_id).fetch_all(pool).await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<Transfer>, sqlx::Error> {
+    sqlx::query_as::<_, Transfer>(select_transfers!(
+        "WHERE prisoner_id = ? ORDER BY transferred_at DESC"
+    ))
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 // ---------------------------------------------------------------------
@@ -131,13 +142,23 @@ pub struct PrepareTransferInput {
     pub notes: Option<String>,
 }
 
-pub async fn prepare(conn: &mut SqliteConnection, actor: &Actor, input: PrepareTransferInput) -> Result<Transfer, DomainError> {
+pub async fn prepare(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: PrepareTransferInput,
+) -> Result<Transfer, DomainError> {
     if input.destination_name.trim().is_empty() {
-        return Err(DomainError::rejected("Name the prison the person is going to."));
+        return Err(DomainError::rejected(
+            "Name the prison the person is going to.",
+        ));
     }
-    let prisoner = prisoners::get_prisoner_conn(conn, &input.prisoner_id).await?.ok_or(DomainError::NotFound("That prisoner"))?;
+    let prisoner = prisoners::get_prisoner_conn(conn, &input.prisoner_id)
+        .await?
+        .ok_or(DomainError::NotFound("That prisoner"))?;
     if prisoner.current_status != "in_custody" {
-        return Err(DomainError::rejected("Only someone in custody here can be prepared for transfer."));
+        return Err(DomainError::rejected(
+            "Only someone in custody here can be prepared for transfer.",
+        ));
     }
     let open: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM transfers WHERE prisoner_id = ? AND direction = 'out' AND state IN ('preparing', 'in_transit')",
@@ -146,7 +167,10 @@ pub async fn prepare(conn: &mut SqliteConnection, actor: &Actor, input: PrepareT
     .fetch_one(&mut *conn)
     .await?;
     if open > 0 {
-        return Err(DomainError::conflict("TRANSFER_OPEN", "A transfer for this person is already open."));
+        return Err(DomainError::conflict(
+            "TRANSFER_OPEN",
+            "A transfer for this person is already open.",
+        ));
     }
 
     let id = Uuid::new_v4().to_string();
@@ -172,14 +196,29 @@ pub async fn prepare(conn: &mut SqliteConnection, actor: &Actor, input: PrepareT
     .await?;
 
     let transfer = get_conn(conn, &id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.prepared", "transfer", Some(&id)).workflow(&id).after(&transfer)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.prepared", "transfer", Some(&id))
+            .workflow(&id)
+            .after(&transfer),
+    )
+    .await?;
     Ok(transfer)
 }
 
-pub async fn update_checklist(conn: &mut SqliteConnection, actor: &Actor, id: &str, checklist: Checklist) -> Result<Transfer, DomainError> {
+pub async fn update_checklist(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    checklist: Checklist,
+) -> Result<Transfer, DomainError> {
     let before = get_conn(conn, id).await?;
     if before.direction != "out" || before.state != "preparing" {
-        return Err(DomainError::conflict("NOT_PREPARING", "The checklist can only change while a transfer is being prepared."));
+        return Err(DomainError::conflict(
+            "NOT_PREPARING",
+            "The checklist can only change while a transfer is being prepared.",
+        ));
     }
     sqlx::query("UPDATE transfers SET checklist_json = ? WHERE id = ?")
         .bind(serde_json::to_string(&checklist).unwrap_or_default())
@@ -187,17 +226,35 @@ pub async fn update_checklist(conn: &mut SqliteConnection, actor: &Actor, id: &s
         .execute(&mut *conn)
         .await?;
     let after = get_conn(conn, id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.checklist", "transfer", Some(id)).workflow(id).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.checklist", "transfer", Some(id))
+            .workflow(id)
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
-pub async fn cancel(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason: &str) -> Result<Transfer, DomainError> {
+pub async fn cancel(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    reason: &str,
+) -> Result<Transfer, DomainError> {
     if reason.trim().is_empty() {
-        return Err(DomainError::rejected("Record why the transfer is cancelled."));
+        return Err(DomainError::rejected(
+            "Record why the transfer is cancelled.",
+        ));
     }
     let before = get_conn(conn, id).await?;
     if before.direction != "out" || before.state != "preparing" {
-        return Err(DomainError::conflict("NOT_PREPARING", "Only a transfer still being prepared can be cancelled."));
+        return Err(DomainError::conflict(
+            "NOT_PREPARING",
+            "Only a transfer still being prepared can be cancelled.",
+        ));
     }
     sqlx::query("UPDATE transfers SET state = 'cancelled', notes = COALESCE(notes || char(10), '') || ? WHERE id = ?")
         .bind(format!("Cancelled: {}", reason.trim()))
@@ -205,7 +262,16 @@ pub async fn cancel(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason
         .execute(&mut *conn)
         .await?;
     let after = get_conn(conn, id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.cancelled", "transfer", Some(id)).workflow(id).before(&before).after(&after).reason(reason.trim())).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.cancelled", "transfer", Some(id))
+            .workflow(id)
+            .before(&before)
+            .after(&after)
+            .reason(reason.trim()),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -252,6 +318,9 @@ pub struct Dossier {
     pub prisoner: Prisoner,
     pub instruments: Vec<Instrument>,
     pub sentence: Option<Sentence>,
+    /// Every sentence in force, so a transfer never drops one. Older dossiers carry only `sentence`.
+    #[serde(default)]
+    pub sentences: Vec<Sentence>,
     pub contacts: Vec<Contact>,
     pub property: Vec<DossierProperty>,
     /// The remand clocks travel with the person: a transfer never restarts the constitutional count.
@@ -295,7 +364,13 @@ fn seal(dossier_json: &[u8], transfer_id: &str, passphrase: &str) -> Result<Vec<
     let key = derive_key(passphrase, &salt)?;
     let cipher = ChaCha20Poly1305::new((&key).into());
     let ciphertext = cipher
-        .encrypt(&Nonce::from(nonce), Payload { msg: dossier_json, aad: transfer_id.as_bytes() })
+        .encrypt(
+            &Nonce::from(nonce),
+            Payload {
+                msg: dossier_json,
+                aad: transfer_id.as_bytes(),
+            },
+        )
         .map_err(|_| DomainError::rejected("The dossier could not be sealed."))?;
     let envelope = Envelope {
         format: DOSSIER_FORMAT.to_string(),
@@ -304,22 +379,36 @@ fn seal(dossier_json: &[u8], transfer_id: &str, passphrase: &str) -> Result<Vec<
         nonce: B64.encode(nonce),
         ciphertext: B64.encode(ciphertext),
     };
-    serde_json::to_vec(&envelope).map_err(|_| DomainError::rejected("The dossier could not be written."))
+    serde_json::to_vec(&envelope)
+        .map_err(|_| DomainError::rejected("The dossier could not be written."))
 }
 
 fn open_envelope(bytes: &[u8], passphrase: &str) -> Result<(String, Vec<u8>), DomainError> {
-    let unreadable = || DomainError::rejected("That is not a readable dossier, or the passphrase is wrong.");
+    let unreadable =
+        || DomainError::rejected("That is not a readable dossier, or the passphrase is wrong.");
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| unreadable())?;
     if envelope.format != DOSSIER_FORMAT {
-        return Err(DomainError::rejected("That file is not a Pleadli transfer dossier, or is from an incompatible version."));
+        return Err(DomainError::rejected(
+            "That file is not a Pleadli transfer dossier, or is from an incompatible version.",
+        ));
     }
     let salt = B64.decode(&envelope.salt).map_err(|_| unreadable())?;
-    let nonce: [u8; 12] = B64.decode(&envelope.nonce).map_err(|_| unreadable())?.try_into().map_err(|_| unreadable())?;
+    let nonce: [u8; 12] = B64
+        .decode(&envelope.nonce)
+        .map_err(|_| unreadable())?
+        .try_into()
+        .map_err(|_| unreadable())?;
     let ciphertext = B64.decode(&envelope.ciphertext).map_err(|_| unreadable())?;
     let key = derive_key(passphrase, &salt)?;
     let cipher = ChaCha20Poly1305::new((&key).into());
     let plain = cipher
-        .decrypt(&Nonce::from(nonce), Payload { msg: &ciphertext, aad: envelope.transfer_id.as_bytes() })
+        .decrypt(
+            &Nonce::from(nonce),
+            Payload {
+                msg: &ciphertext,
+                aad: envelope.transfer_id.as_bytes(),
+            },
+        )
         .map_err(|_| unreadable())?;
     Ok((envelope.transfer_id, plain))
 }
@@ -329,9 +418,16 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 fn safe_fragment(s: &str) -> String {
-    let cleaned: String = s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let cleaned: String = s
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
     let trimmed = cleaned.trim_matches('-');
-    if trimmed.is_empty() { "person".to_string() } else { trimmed.to_lowercase() }
+    if trimmed.is_empty() {
+        "person".to_string()
+    } else {
+        trimmed.to_lowercase()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -350,28 +446,70 @@ pub struct DispatchResult {
     pub file: FileExport,
 }
 
-pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &Path, id: &str, input: DispatchInput) -> Result<DispatchResult, DomainError> {
+pub async fn dispatch(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    vault_root: &Path,
+    id: &str,
+    input: DispatchInput,
+) -> Result<DispatchResult, DomainError> {
     if input.passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
-        return Err(DomainError::rejected(format!("The dossier passphrase must be at least {MIN_PASSPHRASE_CHARS} characters.")));
+        return Err(DomainError::rejected(format!(
+            "The dossier passphrase must be at least {MIN_PASSPHRASE_CHARS} characters."
+        )));
     }
     let before = get_conn(conn, id).await?;
     if before.direction != "out" || before.state != "preparing" {
-        return Err(DomainError::conflict("NOT_PREPARING", "Only a transfer being prepared can be dispatched."));
+        return Err(DomainError::conflict(
+            "NOT_PREPARING",
+            "Only a transfer being prepared can be dispatched.",
+        ));
     }
-    if before.order_reference.as_deref().unwrap_or("").trim().is_empty() && before.ordering_authority.as_deref().unwrap_or("").trim().is_empty() {
-        return Err(DomainError::rejected("Record the order the transfer is made under (s.73(3)) before dispatch."));
+    if before
+        .order_reference
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .is_empty()
+        && before
+            .ordering_authority
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .is_empty()
+    {
+        return Err(DomainError::rejected(
+            "Record the order the transfer is made under (s.73(3)) before dispatch.",
+        ));
     }
-    let prisoner_id = before.prisoner_id.clone().ok_or(DomainError::NotFound("That prisoner"))?;
-    let prisoner = prisoners::get_prisoner_conn(conn, &prisoner_id).await?.ok_or(DomainError::NotFound("That prisoner"))?;
+    let prisoner_id = before
+        .prisoner_id
+        .clone()
+        .ok_or(DomainError::NotFound("That prisoner"))?;
+    let prisoner = prisoners::get_prisoner_conn(conn, &prisoner_id)
+        .await?
+        .ok_or(DomainError::NotFound("That prisoner"))?;
     let episode_id = prisoner.episode_id.clone().unwrap_or_default();
 
-    let instruments: Vec<Instrument> = sqlx::query_as::<_, Instrument>("SELECT * FROM instruments WHERE prisoner_id = ? AND status != 'superseded'")
-        .bind(&prisoner_id)
-        .fetch_all(&mut *conn)
-        .await?;
-    let sentence = super::sentences::active_for_conn(conn, &prisoner_id).await?;
-    let remand_proceedings: Vec<super::remand::RemandProceeding> = super::remand::list_for_prisoner_conn(conn, &prisoner_id).await?.into_iter().filter(|p| p.closed_on.is_none()).collect();
-    let contacts: Vec<Contact> = sqlx::query_as::<_, Contact>("SELECT * FROM prisoner_contacts WHERE prisoner_id = ?").bind(&prisoner_id).fetch_all(&mut *conn).await?;
+    let instruments: Vec<Instrument> = sqlx::query_as::<_, Instrument>(
+        "SELECT * FROM instruments WHERE prisoner_id = ? AND status != 'superseded'",
+    )
+    .bind(&prisoner_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let sentences_in_force = super::sentences::list_for_conn(conn, &prisoner_id).await?;
+    let sentence = sentences_in_force.first().cloned();
+    let remand_proceedings: Vec<super::remand::RemandProceeding> =
+        super::remand::list_for_prisoner_conn(conn, &prisoner_id)
+            .await?
+            .into_iter()
+            .filter(|p| p.closed_on.is_none())
+            .collect();
+    let contacts: Vec<Contact> =
+        sqlx::query_as::<_, Contact>("SELECT * FROM prisoner_contacts WHERE prisoner_id = ?")
+            .bind(&prisoner_id)
+            .fetch_all(&mut *conn)
+            .await?;
     let property: Vec<DossierProperty> = sqlx::query_as::<_, (String, String)>(
         "SELECT id, description FROM property_records WHERE prisoner_id = ? AND returned_at IS NULL",
     )
@@ -401,12 +539,25 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
         .fetch_all(&mut *conn)
         .await?;
         for doc in docs {
-            let bytes = attachments::read_bytes(vault_root, &doc).map_err(|_| DomainError::rejected(format!("The file {} could not be read from the document store.", doc.file_name)))?;
-            files.push(DossierFile { instrument_id: instrument.id.clone(), file_name: doc.file_name, content_base64: B64.encode(bytes) });
+            let bytes = attachments::read_bytes(vault_root, &doc).map_err(|_| {
+                DomainError::rejected(format!(
+                    "The file {} could not be read from the document store.",
+                    doc.file_name
+                ))
+            })?;
+            files.push(DossierFile {
+                instrument_id: instrument.id.clone(),
+                file_name: doc.file_name,
+                content_base64: B64.encode(bytes),
+            });
         }
     }
 
-    let checklist: Checklist = before.checklist_json.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default();
+    let checklist: Checklist = before
+        .checklist_json
+        .as_deref()
+        .and_then(|j| serde_json::from_str(j).ok())
+        .unwrap_or_default();
     let dossier = Dossier {
         format: DOSSIER_FORMAT.to_string(),
         transfer_id: id.to_string(),
@@ -420,6 +571,7 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
         prisoner: prisoner.clone(),
         instruments,
         sentence,
+        sentences: sentences_in_force,
         remand_proceedings,
         contacts,
         property,
@@ -427,7 +579,8 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
         files,
         checklist,
     };
-    let plain = serde_json::to_vec(&dossier).map_err(|_| DomainError::rejected("The dossier could not be written."))?;
+    let plain = serde_json::to_vec(&dossier)
+        .map_err(|_| DomainError::rejected("The dossier could not be written."))?;
     let sealed = seal(&plain, id, &input.passphrase)?;
 
     sqlx::query(
@@ -444,12 +597,31 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
     .execute(&mut *conn)
     .await?;
 
-    prisoners::set_status(conn, actor, &prisoner_id, "in_transit", "transfer dispatched").await?;
+    prisoners::set_status(
+        conn,
+        actor,
+        &prisoner_id,
+        "in_transit",
+        "transfer dispatched",
+    )
+    .await?;
 
     let transfer = get_conn(conn, id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.dispatched", "transfer", Some(id)).workflow(id).before(&before).after(&transfer)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.dispatched", "transfer", Some(id))
+            .workflow(id)
+            .before(&before)
+            .after(&transfer),
+    )
+    .await?;
     let file = FileExport {
-        file_name: format!("dossier-{}-{}.pleadli-dossier", safe_fragment(&prisoner.last_name), &id[..8.min(id.len())]),
+        file_name: format!(
+            "dossier-{}-{}.pleadli-dossier",
+            safe_fragment(&prisoner.last_name),
+            &id[..8.min(id.len())]
+        ),
         content_base64: B64.encode(&sealed),
     };
     Ok(DispatchResult { transfer, file })
@@ -458,31 +630,59 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
 /// The sealed dossier again, for a sender whose first export failed or whose
 /// file was lost. Still sealed with the same passphrase.
 pub async fn export_dossier(pool: &SqlitePool, id: &str) -> Result<FileExport, DomainError> {
-    let row: Option<(String, Option<String>, String)> =
-        sqlx::query_as("SELECT direction, dossier_json, COALESCE(person_name, '') FROM transfers WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    let row: Option<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT direction, dossier_json, COALESCE(person_name, '') FROM transfers WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
     let (direction, sealed, _) = row.ok_or(DomainError::NotFound("That transfer"))?;
-    let sealed = sealed.filter(|_| direction == "out").ok_or(DomainError::rejected("There is no sealed dossier for that transfer."))?;
-    Ok(FileExport { file_name: format!("dossier-{}.pleadli-dossier", &id[..8.min(id.len())]), content_base64: B64.encode(sealed.as_bytes()) })
+    let sealed = sealed
+        .filter(|_| direction == "out")
+        .ok_or(DomainError::rejected(
+            "There is no sealed dossier for that transfer.",
+        ))?;
+    Ok(FileExport {
+        file_name: format!("dossier-{}.pleadli-dossier", &id[..8.min(id.len())]),
+        content_base64: B64.encode(sealed.as_bytes()),
+    })
 }
 
 // ---------------------------------------------------------------------
 // Receiver: import, verify, confirm
 // ---------------------------------------------------------------------
 
-pub async fn import_dossier(conn: &mut SqliteConnection, actor: &Actor, content_base64: &str, passphrase: &str) -> Result<Transfer, DomainError> {
-    let bytes = B64.decode(content_base64.trim()).map_err(|_| DomainError::rejected("That file could not be read."))?;
+pub async fn import_dossier(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    content_base64: &str,
+    passphrase: &str,
+) -> Result<Transfer, DomainError> {
+    let bytes = B64
+        .decode(content_base64.trim())
+        .map_err(|_| DomainError::rejected("That file could not be read."))?;
     let (transfer_id, plain) = open_envelope(&bytes, passphrase)?;
-    let dossier: Dossier = serde_json::from_slice(&plain).map_err(|_| DomainError::rejected("That dossier is damaged."))?;
+    let dossier: Dossier = serde_json::from_slice(&plain)
+        .map_err(|_| DomainError::rejected("That dossier is damaged."))?;
     if dossier.transfer_id != transfer_id {
         return Err(DomainError::rejected("That dossier is damaged."));
     }
 
-    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transfers WHERE id = ?").bind(&transfer_id).fetch_one(&mut *conn).await?;
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transfers WHERE id = ?")
+        .bind(&transfer_id)
+        .fetch_one(&mut *conn)
+        .await?;
     if exists > 0 {
-        return Err(DomainError::conflict("ALREADY_IMPORTED", "That dossier has already been imported here."));
+        return Err(DomainError::conflict(
+            "ALREADY_IMPORTED",
+            "That dossier has already been imported here.",
+        ));
     }
 
-    let person_name = format!("{}, {}", dossier.prisoner.last_name, dossier.prisoner.first_name);
+    let person_name = format!(
+        "{}, {}",
+        dossier.prisoner.last_name, dossier.prisoner.first_name
+    );
     sqlx::query(
         "INSERT INTO transfers
             (id, direction, state, episode_id, person_name, other_prison_name, transferred_at, ordering_authority, order_reference,
@@ -504,7 +704,14 @@ pub async fn import_dossier(conn: &mut SqliteConnection, actor: &Actor, content_
     .await?;
 
     let transfer = get_conn(conn, &transfer_id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.dossier_imported", "transfer", Some(&transfer_id)).workflow(&transfer_id).after(&transfer)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.dossier_imported", "transfer", Some(&transfer_id))
+            .workflow(&transfer_id)
+            .after(&transfer),
+    )
+    .await?;
     Ok(transfer)
 }
 
@@ -522,6 +729,8 @@ pub struct DossierPreview {
     pub prisoner: Prisoner,
     pub instruments: Vec<Instrument>,
     pub sentence: Option<Sentence>,
+    #[serde(default)]
+    pub sentences: Vec<Sentence>,
     pub contacts: Vec<Contact>,
     pub property: Vec<DossierProperty>,
     pub scheduled_productions: Vec<DossierProduction>,
@@ -531,7 +740,12 @@ pub struct DossierPreview {
 }
 
 async fn load_dossier(conn: &mut SqliteConnection, id: &str) -> Result<Dossier, DomainError> {
-    let json: Option<String> = sqlx::query_scalar("SELECT dossier_json FROM transfers WHERE id = ? AND direction = 'in'").bind(id).fetch_optional(&mut *conn).await?.flatten();
+    let json: Option<String> =
+        sqlx::query_scalar("SELECT dossier_json FROM transfers WHERE id = ? AND direction = 'in'")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .flatten();
     let json = json.ok_or(DomainError::NotFound("That dossier"))?;
     serde_json::from_str(&json).map_err(|_| DomainError::rejected("That dossier is damaged."))
 }
@@ -539,7 +753,10 @@ async fn load_dossier(conn: &mut SqliteConnection, id: &str) -> Result<Dossier, 
 pub async fn dossier_preview(pool: &SqlitePool, id: &str) -> Result<DossierPreview, DomainError> {
     let mut conn = pool.acquire().await?;
     let d = load_dossier(&mut conn, id).await?;
-    let returning: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE episode_id = ?").bind(&d.episode_id).fetch_one(&mut *conn).await?;
+    let returning: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE episode_id = ?")
+        .bind(&d.episode_id)
+        .fetch_one(&mut *conn)
+        .await?;
     Ok(DossierPreview {
         transfer_id: d.transfer_id,
         episode_id: d.episode_id,
@@ -550,6 +767,7 @@ pub async fn dossier_preview(pool: &SqlitePool, id: &str) -> Result<DossierPrevi
         prisoner: d.prisoner,
         instruments: d.instruments,
         sentence: d.sentence,
+        sentences: d.sentences,
         contacts: d.contacts,
         property: d.property,
         scheduled_productions: d.scheduled_productions,
@@ -605,20 +823,36 @@ pub async fn confirm_arrival(
     }
     let before = get_conn(conn, id).await?;
     if before.direction != "in" || before.state != "arrived" {
-        return Err(DomainError::conflict("NOT_ARRIVED", "That transfer is not awaiting confirmation."));
+        return Err(DomainError::conflict(
+            "NOT_ARRIVED",
+            "That transfer is not awaiting confirmation.",
+        ));
     }
     let dossier = load_dossier(conn, id).await?;
     let sender = dossier.from_facility.clone();
 
     let existing: Option<(String, String)> =
-        sqlx::query_as("SELECT id, current_status FROM prisoners WHERE episode_id = ?").bind(&dossier.episode_id).fetch_optional(&mut *conn).await?;
+        sqlx::query_as("SELECT id, current_status FROM prisoners WHERE episode_id = ?")
+            .bind(&dossier.episode_id)
+            .fetch_optional(&mut *conn)
+            .await?;
 
     let local_id = match existing {
         Some((existing_id, status)) => {
             if status == "in_custody" {
-                return Err(DomainError::conflict("ALREADY_HELD", "This person is already in custody here."));
+                return Err(DomainError::conflict(
+                    "ALREADY_HELD",
+                    "This person is already in custody here.",
+                ));
             }
-            prisoners::set_status(conn, actor, &existing_id, "in_custody", "returned by transfer").await?;
+            prisoners::set_status(
+                conn,
+                actor,
+                &existing_id,
+                "in_custody",
+                "returned by transfer",
+            )
+            .await?;
             sqlx::query("UPDATE sentences SET superseded_at = ? WHERE prisoner_id = ? AND superseded_at IS NULL")
                 .bind(now_ms())
                 .bind(&existing_id)
@@ -701,16 +935,31 @@ pub async fn confirm_arrival(
     super::instruments::sync_pending_flag(conn, &local_id).await?;
 
     for file in &dossier.files {
-        let Some(new_instrument) = instrument_map.get(&file.instrument_id) else { continue };
-        let bytes = B64.decode(&file.content_base64).map_err(|_| DomainError::rejected("A document in the dossier is damaged."))?;
-        attachments::add_attachment_bytes(conn, actor, vault_root, "instrument", new_instrument, &file.file_name, &bytes)
-            .await
-            .map_err(|e| DomainError::rejected(e.to_string()))?;
+        let Some(new_instrument) = instrument_map.get(&file.instrument_id) else {
+            continue;
+        };
+        let bytes = B64
+            .decode(&file.content_base64)
+            .map_err(|_| DomainError::rejected("A document in the dossier is damaged."))?;
+        attachments::add_attachment_bytes(
+            conn,
+            actor,
+            vault_root,
+            "instrument",
+            new_instrument,
+            &file.file_name,
+            &bytes,
+        )
+        .await
+        .map_err(|e| DomainError::rejected(e.to_string()))?;
     }
 
     // Same dates, same verification as the sender recorded; only the ids are new. A person who
     // returns keeps the proceedings already held for them.
-    if super::remand::list_for_prisoner_conn(conn, &local_id).await?.is_empty() {
+    if super::remand::list_for_prisoner_conn(conn, &local_id)
+        .await?
+        .is_empty()
+    {
         for p in &dossier.remand_proceedings {
             super::remand::record(
                 conn,
@@ -722,7 +971,13 @@ pub async fn confirm_arrival(
                     high_court_only: p.high_court_only,
                     arrested_on: p.arrested_on,
                     first_remand_on: p.first_remand_on,
-                    first_remand_basis: Some(if p.first_remand_verified { p.first_remand_basis.clone().unwrap_or_else(|| "court_record".into()) } else { "transfer_dossier".into() }),
+                    first_remand_basis: Some(if p.first_remand_verified {
+                        p.first_remand_basis
+                            .clone()
+                            .unwrap_or_else(|| "court_record".into())
+                    } else {
+                        "transfer_dossier".into()
+                    }),
                     first_remand_verified: p.first_remand_verified,
                     custody_interrupted: p.custody_interrupted,
                     trial_commenced_on: p.trial_commenced_on,
@@ -736,13 +991,32 @@ pub async fn confirm_arrival(
         }
     }
 
-    if let Some(s) = &dossier.sentence {
-        let instrument_id = s.instrument_id.as_ref().and_then(|old| instrument_map.get(old)).cloned();
+    // Every sentence travels, with how it runs against the others. A dossier from before this carries one.
+    let carried: Vec<&Sentence> = if dossier.sentences.is_empty() {
+        dossier.sentence.iter().collect()
+    } else {
+        dossier.sentences.iter().collect()
+    };
+    let mut sentence_ids: std::collections::HashMap<&str, String> =
+        std::collections::HashMap::new();
+    for s in carried {
+        let instrument_id = s
+            .instrument_id
+            .as_ref()
+            .and_then(|old| instrument_map.get(old))
+            .cloned();
+        let new_id = Uuid::new_v4().to_string();
+        let follows = s
+            .follows_id
+            .as_deref()
+            .and_then(|old| sentence_ids.get(old))
+            .cloned();
         sqlx::query(
-            "INSERT INTO sentences (id, prisoner_id, instrument_id, term_years, term_months, term_days, is_life, starts_on, remission_forfeited_days)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO sentences (id, prisoner_id, instrument_id, term_years, term_months, term_days, is_life, starts_on, remission_forfeited_days,
+                                    offence, court_reference, runs, follows_id, remand_credit_days, revision_reason, recorded_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(Uuid::new_v4().to_string())
+        .bind(&new_id)
         .bind(&local_id)
         .bind(instrument_id)
         .bind(s.term_years)
@@ -751,11 +1025,24 @@ pub async fn confirm_arrival(
         .bind(s.is_life)
         .bind(s.starts_on)
         .bind(s.remission_forfeited_days)
+        .bind(&s.offence)
+        .bind(&s.court_reference)
+        .bind(&s.runs)
+        .bind(follows)
+        .bind(s.remand_credit_days)
+        .bind(&s.revision_reason)
+        .bind(&s.recorded_by)
         .execute(&mut *conn)
         .await?;
+        sentence_ids.insert(s.id.as_str(), new_id);
     }
 
-    let received_ids: std::collections::HashSet<&str> = input.property.iter().filter(|c| c.received).map(|c| c.id.as_str()).collect();
+    let received_ids: std::collections::HashSet<&str> = input
+        .property
+        .iter()
+        .filter(|c| c.received)
+        .map(|c| c.id.as_str())
+        .collect();
     let mut not_received = Vec::new();
     for line in &dossier.property {
         if received_ids.contains(line.id.as_str()) {
@@ -786,10 +1073,26 @@ pub async fn confirm_arrival(
         .await?;
     }
 
-    if let Some(placement) = input.placement.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-        sqlx::query("UPDATE prisoners SET current_location = ? WHERE id = ?").bind(placement).bind(&local_id).execute(&mut *conn).await?;
+    if let Some(placement) = input
+        .placement
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        sqlx::query("UPDATE prisoners SET current_location = ? WHERE id = ?")
+            .bind(placement)
+            .bind(&local_id)
+            .execute(&mut *conn)
+            .await?;
     }
-    custody::open_stay(conn, &local_id, &dossier.episode_id, "transfer_in", input.received_at).await?;
+    custody::open_stay(
+        conn,
+        &local_id,
+        &dossier.episode_id,
+        "transfer_in",
+        input.received_at,
+    )
+    .await?;
 
     let receipt = Receipt {
         format: RECEIPT_FORMAT.to_string(),
@@ -803,14 +1106,25 @@ pub async fn confirm_arrival(
         discrepancy_note: input.discrepancy_note.clone(),
     };
     let mut notes = Vec::new();
-    if let Some(h) = input.health_screen_note.as_deref().filter(|n| !n.trim().is_empty()) {
+    if let Some(h) = input
+        .health_screen_note
+        .as_deref()
+        .filter(|n| !n.trim().is_empty())
+    {
         notes.push(format!("Health screening: {}", h.trim()));
     }
-    if let Some(d) = input.discrepancy_note.as_deref().filter(|n| !n.trim().is_empty()) {
+    if let Some(d) = input
+        .discrepancy_note
+        .as_deref()
+        .filter(|n| !n.trim().is_empty())
+    {
         notes.push(format!("Discrepancy: {}", d.trim()));
     }
     if !not_received.is_empty() {
-        notes.push(format!("Property not received: {}", not_received.join(", ")));
+        notes.push(format!(
+            "Property not received: {}",
+            not_received.join(", ")
+        ));
     }
     sqlx::query("UPDATE transfers SET prisoner_id = ?, state = 'confirmed', confirmed_at = ?, receipt_json = ?, notes = ? WHERE id = ?")
         .bind(&local_id)
@@ -822,50 +1136,101 @@ pub async fn confirm_arrival(
         .await?;
 
     let after = get_conn(conn, id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.arrival_confirmed", "transfer", Some(id)).workflow(id).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.arrival_confirmed", "transfer", Some(id))
+            .workflow(id)
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
 pub async fn export_receipt(pool: &SqlitePool, id: &str) -> Result<FileExport, DomainError> {
     let json: Option<String> =
         sqlx::query_scalar("SELECT receipt_json FROM transfers WHERE id = ? AND direction = 'in' AND state = 'confirmed'").bind(id).fetch_optional(pool).await?.flatten();
-    let json = json.ok_or(DomainError::rejected("That arrival has not been confirmed yet."))?;
-    Ok(FileExport { file_name: format!("receipt-{}.pleadli-receipt", &id[..8.min(id.len())]), content_base64: B64.encode(json.as_bytes()) })
+    let json = json.ok_or(DomainError::rejected(
+        "That arrival has not been confirmed yet.",
+    ))?;
+    Ok(FileExport {
+        file_name: format!("receipt-{}.pleadli-receipt", &id[..8.min(id.len())]),
+        content_base64: B64.encode(json.as_bytes()),
+    })
 }
 
 // ---------------------------------------------------------------------
 // Sender: import the receipt, close the stay
 // ---------------------------------------------------------------------
 
-pub async fn import_receipt(conn: &mut SqliteConnection, actor: &Actor, content_base64: &str) -> Result<Transfer, DomainError> {
-    let bytes = B64.decode(content_base64.trim()).map_err(|_| DomainError::rejected("That file could not be read."))?;
-    let receipt: Receipt = serde_json::from_slice(&bytes).map_err(|_| DomainError::rejected("That is not a readable receipt."))?;
+pub async fn import_receipt(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    content_base64: &str,
+) -> Result<Transfer, DomainError> {
+    let bytes = B64
+        .decode(content_base64.trim())
+        .map_err(|_| DomainError::rejected("That file could not be read."))?;
+    let receipt: Receipt = serde_json::from_slice(&bytes)
+        .map_err(|_| DomainError::rejected("That is not a readable receipt."))?;
     if receipt.format != RECEIPT_FORMAT {
-        return Err(DomainError::rejected("That file is not a Pleadli transfer receipt, or is from an incompatible version."));
+        return Err(DomainError::rejected(
+            "That file is not a Pleadli transfer receipt, or is from an incompatible version.",
+        ));
     }
-    let before = get_conn(conn, &receipt.transfer_id).await.map_err(|_| DomainError::rejected("This facility has no transfer that matches that receipt."))?;
+    let before = get_conn(conn, &receipt.transfer_id).await.map_err(|_| {
+        DomainError::rejected("This facility has no transfer that matches that receipt.")
+    })?;
     if before.direction != "out" {
-        return Err(DomainError::rejected("That receipt is not for a transfer sent from here."));
+        return Err(DomainError::rejected(
+            "That receipt is not for a transfer sent from here.",
+        ));
     }
     if before.state == "confirmed" {
-        return Err(DomainError::conflict("ALREADY_CONFIRMED", "That transfer has already been confirmed."));
+        return Err(DomainError::conflict(
+            "ALREADY_CONFIRMED",
+            "That transfer has already been confirmed.",
+        ));
     }
     if before.state != "in_transit" {
-        return Err(DomainError::conflict("NOT_IN_TRANSIT", "That transfer is not in transit."));
+        return Err(DomainError::conflict(
+            "NOT_IN_TRANSIT",
+            "That transfer is not in transit.",
+        ));
     }
     if before.dossier_digest.as_deref() != Some(receipt.dossier_digest.as_str()) {
         return Err(DomainError::rejected("That receipt does not match the dossier that was sent. Do not close the record; check with the receiving facility."));
     }
-    let prisoner_id = before.prisoner_id.clone().ok_or(DomainError::NotFound("That prisoner"))?;
+    let prisoner_id = before
+        .prisoner_id
+        .clone()
+        .ok_or(DomainError::NotFound("That prisoner"))?;
 
-    sqlx::query("UPDATE transfers SET state = 'confirmed', confirmed_at = ?, receipt_json = ? WHERE id = ?")
-        .bind(receipt.received_at)
-        .bind(String::from_utf8_lossy(&bytes).to_string())
-        .bind(&receipt.transfer_id)
-        .execute(&mut *conn)
-        .await?;
-    prisoners::set_status(conn, actor, &prisoner_id, "transferred_out", "transfer confirmed by receiving facility").await?;
-    custody::close_open_stay(conn, &prisoner_id, "transfer_out", receipt.received_at, &receipt.transfer_id).await?;
+    sqlx::query(
+        "UPDATE transfers SET state = 'confirmed', confirmed_at = ?, receipt_json = ? WHERE id = ?",
+    )
+    .bind(receipt.received_at)
+    .bind(String::from_utf8_lossy(&bytes).to_string())
+    .bind(&receipt.transfer_id)
+    .execute(&mut *conn)
+    .await?;
+    prisoners::set_status(
+        conn,
+        actor,
+        &prisoner_id,
+        "transferred_out",
+        "transfer confirmed by receiving facility",
+    )
+    .await?;
+    custody::close_open_stay(
+        conn,
+        &prisoner_id,
+        "transfer_out",
+        receipt.received_at,
+        &receipt.transfer_id,
+    )
+    .await?;
     sqlx::query(
         "UPDATE property_records SET returned_at = ?, returned_note = ? WHERE prisoner_id = ? AND returned_at IS NULL",
     )
@@ -876,7 +1241,15 @@ pub async fn import_receipt(conn: &mut SqliteConnection, actor: &Actor, content_
     .await?;
 
     let after = get_conn(conn, &receipt.transfer_id).await?;
-    audit::record(conn, actor, AuditEntry::new("transfer.confirmed", "transfer", Some(&receipt.transfer_id)).workflow(&receipt.transfer_id).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("transfer.confirmed", "transfer", Some(&receipt.transfer_id))
+            .workflow(&receipt.transfer_id)
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 

@@ -1,6 +1,6 @@
 import { BailMatters, bailNeedsAction, bailStateText, leadBailMatter } from '@/features/remand'
 import { ObligationQueue } from '@/features/obligations'
-import { stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
+import { releaseDueText, stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
 import { useCourtProductionsForPrisoner } from '@/features/court-productions'
 import { useHealthEventsForPrisoner } from '@/features/health-events'
 import { useReleasesForPrisoner } from '@/features/releases'
@@ -74,7 +74,7 @@ export function OverviewTab({ prisonerId, onOpenTab }: { prisonerId: string; onO
         ) : (
           <Fact
             label={m.prisoners_entitlement_date()}
-            value={dateOnly(clocks.releaseDueOn)}
+            value={releaseDueText(clocks)}
             hint={sentence ? m.prisoners_computed_with_one_third_remission_check() : m.prisoners_record_the_sentence_to_compute_it()}
           />
         )}
@@ -112,7 +112,7 @@ export function OverviewTab({ prisonerId, onOpenTab }: { prisonerId: string; onO
                   <Row label={m.prisoners_sentence()} value={sentenceTermText(sentence)} />
                   <Row label={m.prisoners_runs_from()} value={format(sentence.startsOn, 'd MMM yyyy')} />
                   {!clocks.isLife && <Row label={m.prisoners_term_ends()} value={dateOnly(clocks.sentenceEndsOn)} />}
-                  {!clocks.isLife && <Row label={m.prisoners_release_due()} value={dateOnly(clocks.releaseDueOn)} />}
+                  {!clocks.isLife && <Row label={m.prisoners_release_due()} value={releaseDueText(clocks)} />}
                   {clocks.paroleWindowOpensOn != null && <Row label={m.prisoners_parole_window_opens()} value={dateOnly(clocks.paroleWindowOpensOn)} />}
                 </>
               ) : (

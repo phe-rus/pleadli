@@ -27,7 +27,7 @@ export function RemandList() {
       {
         id: 'lastAppeared',
         header: m.court_productions_last_appeared_in_court(),
-        cell: ({ row }) => (row.original.lastProducedAt ? format(row.original.lastProducedAt, 'PP') : m.court_productions_never_produced()),
+        cell: ({ row }) => (row.original.lastProducedAt ? format(row.original.lastProducedAt, 'PP') + (row.original.lastProducedUnverified ? ' ' + m.history_unverified_suffix() : '') : m.court_productions_never_produced()),
       },
       { id: 'daysInCustody', header: m.court_productions_days_in_custody(), cell: ({ row }) => daysInCustody(row.original.admittedAt) },
       {

@@ -39,3 +39,19 @@ export async function authoriseDischarge(input: CreateReleaseInput) {
   }
   return dischargeOrderSchema.parse(await api('POST', '/api/prisons/discharge-orders', { body }))
 }
+
+export type AuthorityEventInput = {
+  authorityKind: string
+  authorityId: string
+  event: 'ended' | 'clarification_requested'
+  basis?: string | null
+  eventOn?: number | null
+  reference?: string | null
+  documentForm?: string | null
+  note?: string | null
+}
+
+/** Record what happened to a detention authority (it ended, was recorded in error, or needs legal clarification). */
+export async function recordAuthorityEvent(input: AuthorityEventInput) {
+  await api('POST', '/api/prisons/authorities/event', { body: input })
+}

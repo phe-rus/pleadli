@@ -22,7 +22,7 @@ use super::authz::Actor;
 use super::error::DomainError;
 use super::prisoners::Prisoner;
 use super::remand;
-use super::sentences::{self, compute_clocks, review_mark, review_marks_passed, Sentence};
+use super::sentences::{self, review_mark, review_marks_passed, Sentence};
 use super::time::{now_ms, DAY_MS};
 
 /// [H] Days after reception before a pending instrument is chased.
@@ -117,25 +117,56 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
     let rules = super::jurisdiction::for_pool(pool).await?;
     let mut out: Vec<Obligation> = Vec::new();
 
-    let resolved: HashSet<String> = sqlx::query_scalar("SELECT key FROM obligation_resolutions").fetch_all(pool).await?.into_iter().collect();
-
-    let prisoners = sqlx::query_as::<_, Prisoner>("SELECT * FROM prisoners WHERE current_status = 'in_custody'").fetch_all(pool).await?;
-    let sentence_by_prisoner: HashMap<String, Sentence> =
-        sentences::list_active(pool).await?.into_iter().map(|s| (s.prisoner_id.clone(), s)).collect();
-    // Who has a court date ahead. A remand prisoner with none is one the
-    // court system has lost track of: the prison is the only one who knows.
-    let with_court_date: HashSet<String> = sqlx::query_scalar("SELECT DISTINCT prisoner_id FROM court_productions WHERE state = 'scheduled'")
+    let resolved: HashSet<String> = sqlx::query_scalar("SELECT key FROM obligation_resolutions")
         .fetch_all(pool)
         .await?
         .into_iter()
         .collect();
 
+    let prisoners = sqlx::query_as::<_, Prisoner>(
+        "SELECT * FROM prisoners WHERE current_status = 'in_custody'",
+    )
+    .fetch_all(pool)
+    .await?;
+    let sentence_by_prisoner: HashMap<String, Vec<Sentence>> =
+        sentences::group_active(pool).await?;
+    let open_appeals: HashSet<String> = super::appeals::open_for(pool)
+        .await?
+        .into_iter()
+        .map(|a| a.prisoner_id)
+        .collect();
+    let awaiting_order: HashMap<String, super::appeals::Appeal> =
+        super::appeals::awaiting_order(pool)
+            .await?
+            .into_iter()
+            .map(|a| (a.prisoner_id.clone(), a))
+            .collect();
+    // Who has a court date ahead. A remand prisoner with none is one the
+    // court system has lost track of: the prison is the only one who knows.
+    let with_court_date: HashSet<String> = sqlx::query_scalar(
+        "SELECT DISTINCT prisoner_id FROM court_productions WHERE state = 'scheduled'",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+
     let proceedings_by = remand::open_by_prisoner(pool).await?;
 
     for p in &prisoners {
         let name = name_of(&p.first_name, &p.last_name);
-        let sentence = sentence_by_prisoner.get(&p.id);
-        let clocks = compute_clocks(p, sentence, proceedings_by.get(&p.id).map(Vec::as_slice).unwrap_or(&[]), now, rules);
+        let sentence_list: &[Sentence] = sentence_by_prisoner
+            .get(&p.id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let sentence = sentence_list.first();
+        let clocks = sentences::compute_clocks_for(
+            p,
+            sentence_list,
+            proceedings_by.get(&p.id).map(Vec::as_slice).unwrap_or(&[]),
+            now,
+            rules,
+        );
 
         if p.status == "unconvicted" && !with_court_date.contains(&p.id) {
             let key = format!("no_court_date:{}", p.id);
@@ -188,7 +219,12 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
         for matter in &clocks.mandatory_bail {
             // The person is never discharged or released by this: it only says what the
             // constitution counts and what is missing. Bail is the court's decision.
-            let of = p.offence.as_deref().filter(|o| !o.trim().is_empty()).map(|o| format!(" ({o})")).unwrap_or_default();
+            let of = p
+                .offence
+                .as_deref()
+                .filter(|o| !o.trim().is_empty())
+                .map(|o| format!(" ({o})"))
+                .unwrap_or_default();
             if matter.state == "unverified" {
                 let key = format!("remand_date:{}", matter.proceeding_id);
                 if !resolved.contains(&key) {
@@ -207,12 +243,18 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                 }
                 continue;
             }
-            let Some(threshold) = matter.threshold_on else { continue };
+            let Some(threshold) = matter.threshold_on else {
+                continue;
+            };
             let key = format!("mandatory_bail:{}", matter.proceeding_id);
             if resolved.contains(&key) {
                 continue;
             }
-            let stop_word = if matter.stop_kind == "committed" { "committal" } else { "trial" };
+            let stop_word = if matter.stop_kind == "committed" {
+                "committal"
+            } else {
+                "trial"
+            };
             let (title, detail) = match matter.state {
                 "running" if threshold <= now + BAIL_LOOKAHEAD_DAYS * DAY_MS => (
                     format!("Mandatory bail threshold approaching: {} days{of}", matter.threshold_days),
@@ -241,12 +283,44 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                 title,
                 detail: Some(detail),
                 due_at: Some(threshold),
-                procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                procedure: Some(Procedure {
+                    kind: "file".into(),
+                    id: Some(p.id.clone()),
+                }),
                 resolvable: true,
             });
         }
 
-        if let Some(due) = clocks.release_due_on {
+        if open_appeals.contains(&p.id) {
+            out.push(Obligation {
+                key: format!("appeal_open:{}", p.id),
+                kind: "appeal_open".into(),
+                group: "watch",
+                prisoner_id: Some(p.id.clone()),
+                prisoner_name: Some(name.clone()),
+                title: "Appeal pending".into(),
+                detail: Some("Custody continues under the warrant unless the court orders otherwise. Record the court's decision when it arrives.".into()),
+                due_at: None,
+                procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                resolvable: false,
+            });
+        }
+        if let Some(appeal) = awaiting_order.get(&p.id) {
+            out.push(Obligation {
+                key: format!("appeal_order:{}", appeal.id),
+                kind: "appeal_order".into(),
+                group: "due",
+                prisoner_id: Some(p.id.clone()),
+                prisoner_name: Some(name.clone()),
+                title: format!("Appeal {}: enter the court's order", appeal.status),
+                detail: Some("The decision changes nothing until the court's order is recorded: a revised sentence, or a release order for the Gate. Until then the old warrant stands.".into()),
+                due_at: appeal.decided_on,
+                procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                resolvable: false,
+            });
+        }
+
+        if let Some(due) = clocks.discharge_on.or(clocks.release_due_on) {
             if due <= now + DISCHARGE_LOOKAHEAD_DAYS * DAY_MS {
                 out.push(Obligation {
                     key: format!("discharge:{}", p.id),
@@ -255,7 +329,7 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                     prisoner_id: Some(p.id.clone()),
                     prisoner_name: Some(name.clone()),
                     title: if due < now { "Discharge overdue".into() } else { "Discharge due on entitlement".into() },
-                    detail: Some(if rules.discharge_before_noon { "Computed entitlement date. Check the warrant. Discharge is before noon (s.83).".into() } else { "Computed entitlement date. Check the warrant.".into() }),
+                    detail: Some(if clocks.discharge_moved_for_sunday { "Computed entitlement date falls on a Sunday: discharge is the day before, before noon (s.83(3)). If a public holiday is involved, check the gazetted calendar.".into() } else if rules.discharge_before_noon { "Computed entitlement date. Check the warrant. Discharge is before noon (s.83). If the date is a public holiday, discharge is the day before.".into() } else { "Computed entitlement date. Check the warrant.".into() }),
                     due_at: Some(due),
                     procedure: Some(Procedure { kind: "discharge".into(), id: Some(p.id.clone()) }),
                     resolvable: false,
@@ -325,10 +399,17 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
             group: "due",
             prisoner_id: Some(cp.prisoner_id.clone()),
             prisoner_name: Some(name_of(&cp.first_name, &cp.last_name)),
-            title: if overdue { format!("Record the outcome: {court}") } else { format!("Court production: {court}") },
+            title: if overdue {
+                format!("Record the outcome: {court}")
+            } else {
+                format!("Court production: {court}")
+            },
             detail: cp.purpose.clone(),
             due_at: Some(cp.production_date),
-            procedure: Some(Procedure { kind: "court_outcome".into(), id: Some(cp.id) }),
+            procedure: Some(Procedure {
+                kind: "court_outcome".into(),
+                id: Some(cp.id),
+            }),
             resolvable: false,
         });
     }
@@ -343,7 +424,10 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
             title: "Hospital return awaited".into(),
             detail: h.facility_name.clone(),
             due_at: None,
-            procedure: Some(Procedure { kind: "hospital_return".into(), id: Some(h.prisoner_id) }),
+            procedure: Some(Procedure {
+                kind: "hospital_return".into(),
+                id: Some(h.prisoner_id),
+            }),
             resolvable: false,
         });
     }
@@ -393,12 +477,24 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
     let excepted = sqlx::query_as::<_, ExceptedRelease>(
         "SELECT r.id, r.prisoner_id, r.released_at, r.exception_gates, p.first_name, p.last_name
          FROM releases r JOIN prisoners p ON p.id = r.prisoner_id
-         WHERE r.exception_gates IS NOT NULL",
+         WHERE r.exception_gates IS NOT NULL
+            OR (p.current_status <> 'in_custody'
+                AND r.released_at = (SELECT MAX(r2.released_at) FROM releases r2 WHERE r2.prisoner_id = r.prisoner_id)
+                AND EXISTS (SELECT 1 FROM property_records pr WHERE pr.prisoner_id = r.prisoner_id AND pr.returned_at IS NULL))",
     )
     .fetch_all(pool)
     .await?;
     for r in excepted {
-        let gates: Vec<String> = r.exception_gates.as_deref().and_then(|g| serde_json::from_str(g).ok()).unwrap_or_default();
+        let mut gates: Vec<String> = r
+            .exception_gates
+            .as_deref()
+            .and_then(|g| serde_json::from_str(g).ok())
+            .unwrap_or_default();
+        // s.62(3): property is returned on release. It never held the discharge, so it is followed up here for every release.
+        let waived_property = gates.iter().any(|g| g == "property_outstanding");
+        if !waived_property {
+            gates.push("property_outstanding".into());
+        }
         for gate in gates {
             let open = match gate.as_str() {
                 "property_outstanding" => {
@@ -416,15 +512,27 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
             if !open {
                 continue;
             }
-            let what = if gate == "property_outstanding" { "Return outstanding property" } else { "Obtain the pending document" };
+            let what = if gate == "property_outstanding" {
+                "Return outstanding property"
+            } else {
+                "Obtain the pending document"
+            };
             out.push(Obligation {
                 key: format!("regularise:{}:{}", r.id, gate),
                 kind: "regularise".into(),
                 group: "exception",
                 prisoner_id: Some(r.prisoner_id.clone()),
                 prisoner_name: Some(name_of(&r.first_name, &r.last_name)),
-                title: format!("Regularise after excepted discharge: {}", what.to_lowercase()),
-                detail: Some("The OIC authorised this discharge without the gate being met. Complete it and record it.".into()),
+                title: if gate == "property_outstanding" {
+                    "Return the property to the person discharged".to_string()
+                } else {
+                    format!("Regularise after excepted discharge: {}", what.to_lowercase())
+                },
+                detail: Some(if gate == "property_outstanding" {
+                    "s.62(3): property is returned on release. The discharge went ahead; record the handback when it is done.".into()
+                } else {
+                    "The discharge went ahead on the officer's recorded reason. Complete this and record it.".into()
+                }),
                 due_at: Some(r.released_at + REGULARISE_DAYS * DAY_MS),
                 procedure: Some(Procedure { kind: "regularise".into(), id: Some(r.prisoner_id.clone()) }),
                 resolvable: false,
@@ -445,9 +553,18 @@ pub struct ResolveInput {
     pub action_taken: String,
 }
 
-pub async fn resolve(conn: &mut SqliteConnection, actor: &Actor, input: ResolveInput) -> Result<(), DomainError> {
-    if !matches!(input.kind.as_str(), "mandatory_bail" | "parole_window" | "review_due") {
-        return Err(DomainError::rejected("That obligation closes by doing the procedure it opens."));
+pub async fn resolve(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: ResolveInput,
+) -> Result<(), DomainError> {
+    if !matches!(
+        input.kind.as_str(),
+        "mandatory_bail" | "parole_window" | "review_due"
+    ) {
+        return Err(DomainError::rejected(
+            "That obligation closes by doing the procedure it opens.",
+        ));
     }
     if input.action_taken.trim().is_empty() {
         return Err(DomainError::rejected("Record the action taken."));
@@ -468,16 +585,26 @@ pub async fn resolve(conn: &mut SqliteConnection, actor: &Actor, input: ResolveI
     audit::record(
         conn,
         actor,
-        AuditEntry::new("obligation.resolved", "obligation", Some(&input.key)).reason(input.action_taken.trim()).after(&serde_json::json!({
-            "kind": input.kind,
-            "prisonerId": input.prisoner_id,
-        })),
+        AuditEntry::new("obligation.resolved", "obligation", Some(&input.key))
+            .reason(input.action_taken.trim())
+            .after(&serde_json::json!({
+                "kind": input.kind,
+                "prisonerId": input.prisoner_id,
+            })),
     )
     .await?;
     Ok(())
 }
 
 /// Obligations for one person, for the prisoner file header.
-pub async fn for_prisoner(pool: &SqlitePool, prisoner_id: &str, now: i64) -> Result<Vec<Obligation>, sqlx::Error> {
-    Ok(derive(pool, now).await?.into_iter().filter(|o| o.prisoner_id.as_deref() == Some(prisoner_id)).collect())
+pub async fn for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+    now: i64,
+) -> Result<Vec<Obligation>, sqlx::Error> {
+    Ok(derive(pool, now)
+        .await?
+        .into_iter()
+        .filter(|o| o.prisoner_id.as_deref() == Some(prisoner_id))
+        .collect())
 }

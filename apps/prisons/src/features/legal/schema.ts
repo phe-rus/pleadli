@@ -11,11 +11,14 @@ export const diaryEntrySchema = z.object({
   productionMethod: z.string(),
   state: z.string(),
   outcome: z.string().nullable(),
+  departedAt: z.number().nullable(),
+  returnedAt: z.number().nullable(),
 })
 
 export type DiaryEntry = z.infer<typeof diaryEntrySchema>
 
 export const thresholdRowSchema = z.object({
+  lastProducedUnverified: z.boolean().optional(),
   prisonerId: z.string(),
   prisonerName: z.string(),
   admittedAt: z.number(),
@@ -34,6 +37,9 @@ export const sentenceRowSchema = z.object({
   startsOn: z.number(),
   sentenceEndsOn: z.number().nullable(),
   releaseDueOn: z.number().nullable(),
+  reviewRequired: z.boolean().default(false),
+  releaseEarliestOn: z.number().nullable().default(null),
+  releaseLatestOn: z.number().nullable().default(null),
   paroleWindowOpensOn: z.number().nullable(),
   isLife: z.boolean(),
   reviewable: z.boolean(),

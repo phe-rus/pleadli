@@ -94,6 +94,8 @@ export const stationPictureSchema = z.object({
   unplaced: z.number(),
   overCapacityUnits: z.number(),
   outAtCourt: z.number(),
+  courtAttention: z.number(),
+  courtUnverified: z.number().optional(),
   dischargesWaiting: z.number(),
   occurrencesUnreviewed: z.number(),
   handoversWaiting: z.number(),

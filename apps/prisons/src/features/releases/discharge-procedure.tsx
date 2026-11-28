@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from '@/lib/date'
 import { useMemo, useState } from 'react'
+import { AuthorityPanel } from './authority-panel'
 import { useAuthoriseDischarge, useDischargeCheck, dischargeCheckOptions } from './queries'
 import { isEntitlementRelease, releaseTypeLabel, releaseTypes, type GateCheck } from './schema'
 import { m } from '@/paraglide/messages'
@@ -75,7 +76,10 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
 
   const assessment = assessmentQuery.data
   const blockingUnmet = useMemo(() => (assessment?.gates ?? []).filter((g) => g.blocking && !g.met), [assessment])
-  const needsException = blockingUnmet.length > 0
+  // An active detention authority is a legal fact: it is resolved by recording what happened to it, never by an exception.
+  const authorityBlocked = blockingUnmet.some((g) => g.key === 'other_authority')
+  const needsException = blockingUnmet.some((g) => g.key !== 'other_authority')
+  const needsOic = needsException
 
   if (!prisoner) {
     return (
@@ -103,15 +107,15 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const dischargeBeforeNoon = profileQuery.data ? jurisdictionPack(profileQuery.data.jurisdiction).dischargeBeforeNoon : false
   const afterNoon = dischargeBeforeNoon && isEntitlementRelease(releaseType) && Number.isFinite(releasedAtMs) && eatHour(releasedAtMs) >= 12
   const authorityDone = releaseType !== '' && basis.trim() !== ''
-  const exceptionDone = !needsException || (reason.trim() !== '' && (canAuthorise || (badgeNumber.trim() !== '' && password !== '')))
+  const exceptionDone = (!needsException) || (reason.trim() !== '' && (!needsOic || canAuthorise || (badgeNumber.trim() !== '' && password !== '')))
 
   const steps: ProcedureStep[] = [
     { id: 'authority', label: m.releases_authority(), summary: releaseType ? releaseTypeLabel(releaseType) : null, done: authorityDone },
     {
       id: 'gates',
       label: m.releases_gates(),
-      summary: assessment ? (needsException ? m.releases_n_unmet({ count: blockingUnmet.length }) : m.releases_all_met()) : m.releases_checking(),
-      done: Boolean(assessment) && !needsException,
+      summary: assessment ? (blockingUnmet.length > 0 ? m.releases_n_unmet({ count: blockingUnmet.length }) : m.releases_all_met()) : m.releases_checking(),
+      done: Boolean(assessment) && blockingUnmet.length === 0,
     },
     ...(needsException ? [{ id: 'exception', label: m.releases_exception(), summary: exceptionDone ? m.releases_recorded() : m.releases_needed(), done: exceptionDone }] : []),
     { id: 'confirm', label: m.releases_confirm() },
@@ -123,12 +127,12 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const previous = index > 0 ? stepIds[index - 1] : null
   const next = index < stepIds.length - 1 ? stepIds[index + 1] : null
 
-  const readyToSubmit = authorityDone && Boolean(assessment) && exceptionDone
+  const readyToSubmit = authorityDone && Boolean(assessment) && exceptionDone && !authorityBlocked
 
   const submit = async () => {
     setFormError(null)
     if (!readyToSubmit) {
-      setFormError(needsException ? m.releases_complete_authority_and_exception() : m.releases_complete_authority())
+      setFormError(authorityBlocked ? m.authority_resolve_first() : needsException ? m.releases_complete_authority_and_exception() : m.releases_complete_authority())
       return
     }
     try {
@@ -140,7 +144,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
         basis,
         notes,
         exception: needsException
-          ? { reason, authoriser: canAuthorise ? null : { badgeNumber: badgeNumber.trim(), password } }
+          ? { reason, authoriser: canAuthorise || !needsOic ? null : { badgeNumber: badgeNumber.trim(), password } }
           : null,
       })
       t.success(m.releases_discharge_recorded())
@@ -246,6 +250,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
               ))}
             </ul>
           )}
+          {assessment && assessment.authorities.length > 0 && authorityBlocked && <AuthorityPanel authorities={assessment.authorities} />}
           {outstanding.length > 0 && (
             <div className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">{m.releases_property_to_hand_back()}</h3>
@@ -261,7 +266,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
               </ul>
             </div>
           )}
-          {needsException && (
+          {blockingUnmet.length > 0 && (
             <p className="text-sm text-muted-foreground">
               {m.releases_a_gate_that_is_not_met()}
             </p>

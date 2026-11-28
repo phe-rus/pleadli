@@ -1,7 +1,7 @@
 import { bailNeedsAction, bailStateText, leadBailMatter } from '@/features/remand/schema'
 import { JurisdictionContext } from '@/features/jurisdiction/jurisdiction-context'
 import { PhotoCapture } from '@/components/photo-capture'
-import { stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
+import { releaseDueText, stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
 import { CourtProductionForm, useCourtProductionsForPrisoner } from '@/features/court-productions'
 import { Createpanel } from '@/components/create-panel'
 import { Group, GroupRow } from '@pleadli/ui/grouped'
@@ -29,6 +29,7 @@ import { useState, type ReactNode } from 'react'
 import { buildTimeline } from './timeline'
 import { PrisonerRecordPaper } from './prisoner-paper'
 import { PaperWindow } from '@/features/paper/record-paper'
+import { usePermissions } from '@/features/session'
 import { m } from '@/paraglide/messages'
 
 type View = 'front' | 'left' | 'right'
@@ -71,6 +72,7 @@ function StatusLine({ prisonerId }: { prisonerId: string }) {
     parts.push(file.nextCourtAt ? { text: m.file_status_next_court({ when: format(file.nextCourtAt, 'EEE d MMM, p') }) } : { text: m.file_status_no_court(), urgent: true })
   } else if (prisoner.status === 'convicted') {
     if (clocks.isLife) parts.push({ text: m.file_status_serving_life() })
+    else if (clocks.reviewRequired) parts.push({ text: m.file_status_serving({ term: sentenceTermText(sentence ?? { termYears: 0, termMonths: 0, termDays: 0, isLife: false } as never), date: releaseDueText(clocks) }), urgent: true })
     else if (sentence && clocks.releaseDueOn != null) parts.push({ text: m.file_status_serving({ term: sentenceTermText(sentence), date: format(clocks.releaseDueOn, 'd MMM yyyy') }), urgent: clocks.releaseDueOn <= now })
     else parts.push({ text: m.file_status_convicted_no_sentence(), urgent: true })
   } else {
@@ -162,7 +164,7 @@ function FileFacts({ prisonerId }: { prisonerId: string }) {
         {remand && <GroupRow label={m.file_next_court()} value={file.nextCourtAt ? format(file.nextCourtAt, 'd MMM yyyy, p') : <span className="text-destructive">{m.prisoners_none_scheduled()}</span>} />}
         {remand && clocks.mandatoryBail.map((x) => <GroupRow key={x.proceedingId} label={`${m.bail_threshold()} (${x.reference})`} detail={bailStateText(x)} value={dateOnly(x.thresholdOn)} />)}
         {!remand && file.sentence && <GroupRow label={m.prisoners_sentence()} detail={m.prisoners_runs_from() + ' ' + format(file.sentence.startsOn, 'd MMM yyyy')} value={sentenceTermText(file.sentence)} />}
-        {!remand && <GroupRow label={m.file_release_due()} value={clocks.isLife ? m.file_status_serving_life() : dateOnly(clocks.releaseDueOn)} />}
+        {!remand && <GroupRow label={m.file_release_due()} value={clocks.isLife ? m.file_status_serving_life() : releaseDueText(clocks)} />}
         <GroupRow label={m.prisoners_offence()} value={prisoner.offence ?? dash} />
         <GroupRow
           label={m.file_where()}
@@ -259,6 +261,7 @@ export function PrisonerDocument({
   children: (overview: ReactNode) => ReactNode
 }) {
   const { data: file } = usePrisonerFile(prisonerId)
+  const { can } = usePermissions()
   const now = Date.now()
   const { prisoner, clocks, obligations } = file
   const inCustody = prisoner.currentStatus === 'in_custody'
@@ -269,11 +272,11 @@ export function PrisonerDocument({
 
   const releaseDue = !remand && clocks.releaseDueOn != null && clocks.releaseDueOn <= now + DAY_MS
   // The one thing to do now, in blue; the rest waits behind "···".
-  const primary = !inCustody ? null : remand && !file.nextCourtAt ? (
+  const primary = !inCustody ? null : remand && !file.nextCourtAt && can('court.manage') ? (
     <Button size="sm" onClick={() => setCourtOpen(true)}>
       {m.file_add_court_date()}
     </Button>
-  ) : releaseDue ? (
+  ) : releaseDue && can('discharge.authorise') ? (
     <Link to="/procedures/discharge/$prisonerId" params={{ prisonerId }} className={buttonVariants({ size: 'sm' })}>
       {m.prisoners_discharge()}
     </Link>
@@ -290,12 +293,14 @@ export function PrisonerDocument({
       <DropdownMenuContent align="end" className="w-56">
         {inCustody && (
           <>
-            <DropdownMenuItem onClick={() => setCourtOpen(true)}>{m.file_add_court_date()}</DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/procedures/transfer/$prisonerId" params={{ prisonerId }} />}>
-              {file.openTransfer ? m.prisoners_continue_transfer() : m.prisoners_transfer_out()}
-            </DropdownMenuItem>
-            <DropdownMenuItem render={<Link to="/procedures/discharge/$prisonerId" params={{ prisonerId }} />}>{m.prisoners_discharge()}</DropdownMenuItem>
-            <DropdownMenuSeparator />
+            {can('court.manage') && <DropdownMenuItem onClick={() => setCourtOpen(true)}>{m.file_add_court_date()}</DropdownMenuItem>}
+            {can('transfer.manage') && (
+              <DropdownMenuItem render={<Link to="/procedures/transfer/$prisonerId" params={{ prisonerId }} />}>
+                {file.openTransfer ? m.prisoners_continue_transfer() : m.prisoners_transfer_out()}
+              </DropdownMenuItem>
+            )}
+            {can('discharge.authorise') && <DropdownMenuItem render={<Link to="/procedures/discharge/$prisonerId" params={{ prisonerId }} />}>{m.prisoners_discharge()}</DropdownMenuItem>}
+            {(can('court.manage') || can('transfer.manage') || can('discharge.authorise')) && <DropdownMenuSeparator />}
           </>
         )}
         <DropdownMenuItem onClick={() => setPaperOpen(true)}>{m.paper_open_record()}</DropdownMenuItem>

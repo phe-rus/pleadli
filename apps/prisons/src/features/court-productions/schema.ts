@@ -26,9 +26,52 @@ export const courtProductionSchema = z.object({
   outcomeNotes: z.string().nullable(),
   nextDate: z.number().nullable(),
   createdAt: z.number(),
+  verification: z.string().nullable().optional(),
+  authorisedAt: z.number().nullable().optional(),
+  authorisedBy: z.string().nullable().optional(),
+  departedAt: z.number().nullable().optional(),
+  departedBy: z.string().nullable().optional(),
+  attendedAt: z.number().nullable().optional(),
+  attendedBy: z.string().nullable().optional(),
+  returnedAt: z.number().nullable().optional(),
+  returnedBy: z.string().nullable().optional(),
+  notProducedReason: z.string().nullable().optional(),
 })
 
 export type CourtProduction = z.infer<typeof courtProductionSchema>
+
+/** Where one production is, from what was recorded and never from the date alone. A date that has
+ * come or gone only raises attention; it never makes the person "produced". */
+export type ProductionStage =
+  | 'booked'
+  | 'attention'
+  | 'out'
+  | 'awaiting_outcome'
+  | 'heard'
+  | 'not_produced'
+  | 'cancelled'
+
+type StageFacts = Pick<CourtProduction, 'state' | 'productionDate' | 'productionMethod'> & { departedAt?: number | null; returnedAt?: number | null; outcome?: string | null }
+
+export function productionStage(p: StageFacts, now = Date.now()): ProductionStage {
+  if (p.state === 'cancelled') return 'cancelled'
+  if (p.state === 'not_produced') return 'not_produced'
+  if (p.state === 'produced') return 'heard'
+  if (p.departedAt && !p.returnedAt) return 'out'
+  if (p.departedAt || p.returnedAt || (p.productionMethod === 'virtual' && p.productionDate <= now)) return 'awaiting_outcome'
+  const endOfToday = new Date(now)
+  endOfToday.setHours(23, 59, 59, 999)
+  if (p.productionDate <= endOfToday.getTime()) return 'attention'
+  return 'booked'
+}
+
+export const notProducedReasons = [
+  { value: 'court_not_sitting', get label() { return m.court_reason_court_not_sitting() } },
+  { value: 'escort_unavailable', get label() { return m.court_reason_escort_unavailable() } },
+  { value: 'unwell', get label() { return m.court_reason_unwell() } },
+  { value: 'refused', get label() { return m.court_reason_refused() } },
+  { value: 'other', get label() { return m.court_reason_other() } },
+] as const
 
 export const createCourtProductionSchema = z.object({
   prisonerId: z.string().min(1),
@@ -48,6 +91,7 @@ export const remandListEntrySchema = z.object({
   admissionAuthority: z.string().nullable(),
   highCourtOnlyOffence: z.boolean(),
   lastProducedAt: z.number().nullable(),
+  lastProducedUnverified: z.boolean().optional(),
   matters: z.array(bailMatterSchema),
 })
 
@@ -73,6 +117,7 @@ export const recordCourtOutcomeSchema = z.object({
   outcome: z.string().min(1, { error: () => m.validation_choose_court_decision() }),
   notes: z.string(),
   nextDate: z.number().nullable(),
+  reason: z.string().nullable().optional(),
 })
 
 export type RecordCourtOutcomeInput = z.infer<typeof recordCourtOutcomeSchema>

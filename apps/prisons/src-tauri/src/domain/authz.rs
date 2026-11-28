@@ -19,6 +19,8 @@ pub mod perm {
     pub const AUTHORISE_EXCEPTION: &str = "authorise.exception";
     pub const TRANSFER_MANAGE: &str = "transfer.manage";
     pub const COURT_MANAGE: &str = "court.manage";
+    /// Authorise the escort to take a person out for a court production. Not the act of leaving.
+    pub const COURT_AUTHORISE: &str = "court.authorise";
     pub const VISIT_MANAGE: &str = "visit.manage";
     pub const HEALTH_MANAGE: &str = "health.manage";
     /// Clinical notes. Whether a person was referred to hospital is operational and
@@ -63,7 +65,16 @@ pub mod perm {
 
 use perm::*;
 
-pub const FACILITY_ROLES: &[&str] = &["oic", "officer", "records", "gate", "health", "welfare", "rehabilitation", "facility_admin"];
+pub const FACILITY_ROLES: &[&str] = &[
+    "oic",
+    "officer",
+    "records",
+    "gate",
+    "health",
+    "welfare",
+    "rehabilitation",
+    "facility_admin",
+];
 pub const HQ_ROLES: &[&str] = &["hq_admin", "hq_officer", "hq_commander"];
 
 pub fn is_known_role(role: &str, head_office: bool) -> bool {
@@ -117,25 +128,60 @@ pub fn role_permissions(role: &str, is_admin: bool) -> BTreeSet<&'static str> {
         "oic" => {
             set.extend(FACILITY_ROUTINE);
             set.extend([
-                AUTHORISE_EXCEPTION, DOCUMENT_VOID, REPORT_ATTEST, DISCHARGE_AUTHORISE, SECURITY_REVIEW, HEALTH_READ, HEALTH_MANAGE, REQUEST_READ, REQUEST_MANAGE, PROGRAMME_MANAGE,
+                AUTHORISE_EXCEPTION,
+                COURT_AUTHORISE,
+                DOCUMENT_VOID,
+                REPORT_ATTEST,
+                DISCHARGE_AUTHORISE,
+                SECURITY_REVIEW,
+                HEALTH_READ,
+                HEALTH_MANAGE,
+                REQUEST_READ,
+                REQUEST_MANAGE,
+                PROGRAMME_MANAGE,
             ]);
         }
         // General duty (custodial officer): routine work, no authorisations.
         "officer" => set.extend(FACILITY_ROUTINE),
         // The gate: who leaves and returns, visitors, and the person physically leaving once discharge is authorised.
-        "gate" => set.extend([PRISONER_READ, GATE_MANAGE, DISCHARGE_EXECUTE, VISIT_MANAGE, COURT_MANAGE, TRANSFER_MANAGE, SECURITY_MANAGE, DOCUMENT_READ, REPORT_READ]),
+        "gate" => set.extend([
+            PRISONER_READ,
+            GATE_MANAGE,
+            DISCHARGE_EXECUTE,
+            VISIT_MANAGE,
+            TRANSFER_MANAGE,
+            SECURITY_MANAGE,
+            DOCUMENT_READ,
+            REPORT_READ,
+        ]),
         // Prison health staff: clinical notes and referrals.
-        "health" => set.extend([PRISONER_READ, HEALTH_READ, HEALTH_MANAGE, DOCUMENT_READ, REPORT_READ]),
+        "health" => set.extend([
+            PRISONER_READ,
+            HEALTH_READ,
+            HEALTH_MANAGE,
+            DOCUMENT_READ,
+            REPORT_READ,
+        ]),
         // Welfare: family contact, visits approvals, complaints and petitions.
-        "welfare" => set.extend([PRISONER_READ, VISIT_MANAGE, REQUEST_READ, REQUEST_MANAGE, DOCUMENT_READ, REPORT_READ]),
+        "welfare" => set.extend([
+            PRISONER_READ,
+            VISIT_MANAGE,
+            REQUEST_READ,
+            REQUEST_MANAGE,
+            DOCUMENT_READ,
+            REPORT_READ,
+        ]),
         // Rehabilitation: education, training and work participation.
-        "rehabilitation" => set.extend([PRISONER_READ, PROGRAMME_MANAGE, DOCUMENT_READ, REPORT_READ]),
+        "rehabilitation" => {
+            set.extend([PRISONER_READ, PROGRAMME_MANAGE, DOCUMENT_READ, REPORT_READ])
+        }
         // Reception and records work.
         "records" => set.extend([
             PRISONER_READ,
             CUSTODY_ADMIT,
             CUSTODY_EDIT,
             COURT_MANAGE,
+            COURT_AUTHORISE,
             PROPERTY_MANAGE,
             DISCHARGE_AUTHORISE,
             DOCUMENT_READ,
@@ -168,7 +214,11 @@ pub struct Forbidden {
 
 impl fmt::Display for Forbidden {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "You do not have permission to do that ({}).", self.permission)
+        write!(
+            f,
+            "You do not have permission to do that ({}).",
+            self.permission
+        )
     }
 }
 
@@ -198,7 +248,13 @@ impl Actor {
         device_id: Option<String>,
     ) -> Self {
         let permissions = role_permissions(&role, is_admin);
-        Actor { officer_id: Some(officer_id), badge_number: Some(badge_number), name, device_id, permissions }
+        Actor {
+            officer_id: Some(officer_id),
+            badge_number: Some(badge_number),
+            name,
+            device_id,
+            permissions,
+        }
     }
 
     /// An automated or pre-sign-in actor. Holds no permissions: a system
@@ -238,7 +294,10 @@ mod tests {
     fn admin_role_has_no_record_access() {
         let p = role_permissions("facility_admin", true);
         assert!(p.contains(ACCOUNTS_MANAGE));
-        assert!(!p.contains(PRISONER_READ), "administering accounts must not imply reading prisoner records");
+        assert!(
+            !p.contains(PRISONER_READ),
+            "administering accounts must not imply reading prisoner records"
+        );
     }
 
     #[test]
@@ -251,8 +310,19 @@ mod tests {
     #[test]
     fn a_technical_administrator_cannot_admit_transfer_or_discharge() {
         let p = role_permissions("facility_admin", true);
-        for denied in [CUSTODY_ADMIT, TRANSFER_MANAGE, DISCHARGE_EXECUTE, DISCHARGE_AUTHORISE, GATE_MANAGE, HEALTH_READ, REQUEST_READ] {
-            assert!(!p.contains(denied), "the administrator must not hold {denied}");
+        for denied in [
+            CUSTODY_ADMIT,
+            TRANSFER_MANAGE,
+            DISCHARGE_EXECUTE,
+            DISCHARGE_AUTHORISE,
+            GATE_MANAGE,
+            HEALTH_READ,
+            REQUEST_READ,
+        ] {
+            assert!(
+                !p.contains(denied),
+                "the administrator must not hold {denied}"
+            );
         }
     }
 
@@ -260,7 +330,10 @@ mod tests {
     fn the_gate_lets_people_go_but_does_not_authorise_the_discharge() {
         let gate = role_permissions("gate", false);
         assert!(gate.contains(GATE_MANAGE) && gate.contains(DISCHARGE_EXECUTE));
-        assert!(!gate.contains(DISCHARGE_AUTHORISE), "authority is verified by records or the Officer in Charge, not at the gate");
+        assert!(
+            !gate.contains(DISCHARGE_AUTHORISE),
+            "authority is verified by records or the Officer in Charge, not at the gate"
+        );
         assert!(!gate.contains(CUSTODY_ADMIT));
         let records = role_permissions("records", false);
         assert!(records.contains(DISCHARGE_AUTHORISE) && !records.contains(DISCHARGE_EXECUTE));
@@ -272,7 +345,10 @@ mod tests {
     fn clinical_notes_and_complaints_are_not_part_of_general_duty() {
         for role in ["officer", "records", "gate", "rehabilitation"] {
             let p = role_permissions(role, false);
-            assert!(!p.contains(HEALTH_READ), "{role} must not read clinical notes");
+            assert!(
+                !p.contains(HEALTH_READ),
+                "{role} must not read clinical notes"
+            );
             assert!(!p.contains(REQUEST_READ), "{role} must not read complaints");
         }
         assert!(role_permissions("health", false).contains(HEALTH_READ));
@@ -283,7 +359,14 @@ mod tests {
     #[test]
     fn only_the_officer_in_charge_reviews_counts_and_occurrences() {
         assert!(role_permissions("oic", false).contains(SECURITY_REVIEW));
-        for role in ["officer", "records", "gate", "health", "welfare", "rehabilitation"] {
+        for role in [
+            "officer",
+            "records",
+            "gate",
+            "health",
+            "welfare",
+            "rehabilitation",
+        ] {
             assert!(!role_permissions(role, false).contains(SECURITY_REVIEW));
         }
     }
@@ -291,10 +374,15 @@ mod tests {
     #[test]
     fn facility_and_head_office_permissions_do_not_overlap() {
         for role in FACILITY_ROLES {
-            assert!(role_permissions(role, true).iter().all(|p| !p.starts_with("hq.")));
+            assert!(role_permissions(role, true)
+                .iter()
+                .all(|p| !p.starts_with("hq.")));
         }
         for role in HQ_ROLES {
-            assert!(!role_permissions(role, true).contains(PRISONER_READ), "Head Office holds no prisoners of its own");
+            assert!(
+                !role_permissions(role, true).contains(PRISONER_READ),
+                "Head Office holds no prisoners of its own"
+            );
         }
     }
 

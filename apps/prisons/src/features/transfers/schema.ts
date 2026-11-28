@@ -147,6 +147,9 @@ const dossierSentenceSchema = z.object({
   termDays: z.number(),
   isLife: z.boolean(),
   startsOn: z.number(),
+  offence: z.string().nullable().default(null),
+  courtReference: z.string().nullable().default(null),
+  runs: z.string().default("concurrent"),
 })
 
 export const dossierPreviewSchema = z.object({
@@ -159,6 +162,7 @@ export const dossierPreviewSchema = z.object({
   prisoner: dossierPrisonerSchema,
   instruments: z.array(dossierInstrumentSchema),
   sentence: dossierSentenceSchema.nullable(),
+  sentences: z.array(dossierSentenceSchema).default([]),
   contacts: z.array(
     z.object({ name: z.string(), relationship: z.string().nullable(), phone: z.string().nullable(), isEmergency: z.boolean() }),
   ),

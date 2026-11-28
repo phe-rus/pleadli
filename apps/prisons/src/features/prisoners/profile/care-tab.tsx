@@ -1,4 +1,5 @@
 import { usePrisonerFile } from '@/features/custody'
+import { usePermissions } from '@/features/session'
 import { HealthEventForm, healthEventTypeLabel, useHealthEventsForPrisoner } from '@/features/health-events'
 import {
   CertifyProgrammeForm,
@@ -22,6 +23,7 @@ const notes = (value: string | null) => (value ? <RichTextPreview value={value} 
 
 export function CareTab({ prisonerId }: { prisonerId: string }) {
   const { data: file } = usePrisonerFile(prisonerId)
+  const { can } = usePermissions()
   const { data: healthEvents } = useHealthEventsForPrisoner(prisonerId)
   const { data: visits } = useVisitsForPrisoner(prisonerId)
   const { data: requests } = useRequestsForPrisoner(prisonerId)
@@ -35,9 +37,11 @@ export function CareTab({ prisonerId }: { prisonerId: string }) {
         title={m.prisoners_visits()}
         count={visits.length}
         action={
+          can('visit.manage') ? (
           <FormDrawer label={m.prisoners_record_visit()} title={m.prisoners_record_visit()} description={m.prisoners_log_a_visitor_and_supervising_officer()}>
             {(close, setDirty) => <VisitForm prisonerId={prisonerId} onSuccess={close} onDirtyChange={setDirty} />}
           </FormDrawer>
+          ) : undefined
         }
       >
         <ProfileTable
@@ -59,9 +63,11 @@ export function CareTab({ prisonerId }: { prisonerId: string }) {
         title={m.prisoners_health_and_welfare()}
         count={healthEvents.length}
         action={
+          can('health.manage') ? (
           <FormDrawer label={m.prisoners_record_health_event()} title={m.prisoners_record_health_event()} description={m.prisoners_log_a_hospital_referral_return_or()}>
             {(close, setDirty) => <HealthEventForm prisonerId={prisonerId} onSuccess={close} onDirtyChange={setDirty} />}
           </FormDrawer>
+          ) : undefined
         }
       >
         <ProfileTable
@@ -82,6 +88,7 @@ export function CareTab({ prisonerId }: { prisonerId: string }) {
         title={m.prisoners_rehabilitation_and_work_programmes()}
         count={participations.length}
         action={
+          can('programme.manage') ? (
           <FormDrawer
             label={m.prisoners_record_participation()}
             title={m.prisoners_record_programme_participation()}
@@ -89,6 +96,7 @@ export function CareTab({ prisonerId }: { prisonerId: string }) {
           >
             {(close, setDirty) => <ProgrammeParticipationForm prisonerId={prisonerId} onSuccess={close} onDirtyChange={setDirty} />}
           </FormDrawer>
+          ) : undefined
         }
       >
         <ProfileTable
@@ -119,9 +127,11 @@ export function CareTab({ prisonerId }: { prisonerId: string }) {
         title={m.prisoners_requests_and_complaints()}
         count={requests.length}
         action={
+          can('request.manage') ? (
           <FormDrawer label={m.prisoners_record_complaint()} title={m.prisoners_record_complaint()} description={m.prisoners_log_a_complaint_raised_via_the()}>
             {(close, setDirty) => <RequestForm prisonerId={prisonerId} onSuccess={close} onDirtyChange={setDirty} />}
           </FormDrawer>
+          ) : undefined
         }
       >
         <ProfileTable

@@ -1,5 +1,5 @@
 import { ProcedureShell, type ProcedureStep } from '@/components/procedure'
-import { ApiError } from '@/lib/api'
+import { ApiError, onSessionChange } from '@/lib/api'
 import { toDateInput, toDatetimeLocal } from '@/lib/datetime'
 import { Badge } from '@pleadli/ui/badge'
 import { Button } from '@pleadli/ui/button'
@@ -61,13 +61,23 @@ function initialDraft(): ReceptionDraft {
     healthScreenNote: '',
     rulesInformationGiven: false,
     placement: '',
+    placementUnitId: '',
+    cashCurrency: 'UGX',
+    cashAmount: '',
     notes: '',
     decision: 'accept',
     pendingDocumentType: '',
     refusalGround: '',
     decisionReason: '',
+    transferFrom: '',
   }
 }
+
+/** A half-finished admission survives leaving the page and coming back (another tab, a look at a prisoner's file). It is held in memory only, never written to disk, and dropped when the session ends or the admission is recorded. */
+let held: { draft: ReceptionDraft; step: string } | null = null
+onSessionChange(() => {
+  held = null
+})
 
 const STEP_ORDER = ['instrument', 'person', 'photos', 'search', 'property', 'contacts', 'health', 'placement', 'decision'] as const
 type StepId = (typeof STEP_ORDER)[number]
@@ -96,6 +106,7 @@ function problemsFor(d: ReceptionDraft): string[] {
   if (d.decision === 'accept' && !d.authenticated) {
     problems.push(m.reception_the_instrument_is_not_marked_as())
   }
+  if (d.decision === 'accept_rectify' && !d.verificationNote.trim()) problems.push(m.reception_describe_the_instrument_error())
   if (d.decision === 'accept_pending' && !d.pendingDocumentType) problems.push(m.reception_say_which_document_is_still_pending())
   return problems
 }
@@ -108,8 +119,18 @@ function problemsFor(d: ReceptionDraft): string[] {
 export function ReceptionProcedure() {
   const navigate = useNavigate()
   const receive = useReceivePerson()
-  const [draft, setDraft] = useState<ReceptionDraft>(initialDraft)
-  const [current, setCurrent] = useState<StepId>('instrument')
+  const [draft, setDraftState] = useState<ReceptionDraft>(() => held?.draft ?? initialDraft())
+  const [current, setCurrentState] = useState<StepId>(() => (held?.step as StepId) ?? 'instrument')
+  const setDraft = (next: (prev: ReceptionDraft) => ReceptionDraft) =>
+    setDraftState((prev) => {
+      const value = next(prev)
+      held = { draft: value, step: held?.step ?? 'instrument' }
+      return value
+    })
+  const setCurrent = (step: StepId) => {
+    held = { draft: held?.draft ?? draft, step }
+    setCurrentState(step)
+  }
 
   const set = <K extends keyof ReceptionDraft>(key: K, value: ReceptionDraft[K]) => setDraft((prev) => ({ ...prev, [key]: value }))
 
@@ -140,7 +161,7 @@ export function ReceptionProcedure() {
     { id: 'property', label: m.reception_property(), optional: true, done: draft.property.some((p) => p.trim()), summary: draft.property.filter((p) => p.trim()).length ? `${draft.property.filter((p) => p.trim()).length} item(s)` : null },
     { id: 'contacts', label: m.reception_family_and_contacts(), optional: true, done: draft.contacts.some((c) => c.name.trim()), summary: draft.contacts.filter((c) => c.name.trim()).length ? `${draft.contacts.filter((c) => c.name.trim()).length} contact(s)` : null },
     { id: 'health', label: m.reception_health_and_information(), done: draft.rulesInformationGiven, summary: draft.rulesInformationGiven ? m.reception_information_given() : null },
-    { id: 'placement', label: m.reception_placement(), optional: true, done: Boolean(draft.placement.trim()), summary: draft.placement.trim() || null },
+    { id: 'placement', label: m.reception_placement(), optional: true, done: Boolean(draft.placementUnitId || draft.placement.trim()), summary: draft.placement.trim() || (draft.placementUnitId ? m.reception_ward_chosen() : null) },
     { id: 'decision', label: m.reception_decision(), done: false },
   ]
 
@@ -151,12 +172,13 @@ export function ReceptionProcedure() {
     if (problems.length > 0) return
     try {
       const result = await receive.mutateAsync(draft)
+      held = null
       if (result.prisoner) {
         t.success(m.reception_person_received(), { description: name })
         navigate({ to: '/prisoners/$prisonerId', params: { prisonerId: result.prisoner.id } })
       } else {
         t.success(m.reception_refusal_recorded(), { description: name })
-        navigate({ to: '/movements' as never })
+        navigate({ to: '/prisoners' })
       }
     } catch (error) {
       t.error(m.reception_could_not_record_reception(), {
@@ -165,13 +187,13 @@ export function ReceptionProcedure() {
     }
   }
 
-  const submitLabel = draft.decision === 'refuse' ? m.reception_record_refusal() : draft.decision === 'accept_pending' ? m.reception_accept_document_pending() : m.reception_accept_and_receive()
+  const submitLabel = draft.decision === 'refuse' ? m.reception_record_refusal() : draft.decision === 'accept_pending' ? m.reception_accept_document_pending() : draft.decision === 'accept_rectify' ? m.reception_accept_rectify() : m.reception_accept_and_receive()
 
   return (
     <ProcedureShell
       title={m.reception_reception()}
       description={m.reception_receive_a_person_under_a_legal()}
-      backTo="/movements"
+      backTo="/prisoners"
       backLabel={m.reception_back_to_movements()}
       steps={steps}
       current={current}

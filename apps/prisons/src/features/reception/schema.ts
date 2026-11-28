@@ -5,6 +5,7 @@ import { m } from '@/paraglide/messages'
 export const receptionDecisions = [
   { value: 'accept', get label() { return m.reception_accept() }, get description() { return m.reception_the_instrument_is_verified_receive_the() } },
   { value: 'accept_pending', get label() { return m.reception_accept_document_pending() }, get description() { return m.reception_receive_the_person_now_a_required() } },
+  { value: 'accept_rectify', get label() { return m.reception_accept_rectify() }, get description() { return m.reception_accept_rectify_hint() } },
   { value: 'refuse', get label() { return m.reception_refuse() }, get description() { return m.reception_do_not_receive_the_person_record() } },
 ] as const
 
@@ -78,11 +79,16 @@ export type ReceptionDraft = {
   healthScreenNote: string
   rulesInformationGiven: boolean
   placement: string
+  placementUnitId: string
+  cashCurrency: string
+  cashAmount: string
   notes: string
   decision: ReceptionDecision
   pendingDocumentType: string
   refusalGround: string
   decisionReason: string
+  /** The establishment the person arrives from, when they come on a paper transfer order. Empty for a new admission. */
+  transferFrom: string
 }
 
 export const receptionResultSchema = z.object({

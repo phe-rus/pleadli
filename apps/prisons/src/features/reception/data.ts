@@ -16,6 +16,7 @@ export function toReceptionPayload(draft: ReceptionDraft) {
     decision: draft.decision,
     refusalGround: refuse ? blankToNull(draft.refusalGround) : null,
     decisionReason: blankToNull(draft.decisionReason),
+    transferFrom: blankToNull(draft.transferFrom),
     receivedAt,
     person: {
       firstName: draft.firstName.trim(),
@@ -75,7 +76,9 @@ export function toReceptionPayload(draft: ReceptionDraft) {
         isEmergency: c.isEmergency,
         notifyOnImprisonment: c.notifyOnImprisonment,
       })),
-    placement: blankToNull(draft.placement),
+    placement: draft.placementUnitId ? null : blankToNull(draft.placement),
+    placementUnitId: blankToNull(draft.placementUnitId),
+    cash: draft.cashAmount.trim() ? { currency: draft.cashCurrency.trim() || 'UGX', amount: draft.cashAmount.trim() } : null,
     notes: blankToNull(draft.notes),
     photos: draft.decision === 'refuse' ? null : draft.photos,
   }

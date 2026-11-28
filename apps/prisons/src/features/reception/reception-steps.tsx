@@ -1,4 +1,5 @@
 import { admissionInstrumentTypes, educationLevels, nationalities, pendingDocumentTypes, prisonerSexes, prisonerStatuses } from '@/features/prisoners/schema'
+import { useUnits } from '@/features/security/queries'
 import { AddCircleIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@pleadli/ui/button'
@@ -62,7 +63,7 @@ export function PersonStep({ draft, set }: StepProps) {
       <TextField label={m.reception_other_names()} value={draft.otherNames} onChange={(v) => set('otherNames', v)} autoComplete="additional-name" />
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label={m.reception_national_id()} value={draft.nationalId} onChange={(v) => set('nationalId', v)} autoComplete="off" />
-        <TextField label={m.reception_reference()} value={draft.reference} onChange={(v) => set('reference', v)} autoComplete="off" description={m.reception_no_standard_prisoner_number_format_was()} />
+        <TextField label={m.reception_reference()} value={draft.reference} onChange={(v) => set('reference', v)} autoComplete="off" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label={m.reception_date_of_birth()} type="date" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} autoComplete="bday" />
@@ -141,17 +142,24 @@ export function SearchStep({ draft, set }: StepProps) {
 }
 
 export function PropertyStep({ draft, set }: StepProps) {
+  const cash = (
+    <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+      <TextField label={m.reception_cash_currency()} value={draft.cashCurrency} onChange={(v) => set('cashCurrency', v)} />
+      <TextField label={m.reception_cash_amount()} type="number" value={draft.cashAmount} onChange={(v) => set('cashAmount', v)} description={m.reception_cash_hint()} />
+    </div>
+  )
   const update = (index: number, value: string) => set('property', draft.property.map((line, i) => (i === index ? value : line)))
   return (
     <>
       <StepHeading title={m.reception_property()} description={m.reception_money_clothes_and_effects_taken_into()} />
+      {cash}
       <div className="flex flex-col gap-2">
         {draft.property.map((line, index) => (
           <div key={index} className="flex items-center gap-2">
             <Input
               className="min-w-0 flex-1"
               value={line}
-              placeholder={m.reception_e_g_cash_ugx_45_000()}
+              placeholder={m.reception_item_example()}
               autoFocus={index === draft.property.length - 1 && line === ''}
               onChange={(e) => update(index, e.target.value)}
             />
@@ -226,7 +234,7 @@ export function PlacementStep({ draft, set }: StepProps) {
   return (
     <>
       <StepHeading title={m.reception_placement()} description={m.reception_where_the_person_is_accommodated_check()} />
-      <TextField label={m.reception_location()} value={draft.placement} onChange={(v) => set('placement', v)} placeholder={m.reception_e_g_ward_3_cell_2()} autoFocus />
+      <UnitPicker draft={draft} set={set} />
       <AreaField label={m.reception_notes()} value={draft.notes} onChange={(v) => set('notes', v)} placeholder={m.reception_anything_else_the_next_officer_should()} />
     </>
   )
@@ -256,6 +264,8 @@ export function DecisionStep({ draft, set, problems }: StepProps & { problems: s
           )
         })}
       </div>
+
+      <TextField label={m.reception_arriving_from()} value={draft.transferFrom} onChange={(v) => set('transferFrom', v)} description={m.reception_arriving_from_hint()} />
 
       {draft.decision === 'accept_pending' && (
         <SelectField
@@ -287,6 +297,28 @@ export function DecisionStep({ draft, set, problems }: StepProps & { problems: s
       )}
     </>
   )
+}
+
+/** The wards and cells on the register that may lawfully hold this person: unconvicted apart from convicted (s.64(1)), women apart (s.60). */
+function UnitPicker({ draft, set }: StepProps) {
+  const { data: units = [] } = useUnits()
+  const fits = (holds: string) => !separationProblem(holds, draft.legalStatus, draft.sex)
+  const options = [{ value: '', label: m.reception_place_later() }, ...units.filter((u) => u.holds !== 'hospital' && fits(u.holds)).map((u) => ({ value: u.id, label: `${u.name} (${u.registered}${u.capacity ? ' / ' + u.capacity : ''})` }))]
+  return (
+    <>
+      <SelectField label={m.reception_ward_or_cell()} value={draft.placementUnitId} onChange={(v) => set('placementUnitId', v)} options={options} placeholder={m.reception_place_later()} description={m.reception_ward_hint()} />
+      {units.length === 0 && <TextField label={m.reception_location()} value={draft.placement} onChange={(v) => set('placement', v)} placeholder={m.reception_e_g_ward_3_cell_2()} />}
+    </>
+  )
+}
+
+/** The same rule the node applies (domain/station.rs), so the list offers only what it would accept. */
+function separationProblem(holds: string, status: string, sex: string): boolean {
+  const female = sex.toLowerCase() === 'female' || sex.toLowerCase() === 'f'
+  if (holds === 'hospital' || holds === 'any') return false
+  if (holds === 'female') return !female
+  if (female) return true
+  return holds !== status
 }
 
 export function StepHeading({ title, description }: { title: string; description: string }) {

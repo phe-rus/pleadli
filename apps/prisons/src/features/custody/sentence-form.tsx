@@ -8,12 +8,16 @@ import { useState } from 'react'
 import { useSetSentence } from './queries'
 import type { Instrument, Sentence } from './schema'
 import { SelectField } from '@/components/form-fields'
-import { instrumentKindLabel } from './schema'
+import { instrumentKindLabel, sentenceTermText } from './schema'
 import { m } from '@/paraglide/messages'
 
 type SentenceFormProps = {
   prisonerId: string
+  /** The sentence being revised, or null when recording a first sentence or adding another. */
   current: Sentence | null
+  /** Another sentence beside the ones in force (see the warrant: concurrent or consecutive). */
+  adding?: boolean
+  inForce?: readonly Sentence[]
   instruments: readonly Instrument[]
   onSuccess?: () => void
   onDirtyChange?: (dirty: boolean) => void
@@ -24,7 +28,7 @@ type SentenceFormProps = {
  * (entitlement, parole window, s.88 review) are computed from it, so a
  * correction needs a reason and supersedes the earlier entry.
  */
-export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDirtyChange }: SentenceFormProps) {
+export function SentenceForm({ prisonerId, current, adding = false, inForce = [], instruments, onSuccess, onDirtyChange }: SentenceFormProps) {
   const setSentence = useSetSentence()
   const [isLife, setIsLife] = useState(current?.isLife ?? false)
   const [years, setYears] = useState(String(current?.termYears ?? 0))
@@ -34,6 +38,13 @@ export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDi
   const [forfeited, setForfeited] = useState(String(current?.remissionForfeitedDays ?? 0))
   const [instrumentId, setInstrumentId] = useState(current?.instrumentId ?? '')
   const [reason, setReason] = useState('')
+  const [runs, setRuns] = useState(current?.runs ?? '')
+  const [followsId, setFollowsId] = useState(current?.followsId ?? '')
+  const [offence, setOffence] = useState(current?.offence ?? '')
+  const [courtReference, setCourtReference] = useState(current?.courtReference ?? '')
+  const [credit, setCredit] = useState(String(current?.remandCreditDays ?? 0))
+  const others = inForce.filter((s) => s.id !== current?.id)
+  const needsRuns = others.length > 0
 
   const change = <T,>(setter: (value: T) => void) => (value: T) => {
     onDirtyChange?.(true)
@@ -41,6 +52,10 @@ export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDi
   }
 
   const submit = async () => {
+    if (needsRuns && !runs) {
+      t.error(m.sentence_choose_how_it_runs())
+      return
+    }
     const start = fromDateInput(startsOn)
     if (start == null) {
       t.error(m.custody_enter_the_date_the_sentence_starts())
@@ -57,6 +72,13 @@ export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDi
         startsOn: start,
         remissionForfeitedDays: Number(forfeited) || 0,
         reason,
+        add: adding,
+        replacesId: current && !adding ? current.id : null,
+        offence: offence || null,
+        courtReference: courtReference || null,
+        runs: needsRuns ? runs : null,
+        followsId: needsRuns && runs === 'consecutive' ? followsId || null : null,
+        remandCreditDays: Number(credit) || 0,
       })
       t.success(m.custody_sentence_recorded())
       onSuccess?.()
@@ -90,7 +112,37 @@ export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDi
         onChange={change(setStartsOn)}
         description={m.custody_check_the_warrant_the_date_the()}
       />
-      {current && (
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label={m.sentence_offence()} value={offence} onChange={change(setOffence)} />
+        <TextField label={m.sentence_court_reference()} value={courtReference} onChange={change(setCourtReference)} />
+      </div>
+      {needsRuns && (
+        <>
+          <SelectField
+            label={m.sentence_runs()}
+            value={runs}
+            onChange={change(setRuns)}
+            options={[
+              { value: 'concurrent', label: m.sentence_concurrent() },
+              { value: 'consecutive', label: m.sentence_consecutive() },
+              { value: 'unstated', label: m.sentence_unstated() },
+            ]}
+            placeholder={m.custody_choose()}
+            description={m.sentence_runs_hint()}
+          />
+          {runs === 'consecutive' && (
+            <SelectField
+              label={m.sentence_follows()}
+              value={followsId}
+              onChange={change(setFollowsId)}
+              options={[{ value: '', label: m.sentence_follows_previous() }, ...others.map((s) => ({ value: s.id, label: `${sentenceTermText(s)}${s.offence ? `, ${s.offence}` : ''}` }))]}
+              placeholder={m.custody_choose()}
+            />
+          )}
+        </>
+      )}
+      <TextField label={m.sentence_remand_credit()} type="number" value={credit} onChange={change(setCredit)} description={m.sentence_remand_credit_hint()} />
+      {current && !adding && (
         <TextField
           label={m.custody_remission_forfeited_days()}
           type="number"
@@ -108,7 +160,7 @@ export function SentenceForm({ prisonerId, current, instruments, onSuccess, onDi
           placeholder={m.custody_choose()}
         />
       )}
-      {current && <AreaField label={m.custody_reason_for_the_change()} value={reason} onChange={change(setReason)} description={m.custody_required_the_earlier_entry_is_kept()} />}
+      {current && !adding && <AreaField label={m.custody_reason_for_the_change()} value={reason} onChange={change(setReason)} description={m.custody_required_the_earlier_entry_is_kept()} />}
       <DrawerFooter>
         <Button type="submit" disabled={setSentence.isPending}>
           {m.custody_record_sentence()}
