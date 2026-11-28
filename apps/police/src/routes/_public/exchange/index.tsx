@@ -148,9 +148,9 @@ function RouteComponent() {
               ))}
             </SettingsCard>
 
-            {(sent.length > 0 || turnedAway.length > 0 || relay?.last.error) && (
+            {(sent.length > 0 || turnedAway.length > 0 || (trusted.length > 0 && relay?.last.error)) && (
               <SettingsCard title={m['exchange.plain.sent_title']()}>
-                {relay?.last.error && <p className="text-destructive">{m['relay.last_failed']({ error: plainError(relay.last.error) })}</p>}
+                {(trusted.length > 0 && relay?.last.error) && <p className="text-destructive">{m['relay.last_failed']({ error: plainError(relay?.last.error ?? '') })}</p>}
                 {sent.map((x) => (
                   <div key={x.id} className="flex flex-wrap items-center justify-between gap-2">
                     <span className="flex flex-col">
