@@ -281,7 +281,7 @@
     "surety_contact": "Surety contact",
     "reporting_schedule": "Reporting schedule (optional)",
     "reporting_placeholder": "e.g. Report every Monday until further notice",
-    "reporting_hint": "Free text: no standard schedule format was confirmed in research.",
+    "reporting_hint": "Say when and where the person must report.",
     "granting_officer": "Granting officer",
     "related_custody": "Related custody record (optional)",
     "related_case": "Related case (optional)",

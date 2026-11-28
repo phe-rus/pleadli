@@ -794,7 +794,7 @@ fn build_html_and_images(doc: &Doc) -> (String, std::collections::BTreeMap<Strin
     }
 
     let html = format!(
-        "<html><body style=\"font-family: sans-serif; font-size: 11px; color:#222222;\">{body}</body></html>"
+        "<html><body style=\"font-family: sans-serif; font-size: 12px; color:#222222;\">{body}</body></html>"
     );
     (html, images)
 }
@@ -1049,11 +1049,20 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     // Words someone wrote are stored as rich-text JSON; a paper shows the words, not the JSON.
     let plain = |raw: &str| markdown::rich_text_to_plain(raw).unwrap_or_else(|| raw.to_string());
     let when = |ms: Option<i64>| ms.map(format_timestamp).unwrap_or_else(dash);
-    let table = |heading: &str, headers: &[&str], rows: Vec<Vec<String>>| DocSection {
-        heading: heading.to_string(),
-        fields: Vec::new(),
-        notes: None,
-        tables: vec![DocTable { headers: headers.iter().map(|h| h.to_string()).collect(), rows }],
+    // One short section per record (its first column names it): a wide table runs off the page, a list of labelled lines never does.
+    let table = |heading: &str, headers: &[&str], rows: Vec<Vec<String>>| -> Vec<DocSection> {
+        rows.into_iter()
+            .map(|row| DocSection {
+                heading: format!("{heading}: {}", row.first().cloned().unwrap_or_default()),
+                // Short values stay as labelled lines; a long one (findings, notes) is a paragraph, which wraps.
+                fields: headers.iter().zip(row.iter()).skip(1).filter(|(_, v)| v.chars().count() <= 70).map(|(h, v)| (h.to_string(), if v.trim().is_empty() { "\u{b7}".to_string() } else { v.clone() })).collect(),
+                notes: {
+                    let long: Vec<String> = headers.iter().zip(row.iter()).skip(1).filter(|(_, v)| v.chars().count() > 70).map(|(h, v)| format!("{h}: {v}")).collect();
+                    if long.is_empty() { None } else { Some(long.join("\n\n")) }
+                },
+                tables: Vec::new(),
+            })
+            .collect()
     };
 
     let mut sections = vec![overview, people_section];
@@ -1072,8 +1081,8 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     }
 
     if !workspace.medical_exams.is_empty() {
-        sections.push(table(
-            "Medical examinations",
+        sections.extend(table(
+            "Medical examination",
             &["Person", "Kind", "Facility", "Examined", "Status", "Findings"],
             workspace
                 .medical_exams
@@ -1081,7 +1090,7 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
                 .map(|e| {
                     vec![
                         full_name(&e.person_first_name, &e.person_last_name, e.person_other_names.as_deref()),
-                        e.kind.replace('_', " "),
+                        if e.kind == "pf3" { "Police medical form (PF3)".to_string() } else { e.kind.replace('_', " ") },
                         e.facility.clone().unwrap_or_else(dash),
                         when(e.examined_at),
                         e.status.replace('_', " "),
@@ -1093,8 +1102,8 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     }
 
     if !workspace.exhibits.is_empty() {
-        sections.push(table(
-            "Exhibits",
+        sections.extend(table(
+            "Exhibit",
             &["Mark", "Description", "Recovered", "From", "Kept at", "Status"],
             workspace
                 .exhibits
@@ -1114,7 +1123,7 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     }
 
     if !workspace.custody_records.is_empty() {
-        sections.push(table(
+        sections.extend(table(
             "Custody",
             &["Person", "Arrested", "Held at", "Status", "Released", "Lawyer"],
             workspace
@@ -1135,8 +1144,8 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     }
 
     if !workspace.bonds.is_empty() {
-        sections.push(table(
-            "Bonds",
+        sections.extend(table(
+            "Bond",
             &["Person", "Granted", "Surety", "Reporting", "Status"],
             workspace
                 .bonds
@@ -1175,8 +1184,8 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
     }
 
     if !workspace.referrals.is_empty() {
-        sections.push(table(
-            "Referrals",
+        sections.extend(table(
+            "Referral",
             &["Sent to", "Kind", "Referred", "Status", "Notes"],
             workspace
                 .referrals

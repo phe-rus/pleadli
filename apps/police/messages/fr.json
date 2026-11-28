@@ -281,7 +281,7 @@
     "surety_contact": "Contact du garant",
     "reporting_schedule": "Obligation de pointage (facultatif)",
     "reporting_placeholder": "p. ex. Se présenter chaque lundi jusqu'à nouvel ordre",
-    "reporting_hint": "Texte libre : aucun format standard de pointage n'a été confirmé lors de la recherche.",
+    "reporting_hint": "Indiquez quand et où la personne doit se présenter.",
     "granting_officer": "Agent ayant accordé la caution",
     "related_custody": "Garde à vue liée (facultatif)",
     "related_case": "Affaire liée (facultatif)",

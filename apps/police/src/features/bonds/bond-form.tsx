@@ -5,7 +5,8 @@ import { OfficerPicker } from '@/features/officers'
 import { PersonPicker } from '@/components/person-picker'
 import { AttachmentsField, entityTypes } from '@/features/attachments'
 import { casesOptions, type Case } from '@/features/cases'
-import { custodyRecordsOptions, type CustodyRecord } from '@/features/custody'
+import { custodyPersonName, custodyRecordsOptions, type CustodyRecord } from '@/features/custody'
+import { format } from '@/lib/date'
 import { useReportDirty } from '@/hooks/use-report-dirty'
 import { useAppForm } from '@pleadli/forms-tables/forms'
 import { DrawerFooter } from '@pleadli/ui/drawer'
@@ -30,6 +31,9 @@ function toDatetimeLocal(ms: number) {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
+
+/** A custody record in words: who, and when they were arrested. */
+const custodyLabel = (c: CustodyRecord) => `${custodyPersonName(c)} · ${format(c.arrestedAt, 'd MMM, p')}`
 
 export function BondForm({ bond, onSuccess, onDirtyChange }: BondFormProps) {
   const createBond = useCreateBond()
@@ -202,7 +206,7 @@ export function BondForm({ bond, onSuccess, onDirtyChange }: BondFormProps) {
                 <Select
                   items={[
                     { value: '', label: m["common.none"]() },
-                    ...custodyRecords.map((c: CustodyRecord) => ({ value: c.id, label: c.id })),
+                    ...custodyRecords.map((c: CustodyRecord) => ({ value: c.id, label: custodyLabel(c) })),
                   ]}
                   value={f.state.value ?? ''}
                   onValueChange={(value) => f.handleChange(value || null)}
@@ -215,7 +219,7 @@ export function BondForm({ bond, onSuccess, onDirtyChange }: BondFormProps) {
                       <SelectItem value="">{m["common.none"]()}</SelectItem>
                       {custodyRecords.map((c: CustodyRecord) => (
                         <SelectItem key={c.id} value={c.id}>
-                          {c.id}
+                          {custodyLabel(c)}
                         </SelectItem>
                       ))}
                     </SelectGroup>

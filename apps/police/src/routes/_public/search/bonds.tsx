@@ -10,15 +10,11 @@ import { format } from '@/lib/date'
 import { AlarmClockIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { PaperField, SignatureLine } from '@pleadli/paper'
-import { Segmented } from '@pleadli/ui/segmented'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 
-type View = 'active' | 'all'
-
 export const Route = createFileRoute('/_public/search/bonds')({
-  validateSearch: (search: Record<string, unknown>): { open?: string; view?: View } => ({
+  validateSearch: (search: Record<string, unknown>): { open?: string } => ({
     ...(typeof search.open === 'string' ? { open: search.open } : {}),
-    ...(search.view === 'all' ? { view: 'all' as const } : {}),
   }),
   loader: async ({ context }) => {
     await Promise.all([context.queryClient.query({ ...bondsOptions(''), staleTime: 'static' }), context.queryClient.query({ ...custodyRecordsOptions(''), staleTime: 'static' })])
@@ -67,15 +63,12 @@ function BondPaper({ bond }: { bond: Bond }) {
 
 /** Police bonds: who is out on one now, and every bond before. */
 function RouteComponent() {
-  const { open, view = 'active' } = Route.useSearch()
+  const { open } = Route.useSearch()
   const navigate = useNavigate()
   const { data: bonds } = useBonds('')
-  const shown = view === 'active' ? bonds.filter((b) => b.status === 'active') : bonds
   const active = bonds.filter((b) => b.status === 'active').length
-  const go = (next: { view?: View; open?: string | null }) => {
-    const v = next.view ?? view
-    const o = next.open === undefined ? open : next.open
-    void navigate({ to: '/search/bonds', search: { ...(v === 'all' ? { view: v } : {}), ...(o ? { open: o } : {}) }, replace: true })
+  const go = (next: { open?: string | null }) => {
+    void navigate({ to: '/search/bonds', search: next.open ? { open: next.open } : {}, replace: true })
   }
 
   return (
@@ -86,15 +79,6 @@ function RouteComponent() {
           <p>{active === 1 ? m["bonds_page.active_one"]() : m["bonds_page.active_n"]({ count: active })}</p>
         </div>
         <div className="page-actions">
-          <Segmented
-            label={m["custody_page.view"]()}
-            value={view}
-            onChange={(v) => go({ view: v, open: null })}
-            items={[
-              { value: 'active', label: m["bonds_page.out_on_bond"]() },
-              { value: 'all', label: m["custody_page.all_records"]() },
-            ]}
-          />
           <PanelButton label={m["bonds.submit"]()} title={m["bonds.submit"]()} description={m["bonds_page.add_desc"]()} variant="default">
             {({ close, setDirty }) => <BondForm onSuccess={close} onDirtyChange={setDirty} />}
           </PanelButton>
@@ -104,14 +88,14 @@ function RouteComponent() {
       <CellsTabs active="bonds" />
 
       <RecordList
-        items={shown}
+        items={bonds}
         date={(b) => b.grantedAt}
         label={(b) => bondPersonName(b)}
-        detail={(b) => [format(b.grantedAt, 'd MMM yyyy'), b.withSurety ? b.suretyName : m["bonds_page.own_recognisance"](), b.reportingSchedule, view === 'all' ? bondStatusLabel(b.status) : null].filter(Boolean).join(' · ')}
+        detail={(b) => [format(b.grantedAt, 'd MMM yyyy'), b.withSurety ? b.suretyName : m["bonds_page.own_recognisance"](), b.reportingSchedule, bondStatusLabel(b.status)].filter(Boolean).join(' · ')}
         searchText={(b) => [bondPersonName(b), b.suretyName ?? '', b.caseReference ?? '', b.lockUpSerialNumber ?? ''].join(' ')}
         paper={(b) => <BondPaper bond={b} />}
         windowTitle={(b) => bondPersonName(b)}
-        empty={view === 'active' ? m["bonds_page.none_active"]() : m["bonds_page.empty"]()}
+        empty={m["bonds_page.none_active"]()}
         emptyIcon={<HugeiconsIcon icon={AlarmClockIcon} />}
         searchPlaceholder={m["bonds_page.search"]()}
         opened={open ?? null}

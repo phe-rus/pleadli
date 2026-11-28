@@ -89,7 +89,7 @@ function CustodyPaper({ record }: { record: CustodyRecord }) {
         {record.location && <PaperField label={m["custody_page.where"]()}>{record.location}</PaperField>}
         {record.caseReference && <PaperField label={m["nav.cases"]()}>{record.caseReference}</PaperField>}
         {record.crossJurisdictionTransfer && <PaperField label={m["custody_page.transferred"]()}>{record.transferredAt ? format(record.transferredAt, 'PPp') : m["custody_page.not_yet"]()}</PaperField>}
-        <PaperField label={m["custody_page.limit"]()}>{`${format(limit.deadline, 'PPPPp')} (${custodyBasisLabel(limit.basis)})`}</PaperField>
+        {inCells && <PaperField label={m["custody_page.limit"]()}>{`${format(limit.deadline, 'PPPPp')} (${custodyBasisLabel(limit.basis)})`}</PaperField>}
         <PaperField label={m["col.status"]()}>{custodyStatusLabel(record.status)}</PaperField>
         <PaperField label={m["custody.legal.label"]()}>{record.legalAccess ? legalAccessLabel(record.legalAccess) + (record.legalName ? `, ${record.legalName}` : "") : m["custody.legal.none"]()}</PaperField>
         {record.releasedAt && <PaperField label={m["custody_page.left_cells"]()}>{format(record.releasedAt, 'PPp')}</PaperField>}

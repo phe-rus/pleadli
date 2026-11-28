@@ -130,6 +130,9 @@ pub async fn update_record(
     id: &str,
     input: CreateCustodyRecordInput,
 ) -> Result<CustodyRecord, sqlx::Error> {
+    // Anyone out of the cells has a time they left: keep one already recorded, else now. Back in custody clears it.
+    let previous: Option<i64> = sqlx::query_scalar("SELECT released_at FROM custody_records WHERE id = ?").bind(id).fetch_optional(pool).await?.flatten();
+    let released_at = if input.status == "in_custody" { None } else { input.released_at.or(previous).or_else(|| Some(chrono::Utc::now().timestamp_millis())) };
     sqlx::query(
         "UPDATE custody_records
          SET person_id = ?, incident_id = ?, case_id = ?, arrested_at = ?, location = ?,
@@ -145,7 +148,7 @@ pub async fn update_record(
     .bind(input.cross_jurisdiction_transfer)
     .bind(input.transferred_at)
     .bind(&input.status)
-    .bind(input.released_at)
+    .bind(released_at)
     .bind(&input.notes)
     .bind(&input.legal_access)
     .bind(&input.legal_name)
