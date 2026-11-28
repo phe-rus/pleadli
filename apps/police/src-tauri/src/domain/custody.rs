@@ -130,9 +130,29 @@ pub async fn update_record(
     id: &str,
     input: CreateCustodyRecordInput,
 ) -> Result<CustodyRecord, sqlx::Error> {
-    // Anyone out of the cells has a time they left: keep one already recorded, else now. Back in custody clears it.
-    let previous: Option<i64> = sqlx::query_scalar("SELECT released_at FROM custody_records WHERE id = ?").bind(id).fetch_optional(pool).await?.flatten();
-    let released_at = if input.status == "in_custody" { None } else { input.released_at.or(previous).or_else(|| Some(chrono::Utc::now().timestamp_millis())) };
+    let (previous_status, previous): (String, Option<i64>) =
+        sqlx::query_as("SELECT status, released_at FROM custody_records WHERE id = ?").bind(id).fetch_optional(pool).await?.ok_or(sqlx::Error::RowNotFound)?;
+    // "Released on bond" is the result of granting a bond, not a label an officer picks: without a bond on this
+    // record the cells would say someone is on bond that no paper grants.
+    if input.status == "released_on_bond" && previous_status != "released_on_bond" {
+        let bonds: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bonds WHERE custody_id = ? OR (custody_id IS NULL AND person_id = ?)")
+            .bind(id)
+            .bind(&input.person_id)
+            .fetch_one(pool)
+            .await?;
+        if bonds == 0 {
+            return Err(sqlx::Error::Protocol("Released on bond is recorded by granting a bond.".into()));
+        }
+    }
+    // The time someone left the cells is what was recorded, never the moment of a later edit. Only an officer
+    // releasing someone who is still in custody, and giving no time, is stamped now. Back in custody clears it.
+    let released_at = if input.status == "in_custody" {
+        None
+    } else if previous_status == "in_custody" {
+        input.released_at.or_else(|| Some(chrono::Utc::now().timestamp_millis()))
+    } else {
+        input.released_at.or(previous)
+    };
     sqlx::query(
         "UPDATE custody_records
          SET person_id = ?, incident_id = ?, case_id = ?, arrested_at = ?, location = ?,
@@ -423,5 +443,106 @@ mod legal_access_tests {
         assert!(check_legal_access(&input(Some("own_advocate"), None)).is_err(), "a lawyer needs a name");
         assert!(check_legal_access(&input(Some("legal_aid"), Some("  "))).is_err());
         assert!(check_legal_access(&input(Some("magic"), Some("x"))).is_err());
+    }
+}
+
+#[cfg(test)]
+mod release_integrity_tests {
+    use super::*;
+
+    fn input(status: &str, released_at: Option<i64>) -> CreateCustodyRecordInput {
+        CreateCustodyRecordInput {
+            person_id: "p".into(),
+            incident_id: None,
+            case_id: None,
+            arrested_at: 1_000,
+            location: Some("Cell 1".into()),
+            cross_jurisdiction_transfer: false,
+            transferred_at: None,
+            status: status.into(),
+            released_at,
+            notes: None,
+            legal_access: None,
+            legal_name: None,
+            legal_requested_at: None,
+            legal_note: None,
+        }
+    }
+
+    async fn setup() -> (SqlitePool, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("pleadli-release-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pool = crate::db::startup(&dir, dir.join("vault")).await.ok().unwrap().pool;
+        sqlx::query("INSERT INTO people (id, first_name, last_name) VALUES ('p', 'Sam', 'Mukasa')").execute(&pool).await.unwrap();
+        (pool, dir)
+    }
+
+    /// Editing a record of someone already released never makes the edit the moment they left.
+    #[tokio::test]
+    async fn editing_a_released_record_keeps_or_leaves_blank_the_release_time() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        // A record entered after the fact, already released, with no time given.
+        let rec = create_record(&pool, &vault, input("released_no_charge", None)).await.unwrap();
+        let edited = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("corrected spelling".into()), ..input("released_no_charge", None) }).await.unwrap();
+        assert_eq!(edited.released_at, rec.released_at, "the edit time must not become the release time");
+        // A time that was recorded survives later edits.
+        let timed = update_record(&pool, &vault, &rec.id, input("released_no_charge", Some(5_000))).await.unwrap();
+        assert_eq!(timed.released_at, Some(5_000));
+        let again = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("x".into()), ..input("released_no_charge", None) }).await.unwrap();
+        assert_eq!(again.released_at, Some(5_000));
+        pool.close().await;
+    }
+
+    /// Releasing someone who is in custody, with no time given, is the moment of release.
+    #[tokio::test]
+    async fn releasing_someone_in_custody_stamps_the_moment() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        let rec = create_record(&pool, &vault, input("in_custody", None)).await.unwrap();
+        assert_eq!(rec.released_at, None);
+        let out = update_record(&pool, &vault, &rec.id, input("released_no_charge", None)).await.unwrap();
+        assert!(out.released_at.is_some());
+        pool.close().await;
+    }
+
+    /// "Released on bond" is the result of a bond, never a label picked in the edit form.
+    #[tokio::test]
+    async fn released_on_bond_needs_a_bond() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        let rec = create_record(&pool, &vault, input("in_custody", None)).await.unwrap();
+        assert!(update_record(&pool, &vault, &rec.id, input("released_on_bond", Some(2_000))).await.is_err());
+        assert_eq!(get_record(&pool, &rec.id).await.unwrap().unwrap().status, "in_custody");
+        // Granting the bond is what releases them, with the bond's own time.
+        let bond = super::super::bonds::create_bond(
+            &pool,
+            &vault,
+            super::super::bonds::CreateBondInput {
+                person_id: "p".into(),
+                custody_id: Some(rec.id.clone()),
+                case_id: None,
+                lock_up_serial_number: None,
+                with_surety: false,
+                surety_name: None,
+                surety_contact: None,
+                reporting_schedule: None,
+                officer_id: None,
+                officer_name: None,
+                officer_rank: None,
+                status: "active".into(),
+                granted_at: 3_000,
+                notes: None,
+            },
+        )
+        .await
+        .unwrap();
+        let after = get_record(&pool, &rec.id).await.unwrap().unwrap();
+        assert_eq!((after.status.as_str(), after.released_at), ("released_on_bond", Some(3_000)));
+        // Editing that record afterwards keeps the bond's time and status.
+        let edited = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("n".into()), ..input("released_on_bond", None) }).await.unwrap();
+        assert_eq!((edited.status.as_str(), edited.released_at), ("released_on_bond", Some(3_000)));
+        assert_eq!(bond.custody_id.as_deref(), Some(rec.id.as_str()));
+        pool.close().await;
     }
 }

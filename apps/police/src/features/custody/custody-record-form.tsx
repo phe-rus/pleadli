@@ -204,7 +204,7 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {custodyStatuses.map((s) => (
+                    {custodyStatuses.filter((s) => s.value !== 'released_on_bond' || record?.status === 'released_on_bond').map((s) => (
                       <SelectItem key={s.value} value={s.value}>
                         {s.label}
                       </SelectItem>
@@ -212,6 +212,7 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
                   </SelectGroup>
                 </SelectContent>
               </Select>
+              {record?.status !== 'released_on_bond' && <p className="text-xs text-muted-foreground">{m["custody.bond_status_hint"]()}</p>}
             </Field>
           )}
         </form.AppField>

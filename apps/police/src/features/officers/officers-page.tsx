@@ -16,6 +16,7 @@ import { Segmented } from '@pleadli/ui/segmented'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import { OfficerForm } from './officer-form'
+import { useMe } from '@/features/session'
 import { useOfficers } from './queries'
 import { isDetective, rankSeniority, rankTitle } from './ranks'
 import { officerRoleLabel, type Officer } from './schema'
@@ -31,6 +32,7 @@ function byRoll(a: Officer, b: Officer) {
  * they may do in this app, and their duty this week. */
 function OfficerPaper({ officer }: { officer: Officer }) {
   const assignments = useRosterIfStation()
+  const admin = useMe().data?.role === 'admin'
   const from = Date.now() - 86_400_000
   const duty = assignments
     .filter((a) => a.officerId === officer.id && a.shiftEnd > from && a.shiftStart < from + 8 * 86_400_000)
@@ -49,7 +51,7 @@ function OfficerPaper({ officer }: { officer: Officer }) {
         { label: m["officers_page.in_this_app"](), value: officerRoleLabel(officer.role) },
       ]}
       events={[{ at: officer.createdAt, label: m["officers_page.joined_books"]() }]}
-      edit={(done) => <OfficerForm key={officer.id} officer={officer} onSuccess={done} />}
+      edit={admin ? (done) => <OfficerForm key={officer.id} officer={officer} onSuccess={done} /> : undefined}
     >
       <h2>{officer.name}</h2>
       <section className="mb-5 flex flex-col gap-0.5">
@@ -142,6 +144,7 @@ export function OfficersPage() {
   const [query, setQuery] = useState('')
   const [printRoll, setPrintRoll] = useState(false)
 
+  const admin = useMe().data?.role === 'admin'
   const here = useMemo(() => officers.filter((o) => o.active).sort(byRoll), [officers])
   const left = officers.length - here.length
   const now = Date.now()
@@ -182,9 +185,12 @@ export function OfficersPage() {
               ]}
             />
           )}
-          <PanelButton label={m["officers.submit"]()} title={m["officers.submit"]()} description={m["officers_page.add_desc"]()} variant="default">
-            {({ close, setDirty }) => <OfficerForm onSuccess={close} onDirtyChange={setDirty} />}
-          </PanelButton>
+          {/* Only an administrator puts officers on the station's books; the station refuses anyone else. */}
+          {admin && (
+            <PanelButton label={m["officers.submit"]()} title={m["officers.submit"]()} description={m["officers_page.add_desc"]()} variant="default">
+              {({ close, setDirty }) => <OfficerForm onSuccess={close} onDirtyChange={setDirty} />}
+            </PanelButton>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={

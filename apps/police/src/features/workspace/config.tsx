@@ -156,7 +156,8 @@ const useFooter = () => {
     onSignOut: me
       ? () => void signOut().finally(() => {
           queryClient.clear()
-          window.location.reload()
+          // Back to the front page, so the next officer does not land on the last one's open sheet.
+          window.location.replace('/')
         })
       : undefined,
   }

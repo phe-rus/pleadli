@@ -75,7 +75,11 @@ if (!rootElement.innerHTML) {
                     first-launch setup and the sign-in screen change language
                     too, and the switcher is there from the very first screen. */}
                 <LocaleBoundary>
-                    <SessionGate onChange={() => void router.invalidate()}>
+                    <SessionGate onChange={() => {
+                        // Whoever signs in next starts at the front page, not on the sheet the last officer left open.
+                        void router.navigate({ to: '/', search: {}, replace: true })
+                        void router.invalidate()
+                    }}>
                         <PaperProvider>
                             <RouterProvider router={router} />
                         </PaperProvider>
