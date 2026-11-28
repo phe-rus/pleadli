@@ -3,6 +3,7 @@ import { CommandMenu } from '@/components/command-menu'
 import { dppNav, isNavActive, type NavItem } from '@/data/navigationItems'
 import { BrandLogo } from '@/features/brand'
 import { StatusBarLanguageSelect } from '@/features/i18n'
+import { useCapabilities } from '@/features/capabilities'
 import { useBrand } from '@/features/installation'
 import { PersonForm } from '@/features/people'
 import { lockNow, useSecurityStatus } from '@/features/security'
@@ -71,7 +72,11 @@ const rowOf = (item: NavItem): NavRow => ({ id: idOf(item), to: idOf(item), labe
 /** The sidebar as data: Today at the top, then Inbox, Files, Diary and Registry. */
 const useNav = (): NavModel => {
   const today = dppNav.find((item) => item.to === '/')!
-  return { today: rowOf(today), sections: [{ id: 'work', rows: dppNav.filter((item) => item.section === 'work').map(rowOf) }] }
+  const caps = useCapabilities()
+  // Complaints and legal advice are the work of those who prosecute, register or head the office; a technical administrator is not offered them.
+  const mayHandleMatters = caps.registerFiles || caps.reviewFiles || caps.approveDirectorDecisions
+  const listed = dppNav.filter((item) => item.section === 'work' && (mayHandleMatters || (item.to !== '/complaints' && item.to !== '/advisory')))
+  return { today: rowOf(today), sections: [{ id: 'work', rows: listed.map(rowOf) }] }
 }
 
 /** Open work is counted; what is closed is not, as a Mac counts unread mail and not the archive. */
