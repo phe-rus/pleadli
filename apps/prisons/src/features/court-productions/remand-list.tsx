@@ -1,4 +1,5 @@
-import { daysInCustody, mandatoryBailThresholdDays, prisonerFullName } from '@/features/prisoners'
+import { daysInCustody, prisonerFullName } from '@/features/prisoners'
+import { bailNeedsAction, bailStateText, leadBailMatter } from '@/features/remand/schema'
 import { DataTable, type DataTableColumnDef } from '@pleadli/forms-tables'
 import { Badge } from '@pleadli/ui/badge'
 import { useNavigate } from '@tanstack/react-router'
@@ -33,9 +34,9 @@ export function RemandList() {
         id: 'threshold',
         header: m.court_productions_mandatory_bail_threshold(),
         cell: ({ row }) => {
-          const threshold = mandatoryBailThresholdDays(row.original.highCourtOnlyOffence)
-          const held = daysInCustody(row.original.admittedAt)
-          return <Badge variant={held >= threshold ? 'destructive' : 'outline'}>{m.court_productions_days({ threshold })}</Badge>
+          const lead = leadBailMatter(row.original.matters)
+          if (!lead) return <Badge variant="outline">{m.bail_state_unverified()}</Badge>
+          return <Badge variant={bailNeedsAction(lead) ? 'destructive' : 'outline'}>{bailStateText(lead)}</Badge>
         },
       },
     ],

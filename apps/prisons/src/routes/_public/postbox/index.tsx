@@ -1,10 +1,18 @@
 import { m } from '@/paraglide/messages'
 import { getRelay, checkRelay, reopenReceived } from '@/features/relay/data'
 import { RelayPostbox, type RelayLabels, type RelayStatus } from '@pleadli/shell'
+import { CorrespondenceTabs } from '@/features/services'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 
-export const Route = createFileRoute('/_public/postbox/')({ component: RouteComponent })
+export const Route = createFileRoute('/_public/postbox/')({
+  component: () => (
+    <>
+      <CorrespondenceTabs active="postbox" />
+      <RouteComponent />
+    </>
+  ),
+})
 
 /** This app's own words for the shared postbox. */
 const useLabels = (): RelayLabels => ({

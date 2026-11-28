@@ -1,3 +1,4 @@
+import { bailNeedsAction } from '@/features/remand/schema'
 import { RemandList } from '@/features/court-productions'
 import { DiaryTable, PendingInstrumentTable, SentenceTable, ThresholdTable } from './legal-tables'
 import { useLegalOverview } from './queries'
@@ -14,7 +15,7 @@ import { m } from '@/paraglide/messages'
 export function LegalPage() {
   const { data: legal } = useLegalOverview()
   const [view, setView] = useState<'diary' | 'thresholds' | 'sentences' | 'instruments' | 's118'>('diary')
-  const overdueThresholds = legal.thresholds.filter((t) => t.daysRemaining < 0).length
+  const overdueThresholds = legal.thresholds.filter((t) => bailNeedsAction(t.matter)).length
 
   return (
     <article className="page">

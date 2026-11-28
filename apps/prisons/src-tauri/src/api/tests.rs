@@ -134,6 +134,9 @@ async fn no_route_lives_outside_the_api_namespace() {
 const OPEN_BY_DESIGN: &[&str] = &[
     "/api/capture/{token}",
     "/api/capture/{token}/photo",
+    // First-run restore from the records folder: there is no officer yet to sign in as.
+    "/api/records/found",
+    "/api/records/restore",
     "/api/auth/bootstrap",
     "/api/auth/bootstrap-status",
     "/api/auth/desk",
@@ -412,30 +415,63 @@ fn reception_body(property: Value) -> Value {
 }
 
 #[tokio::test]
-async fn a_discharge_gate_is_met_or_waived_only_by_an_authorising_oic() {
+async fn discharge_is_authorised_by_one_officer_and_carried_out_at_the_gate_by_another() {
     let h = harness().await;
     let admin = bootstrap(&h).await;
+    let records = account(&h, &admin, "REC-1", "records").await;
+    let gate = account(&h, &admin, "GATE-1", "gate").await;
     let officer = account(&h, &admin, "OFF-1", "officer").await;
+    let tech = account(&h, &admin, "ADM-1", "facility_admin").await;
 
-    let (_, created) = send(&h.router, Call::new(Method::POST, "/api/prisons/receptions").token(&officer).body(reception_body(json!(["Phone"])))).await;
+    let (_, created) = send(&h.router, Call::new(Method::POST, "/api/prisons/receptions").token(&records).body(reception_body(json!(["Phone"])))).await;
     let id = created["prisoner"]["id"].as_str().unwrap().to_string();
     let now = chrono::Utc::now().timestamp_millis();
-    let release = |exception: Value| json!({ "prisonerId": id, "releaseType": "bail", "releasedAt": now, "orderedBy": "Court", "exception": exception });
+    let order = |exception: Value| json!({ "prisonerId": id, "releaseType": "bail", "releasedAt": now, "orderedBy": "Court", "exception": exception });
 
-    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/releases").token(&officer).body(release(Value::Null))).await;
+    // The administrator holds neither authority.
+    let (status, _) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&tech).body(order(Value::Null))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "a technical administrator cannot authorise a discharge");
+    // Nor does the gate or general duty: they do not verify the authority.
+    for t in [&gate, &officer] {
+        let (status, _) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(t).body(order(Value::Null))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    // Records cannot release in a single step: they authorise, they do not let the person out.
+    let (status, _) = send(&h.router, Call::new(Method::POST, "/api/prisons/releases").token(&records).body(order(Value::Null))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Property is still out: the gate is unmet until it is waived by an Officer in Charge's own credentials.
+    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&records).body(order(Value::Null))).await;
     assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("DISCHARGE_GATES_UNMET")));
-
-    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/releases").token(&officer).body(release(json!({ "reason": "Court order" })))).await;
-    assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("EXCEPTION_NEEDS_OIC")), "an officer cannot waive a gate alone");
+    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&records).body(order(json!({ "reason": "Court order" })))).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::FORBIDDEN, Some("EXCEPTION_NEEDS_OIC")), "records cannot waive a gate alone");
 
     let exception = json!({ "reason": "Court order, phone in the store", "authoriser": { "badgeNumber": "OIC-1", "password": "correct-horse" } });
-    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/releases").token(&officer).body(release(exception))).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["authorisedBy"].as_str().unwrap().contains("OIC-1"));
-    assert!(body["exceptionGates"].as_str().unwrap().contains("property_outstanding"));
+    let (status, authorised) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&records).body(order(exception))).await;
+    assert_eq!(status, StatusCode::OK, "{authorised}");
+    assert_eq!(authorised["state"], "authorised");
+    let order_id = authorised["id"].as_str().unwrap().to_string();
 
-    let (_, prisoner) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}")).token(&officer)).await;
+    // Authorising is not leaving: the person is still in custody.
+    let (_, prisoner) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}")).token(&records)).await;
+    assert_eq!(prisoner["currentStatus"], "in_custody");
+    // A second authority for the same person is refused while one waits at the gate.
+    let (status, _) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&records).body(order(Value::Null))).await;
+    assert_ne!(status, StatusCode::OK);
+
+    // Records cannot carry it out; the gate can.
+    let path = format!("/api/prisons/discharge-orders/{order_id}/execute");
+    let (status, _) = send(&h.router, Call::new(Method::POST, &path).token(&records).body(json!({ "releasedAt": now }))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, release) = send(&h.router, Call::new(Method::POST, &path).token(&gate).body(json!({ "releasedAt": now }))).await;
+    assert_eq!(status, StatusCode::OK, "{release}");
+    assert!(release["exceptionGates"].as_str().unwrap().contains("property_outstanding"));
+
+    let (_, prisoner) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}")).token(&gate)).await;
     assert_eq!(prisoner["currentStatus"], "released");
+    // It cannot be carried out twice.
+    let (status, _) = send(&h.router, Call::new(Method::POST, &path).token(&gate).body(json!({ "releasedAt": now }))).await;
+    assert_ne!(status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -980,4 +1016,59 @@ async fn a_workstation_signs_in_with_the_authenticator_code_and_the_session_stay
     assert_eq!(status, StatusCode::OK);
     let (status, _) = send(&h.router, Call::new(Method::GET, "/api/prisons/prisoners").ingress(Ingress::Lan).token(&token)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED, "the session is bound to the workstation");
+}
+
+#[tokio::test]
+async fn the_gate_records_court_trips_and_the_count_reconciles_against_the_register() {
+    let h = harness().await;
+    let oic = bootstrap(&h).await;
+    let records = account(&h, &oic, "REC-1", "records").await;
+    let gate = account(&h, &oic, "GATE-1", "gate").await;
+    let officer = account(&h, &oic, "OFF-1", "officer").await;
+
+    let (_, created) = send(&h.router, Call::new(Method::POST, "/api/prisons/receptions").token(&records).body(reception_body(json!([])))).await;
+    let id = created["prisoner"]["id"].as_str().unwrap().to_string();
+    let now = chrono::Utc::now().timestamp_millis();
+
+    // Unconvicted prisoners are kept apart from convicted ones: a convicted ward refuses them.
+    let (_, ward) = send(&h.router, Call::new(Method::POST, "/api/prisons/accommodation").token(&officer).body(json!({ "name": "Convicted ward", "kind": "ward", "holds": "convicted", "capacity": 40 }))).await;
+    let (status, _) = send(&h.router, Call::new(Method::POST, "/api/prisons/accommodation/place").token(&officer).body(json!({ "prisonerId": id, "unitId": ward["id"] }))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "a remand prisoner cannot be placed with convicted prisoners");
+    let (_, remand_ward) = send(&h.router, Call::new(Method::POST, "/api/prisons/accommodation").token(&officer).body(json!({ "name": "Remand ward", "kind": "ward", "holds": "unconvicted", "capacity": 40 }))).await;
+    let (status, body) = send(&h.router, Call::new(Method::POST, "/api/prisons/accommodation/place").token(&officer).body(json!({ "prisonerId": id, "unitId": remand_ward["id"] }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // A court production is an order; leaving and returning are separate facts and custody never changes.
+    let (_, production) = send(&h.router, Call::new(Method::POST, "/api/prisons/court-productions").token(&records).body(json!({ "prisonerId": id, "productionDate": now + 86_400_000, "productionMethod": "physical" }))).await;
+    let pid = production["id"].as_str().unwrap().to_string();
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/return")).token(&gate).body(json!({}))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "nobody can come back who did not leave");
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/depart")).token(&records)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "records orders the trip; the gate lets the person out");
+    let (status, body) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/depart")).token(&gate)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/depart")).token(&gate)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, prisoner) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}")).token(&gate)).await;
+    assert_eq!(prisoner["currentStatus"], "in_custody", "temporary absence is not release");
+
+    // The register expects nobody in the ward while they are at court; a count of 0 reconciles, a count of 1 does not.
+    let (_, out) = send(&h.router, Call::new(Method::GET, "/api/prisons/gate/out-at-court").token(&gate)).await;
+    assert_eq!(out.as_array().unwrap().len(), 1);
+    let unit = remand_ward["id"].clone();
+    let (status, count) = send(&h.router, Call::new(Method::POST, "/api/prisons/counts").token(&officer).body(json!({ "kind": "lock_up", "entries": [{ "unitId": unit, "counted": 1 }] }))).await;
+    assert_eq!(status, StatusCode::OK, "{count}");
+    assert_eq!(count["difference"], 1);
+    let cid = count["id"].as_str().unwrap().to_string();
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/counts/{cid}/review")).token(&officer).body(json!({}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "only a supervisor signs off a count");
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/counts/{cid}/review")).token(&oic).body(json!({}))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "a difference needs a note");
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/counts/{cid}/review")).token(&oic).body(json!({ "note": "Recounted" }))).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/return")).token(&gate).body(json!({ "note": "Remanded to next date" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, out) = send(&h.router, Call::new(Method::GET, "/api/prisons/gate/out-at-court").token(&gate)).await;
+    assert!(out.as_array().unwrap().is_empty());
 }

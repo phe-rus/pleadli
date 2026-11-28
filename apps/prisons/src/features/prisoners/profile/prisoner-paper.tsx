@@ -1,3 +1,4 @@
+import { bailStateText } from '@/features/remand/schema'
 import { RecordPaper } from '@/features/paper/record-paper'
 import { instrumentKindLabel, instrumentStatusLabels, sentenceTermText, usePrisonerFile } from '@/features/custody'
 import { PrisonerAvatar } from '@/features/prisoners/prisoner-avatar'
@@ -87,7 +88,10 @@ export function PrisonerRecordPaper({ prisonerId }: { prisonerId: string }) {
       <section className="mb-5 flex flex-col gap-0.5">
         {remand ? (
           <>
-            <PaperField label={m.file_bail_limit()}>{`${day(clocks.mandatoryBailOn)} (${prisoner.highCourtOnlyOffence ? m.prisoners_180_days_high_court_offence_art() : m.prisoners_60_days_art_23_6()})`}</PaperField>
+            {clocks.mandatoryBail.length === 0 && <PaperField label={m.bail_threshold()}>{m.bail_state_unverified()}</PaperField>}
+            {clocks.mandatoryBail.map((x) => (
+              <PaperField key={x.proceedingId} label={`${m.bail_threshold()} (${x.reference})`}>{`${x.thresholdOn ? day(x.thresholdOn) + '. ' : ''}${bailStateText(x)}`}</PaperField>
+            ))}
             <PaperField label={m.file_next_court()}>{file.nextCourtAt ? format(file.nextCourtAt, 'd MMMM yyyy, HH:mm') : m.prisoners_none_scheduled()}</PaperField>
           </>
         ) : (

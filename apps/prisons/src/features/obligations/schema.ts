@@ -89,6 +89,20 @@ export const careSchema = z.object({
   oldestOpenRequestAt: z.number().nullable(),
 })
 
+export const stationPictureSchema = z.object({
+  units: z.number(),
+  unplaced: z.number(),
+  overCapacityUnits: z.number(),
+  outAtCourt: z.number(),
+  dischargesWaiting: z.number(),
+  occurrencesUnreviewed: z.number(),
+  handoversWaiting: z.number(),
+  lastCountAt: z.number().nullable(),
+  lastCountDifference: z.number().nullable(),
+  lastCountReviewed: z.boolean(),
+  countsToday: z.number(),
+})
+
 export const todayViewSchema = z.object({
   now: z.number(),
   facility: facilityProfileSchema,
@@ -99,6 +113,7 @@ export const todayViewSchema = z.object({
   remand: remandSchema,
   court: courtActivitySchema,
   care: careSchema,
+  station: stationPictureSchema,
   obligations: z.array(obligationSchema),
 })
 

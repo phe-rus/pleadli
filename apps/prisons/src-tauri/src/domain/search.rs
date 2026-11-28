@@ -67,7 +67,15 @@ pub struct SearchResult {
     pub route: String,
 }
 
-pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>, sqlx::Error> {
+/// What the searching officer may read. Clinical notes and complaints are matched only for those who may open them,
+/// so a search can never reveal a word of a record the officer could not read.
+#[derive(Clone, Copy)]
+pub struct SearchScope {
+    pub clinical: bool,
+    pub requests: bool,
+}
+
+pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Result<Vec<SearchResult>, sqlx::Error> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
@@ -127,7 +135,7 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
     court_production_results.truncate(PER_DOMAIN_CAP);
     scored.extend(court_production_results);
 
-    let mut health_event_results: Vec<(i32, SearchResult)> = health_events::search(pool, trimmed)
+    let mut health_event_results: Vec<(i32, SearchResult)> = if !scope.clinical { Vec::new() } else { health_events::search(pool, trimmed)
         .await?
         .into_iter()
         .map(|he| {
@@ -148,7 +156,7 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
                 },
             )
         })
-        .collect();
+        .collect() };
     health_event_results.truncate(PER_DOMAIN_CAP);
     scored.extend(health_event_results);
 
@@ -228,7 +236,7 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
     release_results.truncate(PER_DOMAIN_CAP);
     scored.extend(release_results);
 
-    let mut request_results: Vec<(i32, SearchResult)> = requests::search(pool, trimmed)
+    let mut request_results: Vec<(i32, SearchResult)> = if !scope.requests { Vec::new() } else { requests::search(pool, trimmed)
         .await?
         .into_iter()
         .map(|r| {
@@ -257,7 +265,7 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
                 },
             )
         })
-        .collect();
+        .collect() };
     request_results.truncate(PER_DOMAIN_CAP);
     scored.extend(request_results);
 

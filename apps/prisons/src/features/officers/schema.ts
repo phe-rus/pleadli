@@ -8,6 +8,10 @@ export const facilityRoles = [
   { value: 'oic', get label() { return m.officers_officer_in_charge() } },
   { value: 'officer', get label() { return m.officers_officer_general_duty() } },
   { value: 'records', get label() { return m.officers_records_and_reception() } },
+  { value: 'gate', get label() { return m.officers_gate_officer() } },
+  { value: 'health', get label() { return m.officers_health_staff() } },
+  { value: 'welfare', get label() { return m.officers_welfare_officer() } },
+  { value: 'rehabilitation', get label() { return m.officers_rehabilitation_officer() } },
   { value: 'facility_admin', get label() { return m.officers_facility_administrator() } },
 ] as const
 

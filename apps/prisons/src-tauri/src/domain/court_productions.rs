@@ -27,6 +27,13 @@ pub struct CourtProduction {
     pub outcome_notes: Option<String>,
     pub next_date: Option<i64>,
     pub created_at: i64,
+    /// The gate: when the person actually left for court, and when they came back.
+    /// The order (this row) is the authority; these are facts recorded when they happen.
+    pub departed_at: Option<i64>,
+    pub departed_by: Option<String>,
+    pub returned_at: Option<i64>,
+    pub returned_by: Option<String>,
+    pub return_note: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,10 +120,16 @@ pub struct RemandListEntry {
     pub admission_authority: Option<String>,
     pub high_court_only_offence: bool,
     pub last_produced_at: Option<i64>,
+    /// One per open proceeding, from the same evaluation every workspace uses.
+    #[sqlx(skip)]
+    pub matters: Vec<super::remand::BailMatter>,
 }
 
 pub async fn list_remand(pool: &SqlitePool) -> Result<Vec<RemandListEntry>, sqlx::Error> {
-    sqlx::query_as::<_, RemandListEntry>(
+    let rules = super::jurisdiction::for_pool(pool).await?;
+    let proceedings = super::remand::open_by_prisoner(pool).await?;
+    let now = super::time::now_ms();
+    let mut rows = sqlx::query_as::<_, RemandListEntry>(
         "SELECT
             p.id AS prisoner_id, p.first_name, p.last_name, p.admitted_at, p.admission_authority,
             p.high_court_only_offence,
@@ -126,13 +139,17 @@ pub async fn list_remand(pool: &SqlitePool) -> Result<Vec<RemandListEntry>, sqlx
          ORDER BY p.admitted_at ASC",
     )
     .fetch_all(pool)
-    .await
+    .await?;
+    for row in &mut rows {
+        row.matters = proceedings.get(&row.prisoner_id).map(|p| super::remand::evaluate_all(p, now, rules)).unwrap_or_default();
+    }
+    Ok(rows)
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CourtOutcomeInput {
-    /// remanded | adjourned | committed_for_trial | bail_granted | acquitted |
+    /// remanded | adjourned | committed_for_trial | trial_started | bail_granted | acquitted |
     /// convicted | not_produced
     pub outcome: String,
     pub notes: Option<String>,
@@ -161,11 +178,11 @@ pub async fn record_outcome(
     if before.state != "scheduled" && before.state != "produced" {
         return Err(DomainError::conflict("NOT_OPEN", "That production is closed."));
     }
-    let outcomes = ["remanded", "adjourned", "committed_for_trial", "bail_granted", "acquitted", "convicted", "not_produced"];
+    let outcomes = ["remanded", "adjourned", "committed_for_trial", "trial_started", "bail_granted", "acquitted", "convicted", "not_produced"];
     if !outcomes.contains(&input.outcome.as_str()) {
         return Err(DomainError::rejected("Choose what the court decided."));
     }
-    let needs_date = matches!(input.outcome.as_str(), "remanded" | "adjourned" | "committed_for_trial");
+    let needs_date = matches!(input.outcome.as_str(), "remanded" | "adjourned" | "committed_for_trial" | "trial_started");
     if needs_date && input.next_date.is_none() {
         return Err(DomainError::rejected("Enter the next court date."));
     }
@@ -197,6 +214,9 @@ pub async fn record_outcome(
         .await?;
         next_production = Some(sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(&next_id).fetch_one(&mut *conn).await?);
     }
+
+    // The court's answer moves the remand clocks only where it is unambiguous (one open proceeding).
+    super::remand::apply_court_outcome(conn, actor, &before.prisoner_id, &input.outcome, before.production_date).await?;
 
     let mut follow_up = None;
     match input.outcome.as_str() {
@@ -238,4 +258,80 @@ pub async fn cancel(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason
     let after = sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
     audit::record(conn, actor, AuditEntry::new("court.cancelled", "court_production", Some(id)).before(&before).after(&after).reason(reason.trim())).await?;
     Ok(after)
+}
+
+/// The person leaves the establishment for court. Only a scheduled production can send someone out,
+/// only someone in custody, and only once: a second departure would hide that the first never came back.
+pub async fn depart(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<CourtProduction, DomainError> {
+    let before = sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That court production"))?;
+    if before.state != "scheduled" {
+        return Err(DomainError::conflict("NOT_SCHEDULED", "That production is not scheduled."));
+    }
+    if before.production_method == "virtual" {
+        return Err(DomainError::rejected("A virtual hearing is held from the prison. Nobody leaves for it."));
+    }
+    if before.departed_at.is_some() {
+        return Err(DomainError::conflict("ALREADY_DEPARTED", "That person has already left for this production."));
+    }
+    let in_custody: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE id = ? AND current_status = 'in_custody'").bind(&before.prisoner_id).fetch_one(&mut *conn).await?;
+    if in_custody == 0 {
+        return Err(DomainError::rejected("That person is not in custody here."));
+    }
+    let open: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM court_productions WHERE prisoner_id = ? AND departed_at IS NOT NULL AND returned_at IS NULL AND state IN ('scheduled','produced')").bind(&before.prisoner_id).fetch_one(&mut *conn).await?;
+    if open > 0 {
+        return Err(DomainError::conflict("ALREADY_OUT", "That person is already out at court and has not been recorded back."));
+    }
+    sqlx::query("UPDATE court_productions SET departed_at = ?, departed_by = ? WHERE id = ?").bind(now_ms()).bind(&actor.name).bind(id).execute(&mut *conn).await?;
+    let after = sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
+    audit::record(conn, actor, AuditEntry::new("gate.court_departure", "court_production", Some(id)).before(&before).after(&after)).await?;
+    Ok(after)
+}
+
+/// The person is back in the establishment. Being out at court never changes custody status: they remain in custody throughout.
+pub async fn return_from_court(conn: &mut SqliteConnection, actor: &Actor, id: &str, note: Option<String>) -> Result<CourtProduction, DomainError> {
+    let before = sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That court production"))?;
+    if before.departed_at.is_none() {
+        return Err(DomainError::conflict("NOT_DEPARTED", "That person was not recorded leaving for this production."));
+    }
+    if before.returned_at.is_some() {
+        return Err(DomainError::conflict("ALREADY_RETURNED", "That person is already recorded back."));
+    }
+    sqlx::query("UPDATE court_productions SET returned_at = ?, returned_by = ?, return_note = ? WHERE id = ?").bind(now_ms()).bind(&actor.name).bind(&note).bind(id).execute(&mut *conn).await?;
+    let after = sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
+    audit::record(conn, actor, AuditEntry::new("gate.court_return", "court_production", Some(id)).before(&before).after(&after)).await?;
+    Ok(after)
+}
+
+/// Everyone out at court and not yet back, for the gate and the count.
+pub async fn out_at_court(pool: &SqlitePool) -> Result<Vec<CourtProduction>, sqlx::Error> {
+    sqlx::query_as::<_, CourtProduction>("SELECT * FROM court_productions WHERE departed_at IS NOT NULL AND returned_at IS NULL AND state IN ('scheduled','produced') ORDER BY departed_at ASC").fetch_all(pool).await
+}
+
+/// One line on the gate's court list: a production still to leave for court, or out and not yet back.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct GateCourtRow {
+    pub id: String,
+    pub prisoner_id: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub court_reference: Option<String>,
+    pub production_date: i64,
+    pub purpose: Option<String>,
+    pub production_method: String,
+    pub state: String,
+    pub departed_at: Option<i64>,
+    pub departed_by: Option<String>,
+}
+
+pub async fn gate_list(pool: &SqlitePool) -> Result<Vec<GateCourtRow>, sqlx::Error> {
+    sqlx::query_as::<_, GateCourtRow>(
+        "SELECT cp.id, cp.prisoner_id, p.first_name, p.last_name, cp.court_reference, cp.production_date, cp.purpose, cp.production_method, cp.state, cp.departed_at, cp.departed_by
+         FROM court_productions cp JOIN prisoners p ON p.id = cp.prisoner_id
+         WHERE p.current_status = 'in_custody' AND cp.production_method = 'physical'
+           AND ((cp.state = 'scheduled' AND cp.departed_at IS NULL) OR (cp.departed_at IS NOT NULL AND cp.returned_at IS NULL AND cp.state IN ('scheduled','produced')))
+         ORDER BY cp.departed_at IS NULL, cp.production_date ASC",
+    )
+    .fetch_all(pool)
+    .await
 }

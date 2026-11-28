@@ -1,3 +1,4 @@
+import { bailNeedsAction, bailStateText } from '@/features/remand/schema'
 import { Createpanel } from '@/components/create-panel'
 import { CourtOutcomeForm, productionMethodLabel } from '@/features/court-productions'
 import { instrumentKindLabel, instrumentStatusLabels } from '@/features/custody/schema'
@@ -84,17 +85,18 @@ export function ThresholdTable({ rows }: { rows: readonly ThresholdRow[] }) {
   const columns: DataTableColumnDef<ThresholdRow>[] = useMemo(
     () => [
       { accessorKey: 'prisonerName', header: m.legal_name() },
-      { accessorKey: 'admittedAt', header: m.legal_admitted(), cell: ({ row }) => dateOrDash(row.original.admittedAt) },
-      { accessorKey: 'daysHeld', header: m.legal_days_held() },
-      { accessorKey: 'thresholdDays', header: m.legal_threshold(), cell: ({ row }) => `${row.original.thresholdDays} days${row.original.highCourtOnly ? ' (High Court)' : ''}` },
-      { accessorKey: 'mandatoryBailOn', header: m.legal_reached_on(), cell: ({ row }) => dateOrDash(row.original.mandatoryBailOn) },
+      { id: 'offence', header: m.bail_proceeding(), cell: ({ row }) => row.original.matter.offence ?? '·' },
+      { id: 'firstRemand', header: m.bail_first_remand(), cell: ({ row }) => dateOrDash(row.original.matter.firstRemandOn) },
+      { id: 'threshold', header: m.bail_threshold(), cell: ({ row }) => (row.original.matter.thresholdOn ? `${dateOrDash(row.original.matter.thresholdOn)} · ${row.original.matter.reference}` : row.original.matter.reference) },
       {
-        accessorKey: 'daysRemaining',
-        header: m.legal_remaining(),
-        cell: ({ row }) => {
-          const d = row.original.daysRemaining
-          return d < 0 ? <Badge variant="destructive">{m.legal_days_past({ value: -d })}</Badge> : <Badge variant="outline">{m.legal_days({ d })}</Badge>
-        },
+        id: 'state',
+        header: m.bail_status(),
+        cell: ({ row }) => (
+          <div className="flex flex-col gap-0.5">
+            <Badge variant={bailNeedsAction(row.original.matter) ? 'destructive' : 'outline'}>{bailStateText(row.original.matter)}</Badge>
+            {row.original.actionTaken && <span className="text-xs text-muted-foreground">{row.original.actionTaken}</span>}
+          </div>
+        ),
       },
       { accessorKey: 'lastProducedAt', header: m.legal_last_appeared(), cell: ({ row }) => (row.original.lastProducedAt ? dateOrDash(row.original.lastProducedAt) : m.legal_never()) },
       {
@@ -111,7 +113,7 @@ export function ThresholdTable({ rows }: { rows: readonly ThresholdRow[] }) {
       aria-label={m.legal_remand_thresholds()}
       data={rows as ThresholdRow[]}
       columns={columns}
-      getRowId={(row) => row.prisonerId}
+      getRowId={(row) => row.matter.proceedingId}
       emptyMessage={m.legal_no_one_is_on_remand()}
       searchPlaceholder={m.legal_search_remand()}
     />

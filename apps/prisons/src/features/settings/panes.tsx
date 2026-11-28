@@ -137,7 +137,7 @@ export function AppearancePane() {
     <div className="flex flex-col gap-6">
       <LogoCard />
       <SettingsTable rows={rows} />
-      {import.meta.env.DEV && <DevRoleSwitch compact={false} />}
+      {import.meta.env.DEV && <DevRoleSwitch />}
     </div>
   )
 }

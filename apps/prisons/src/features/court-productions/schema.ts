@@ -1,3 +1,4 @@
+import { bailMatterSchema } from '@/features/remand/schema'
 import * as z from 'zod'
 import { m } from '@/paraglide/messages'
 
@@ -47,6 +48,7 @@ export const remandListEntrySchema = z.object({
   admissionAuthority: z.string().nullable(),
   highCourtOnlyOffence: z.boolean(),
   lastProducedAt: z.number().nullable(),
+  matters: z.array(bailMatterSchema),
 })
 
 export type RemandListEntry = z.infer<typeof remandListEntrySchema>
@@ -55,6 +57,7 @@ export const courtOutcomes = [
   { value: 'remanded', get label() { return m.court_productions_remanded() }, needsDate: true },
   { value: 'adjourned', get label() { return m.court_productions_adjourned() }, needsDate: true },
   { value: 'committed_for_trial', get label() { return m.court_productions_committed_for_trial() }, needsDate: true },
+  { value: 'trial_started', get label() { return m.court_productions_trial_started() }, needsDate: true },
   { value: 'bail_granted', get label() { return m.court_productions_bail_granted() }, needsDate: false },
   { value: 'acquitted', get label() { return m.court_productions_acquitted_or_discharged() }, needsDate: false },
   { value: 'convicted', get label() { return m.court_productions_convicted() }, needsDate: false },

@@ -31,6 +31,16 @@ export function toReceptionPayload(draft: ReceptionDraft) {
     legalStatus: draft.legalStatus,
     offence: blankToNull(draft.offence),
     highCourtOnlyOffence: draft.highCourtOnly,
+    remand:
+      draft.legalStatus === 'unconvicted'
+        ? {
+            offence: blankToNull(draft.offence),
+            highCourtOnly: draft.highCourtOnly,
+            arrestedOn: fromDateInput(draft.arrestedOn),
+            firstRemandOn: fromDateInput(draft.firstRemandOn),
+            firstRemandBasis: draft.firstRemandOn ? (draft.firstRemandFromCourtRecord ? 'court_record' : 'warrant') : null,
+          }
+        : null,
     instrument: {
       kind: draft.instrumentKind,
       issuingAuthority: blankToNull(draft.issuingAuthority),

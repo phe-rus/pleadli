@@ -17,7 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from '@/lib/date'
 import { useMemo, useState } from 'react'
-import { useCreateRelease, useDischargeCheck, dischargeCheckOptions } from './queries'
+import { useAuthoriseDischarge, useDischargeCheck, dischargeCheckOptions } from './queries'
 import { isEntitlementRelease, releaseTypeLabel, releaseTypes, type GateCheck } from './schema'
 import { m } from '@/paraglide/messages'
 import { zoneFor } from '@pleadli/ui/lib/institution-zone'
@@ -56,7 +56,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const propertyQuery = useQuery(propertyRecordsForPrisonerOptions(prisonerId))
   const profileQuery = useQuery(facilityProfileOptions())
   const returnProperty = useReturnPropertyRecord(prisonerId)
-  const createRelease = useCreateRelease()
+  const createRelease = useAuthoriseDischarge()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { can } = usePermissions()

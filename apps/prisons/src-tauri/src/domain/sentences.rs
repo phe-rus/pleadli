@@ -25,6 +25,7 @@ use super::audit::{self, AuditEntry};
 use super::authz::Actor;
 use super::error::DomainError;
 use super::prisoners::Prisoner;
+use super::remand::{self, BailMatter, RemandProceeding};
 use super::jurisdiction::JurisdictionRules;
 #[cfg(test)]
 use super::jurisdiction::UGANDA;
@@ -61,6 +62,9 @@ pub struct SentenceEntry {
 #[serde(rename_all = "camelCase")]
 pub struct SetSentenceInput {
     pub prisoner_id: String,
+    /// Which remand proceeding this conviction concludes, when the person has more than one.
+    #[serde(default)]
+    pub proceeding_id: Option<String>,
     pub instrument_id: Option<String>,
     pub term_years: i64,
     pub term_months: i64,
@@ -75,7 +79,8 @@ pub struct SetSentenceInput {
 #[serde(rename_all = "camelCase")]
 pub struct Clocks {
     pub days_held: i64,
-    pub mandatory_bail_on: Option<i64>,
+    /// One entry per open remand proceeding (domain/remand.rs). Never a single date for the person.
+    pub mandatory_bail: Vec<BailMatter>,
     pub sentence_ends_on: Option<i64>,
     pub remission_days: Option<i64>,
     pub release_due_on: Option<i64>,
@@ -102,13 +107,10 @@ pub async fn active_for_conn(conn: &mut SqliteConnection, prisoner_id: &str) -> 
         .await
 }
 
-pub fn compute_clocks(prisoner: &Prisoner, sentence: Option<&Sentence>, now: i64, rules: &JurisdictionRules) -> Clocks {
+pub fn compute_clocks(prisoner: &Prisoner, sentence: Option<&Sentence>, proceedings: &[RemandProceeding], now: i64, rules: &JurisdictionRules) -> Clocks {
+    // `days_held` is days in THIS prison (admission); the constitutional remand clocks are in `mandatory_bail`.
     let mut clocks = Clocks { days_held: ((now - prisoner.admitted_at) / DAY_MS).max(0), ..Clocks::default() };
-
-    if prisoner.status == "unconvicted" {
-        let days = rules.mandatory_bail_days(prisoner.high_court_only_offence);
-        clocks.mandatory_bail_on = Some(add_calendar(prisoner.admitted_at, 0, 0, days));
-    }
+    clocks.mandatory_bail = remand::evaluate_all(proceedings, now, rules);
 
     let Some(sentence) = sentence else { return clocks };
     clocks.is_life = sentence.is_life;
@@ -179,6 +181,8 @@ pub async fn set_sentence(conn: &mut SqliteConnection, actor: &Actor, input: Set
     .bind(input.remission_forfeited_days)
     .execute(&mut *conn)
     .await?;
+
+    super::remand::close_on_conviction(conn, actor, &input.prisoner_id, input.proceeding_id.as_deref(), input.starts_on).await?;
 
     let status: String = sqlx::query_scalar("SELECT status FROM prisoners WHERE id = ?").bind(&input.prisoner_id).fetch_one(&mut *conn).await?;
     if status != "convicted" {
@@ -262,18 +266,25 @@ mod tests {
     }
 
     #[test]
-    fn mandatory_bail_uses_the_constitutional_thresholds() {
-        let admitted = day(2026, 1, 1);
-        let both = compute_clocks(&prisoner("unconvicted", admitted, false), None, admitted, &UGANDA);
-        let high = compute_clocks(&prisoner("unconvicted", admitted, true), None, admitted, &UGANDA);
-        assert_eq!(both.mandatory_bail_on, Some(day(2026, 3, 2)));
-        assert_eq!(high.mandatory_bail_on, Some(day(2026, 6, 30)));
+    fn mandatory_bail_is_one_entry_per_proceeding_and_never_from_admission() {
+        let admitted = day(2026, 1, 20);
+        let p = prisoner("unconvicted", admitted, false);
+        // No proceeding recorded: nothing is invented from the admission date.
+        assert!(compute_clocks(&p, None, &[], admitted, &UGANDA).mandatory_bail.is_empty());
+        let proceeding = crate::domain::remand::RemandProceeding {
+            id: "a".into(), prisoner_id: "x".into(), episode_id: None, offence: None, high_court_only: false, arrested_on: None,
+            first_remand_on: Some(day(2026, 1, 1)), first_remand_basis: Some("court_record".into()), first_remand_verified: true,
+            custody_interrupted: false, trial_commenced_on: None, committed_on: None, bail_ordered_on: None, closed_on: None,
+            closed_reason: None, note: None, created_at: 0, updated_at: 0,
+        };
+        let clocks = compute_clocks(&p, None, &[proceeding], admitted, &UGANDA);
+        assert_eq!(clocks.mandatory_bail[0].threshold_on, Some(day(2026, 3, 2)));
     }
 
     #[test]
     fn one_third_remission_brings_the_release_date_forward() {
         let start = day(2026, 1, 1);
-        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(3, 0, 0, start)), start, &UGANDA);
+        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(3, 0, 0, start)), &[], start, &UGANDA);
         assert_eq!(clocks.sentence_ends_on, Some(day(2029, 1, 1)));
         let remission = clocks.remission_days.unwrap();
         assert_eq!(remission, 365 * 3 / 3 + 0); // 1096 days / 3
@@ -285,7 +296,7 @@ mod tests {
     #[test]
     fn a_sentence_of_a_month_or_less_earns_no_remission() {
         let start = day(2026, 1, 1);
-        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(0, 0, 30, start)), start, &UGANDA);
+        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(0, 0, 30, start)), &[], start, &UGANDA);
         assert_eq!(clocks.remission_days, Some(0));
         assert_eq!(clocks.release_due_on, clocks.sentence_ends_on);
     }
@@ -295,9 +306,9 @@ mod tests {
         for (y, m, d) in [(2026, 1, 1), (2026, 1, 31), (2024, 1, 31), (2026, 2, 1)] {
             let start = day(y, m, d);
             let p = prisoner("convicted", start, false);
-            let month = compute_clocks(&p, Some(&sentence(0, 1, 0, start)), start, &UGANDA);
+            let month = compute_clocks(&p, Some(&sentence(0, 1, 0, start)), &[], start, &UGANDA);
             assert_eq!(month.remission_days, Some(0), "one calendar month never exceeds one month");
-            let over = compute_clocks(&p, Some(&sentence(0, 1, 1, start)), start, &UGANDA);
+            let over = compute_clocks(&p, Some(&sentence(0, 1, 1, start)), &[], start, &UGANDA);
             assert!(over.remission_days.unwrap() > 0, "one month and a day qualifies");
         }
     }
@@ -305,7 +316,7 @@ mod tests {
     #[test]
     fn thirty_days_can_exceed_a_short_calendar_month() {
         let start = day(2026, 2, 1);
-        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(0, 0, 30, start)), start, &UGANDA);
+        let clocks = compute_clocks(&prisoner("convicted", start, false), Some(&sentence(0, 0, 30, start)), &[], start, &UGANDA);
         assert_eq!(clocks.remission_days, Some(10));
     }
 

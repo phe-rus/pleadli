@@ -121,3 +121,34 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<ProgrammeParti
     .fetch_all(pool)
     .await
 }
+
+/// One participation with the person's name, for the Rehabilitation workspace.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgrammeRow {
+    pub id: String,
+    pub prisoner_id: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub status_legal: String,
+    pub category: String,
+    pub programme_name: String,
+    pub status: String,
+    pub started_at: i64,
+    pub completed_at: Option<i64>,
+    pub certificate_reference: Option<String>,
+}
+
+/// Everyone's participation, newest first. `status_legal` is the legal category (remand, convicted or civil),
+/// because what a prisoner may be asked to do differs by it.
+pub async fn list_all(pool: &SqlitePool) -> Result<Vec<ProgrammeRow>, sqlx::Error> {
+    sqlx::query_as::<_, ProgrammeRow>(
+        "SELECT pp.id, pp.prisoner_id, p.first_name, p.last_name, p.status AS status_legal, pp.category, pp.programme_name, pp.status,
+                pp.started_at, pp.completed_at, pp.certificate_reference
+         FROM programme_participations pp JOIN prisoners p ON p.id = pp.prisoner_id
+         WHERE p.current_status = 'in_custody' OR pp.completed_at IS NOT NULL
+         ORDER BY pp.started_at DESC LIMIT 500",
+    )
+    .fetch_all(pool)
+    .await
+}

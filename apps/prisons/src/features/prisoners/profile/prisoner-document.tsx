@@ -1,3 +1,4 @@
+import { bailNeedsAction, bailStateText, leadBailMatter } from '@/features/remand/schema'
 import { JurisdictionContext } from '@/features/jurisdiction/jurisdiction-context'
 import { PhotoCapture } from '@/components/photo-capture'
 import { stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
@@ -11,7 +12,7 @@ import { ObligationQueue } from '@/features/obligations'
 import { usePrisonerPhotos, useSavePrisonerPhoto } from '@/features/prisoner-photos'
 import { useReleasesForPrisoner } from '@/features/releases'
 import { PrisonerAvatar } from '@/features/prisoners/prisoner-avatar'
-import { custodyStatusLabel, mandatoryBailThresholdDays, nationalities, prisonerFullName, prisonerSexes, prisonerStatusLabel, type Prisoner } from '@/features/prisoners/schema'
+import { custodyStatusLabel, nationalities, prisonerFullName, prisonerSexes, prisonerStatusLabel, type Prisoner } from '@/features/prisoners/schema'
 import { useTransfersForPrisoner } from '@/features/transfers'
 import { useVisitsForPrisoner } from '@/features/visits'
 import { ApiError } from '@/lib/api'
@@ -65,9 +66,8 @@ function StatusLine({ prisonerId }: { prisonerId: string }) {
 
   const parts: { text: string; urgent?: boolean }[] = []
   if (prisoner.status === 'unconvicted') {
-    const limit = mandatoryBailThresholdDays(prisoner.highCourtOnlyOffence)
-    const past = clocks.mandatoryBailOn != null && clocks.mandatoryBailOn <= now
-    parts.push(past ? { text: m.file_status_remand_past({ since, day: clocks.daysHeld, limit }), urgent: true } : { text: m.file_status_remand({ since, day: clocks.daysHeld, limit }) })
+    const lead = leadBailMatter(clocks.mandatoryBail)
+    parts.push(lead ? { text: `${m.file_status_remand_since({ since })}. ${bailStateText(lead)}`, urgent: bailNeedsAction(lead) } : { text: m.file_status_remand_since({ since }) })
     parts.push(file.nextCourtAt ? { text: m.file_status_next_court({ when: format(file.nextCourtAt, 'EEE d MMM, p') }) } : { text: m.file_status_no_court(), urgent: true })
   } else if (prisoner.status === 'convicted') {
     if (clocks.isLife) parts.push({ text: m.file_status_serving_life() })
@@ -160,7 +160,7 @@ function FileFacts({ prisonerId }: { prisonerId: string }) {
     <div className="grid gap-5 md:grid-cols-2">
       <Group title={m.file_legal()}>
         {remand && <GroupRow label={m.file_next_court()} value={file.nextCourtAt ? format(file.nextCourtAt, 'd MMM yyyy, p') : <span className="text-destructive">{m.prisoners_none_scheduled()}</span>} />}
-        {remand && <GroupRow label={m.file_bail_limit()} detail={prisoner.highCourtOnlyOffence ? m.prisoners_180_days_high_court_offence_art() : m.prisoners_60_days_art_23_6()} value={dateOnly(clocks.mandatoryBailOn)} />}
+        {remand && clocks.mandatoryBail.map((x) => <GroupRow key={x.proceedingId} label={`${m.bail_threshold()} (${x.reference})`} detail={bailStateText(x)} value={dateOnly(x.thresholdOn)} />)}
         {!remand && file.sentence && <GroupRow label={m.prisoners_sentence()} detail={m.prisoners_runs_from() + ' ' + format(file.sentence.startsOn, 'd MMM yyyy')} value={sentenceTermText(file.sentence)} />}
         {!remand && <GroupRow label={m.file_release_due()} value={clocks.isLife ? m.file_status_serving_life() : dateOnly(clocks.releaseDueOn)} />}
         <GroupRow label={m.prisoners_offence()} value={prisoner.offence ?? dash} />

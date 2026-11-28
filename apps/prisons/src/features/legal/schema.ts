@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { bailMatterSchema } from '@/features/remand/schema'
 
 export const diaryEntrySchema = z.object({
   id: z.string(),
@@ -18,13 +19,10 @@ export const thresholdRowSchema = z.object({
   prisonerId: z.string(),
   prisonerName: z.string(),
   admittedAt: z.number(),
-  highCourtOnly: z.boolean(),
-  daysHeld: z.number(),
-  thresholdDays: z.number(),
-  mandatoryBailOn: z.number(),
-  daysRemaining: z.number(),
+  matter: bailMatterSchema,
   lastProducedAt: z.number().nullable(),
   nextProductionAt: z.number().nullable(),
+  actionTaken: z.string().nullable(),
 })
 
 export type ThresholdRow = z.infer<typeof thresholdRowSchema>

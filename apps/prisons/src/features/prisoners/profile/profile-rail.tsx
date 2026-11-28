@@ -49,7 +49,7 @@ export function ProfileRail({ prisoner }: { prisoner: Prisoner }) {
   const now = Date.now()
   const overdue = obligations.filter((o) => o.dueAt != null && o.dueAt < now).length
   const pendingInstruments = instruments.some((i) => i.status === 'pending' || i.status === 'rectification_pending')
-  const pastBail = inCustody && clocks.mandatoryBailOn != null && clocks.mandatoryBailOn <= now
+  const pastBail = inCustody && clocks.mandatoryBail.some((x) => x.state === 'reached' || x.state === 'accrued_before_stop')
   const inWindow = inCustody && clocks.paroleWindowOpensOn != null && clocks.paroleWindowOpensOn <= now && (clocks.releaseDueOn ?? 0) > now
   const side = photos.filter((p) => p.view !== 'front')
 
@@ -118,7 +118,7 @@ export function ProfileRail({ prisoner }: { prisoner: Prisoner }) {
         {(pendingInstruments || pastBail || inWindow || clocks.reviewable || prisoner.documentsPending || prisoner.highCourtOnlyOffence || overdue > 0 || prisoner.currentStatus === 'in_transit') && (
           <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-3">
             {(pendingInstruments || prisoner.documentsPending) && <Badge variant="destructive">{m.prisoners_documents_pending()}</Badge>}
-            {pastBail && <Badge variant="destructive">{m.prisoners_past_mandatory_bail()}</Badge>}
+            {pastBail && <Badge variant="destructive">{m.bail_badge_threshold_reached()}</Badge>}
             {overdue > 0 && <Badge variant="destructive">{m.prisoners_overdue({ overdue })}</Badge>}
             {inWindow && <Badge variant="outline">{m.prisoners_parole_window_open()}</Badge>}
             {clocks.reviewable && inCustody && <Badge variant="outline">{m.prisoners_s_88_review_applies()}</Badge>}

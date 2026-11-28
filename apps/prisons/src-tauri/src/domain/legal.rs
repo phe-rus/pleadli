@@ -8,8 +8,9 @@ use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
 
 use super::prisoners::Prisoner;
+use super::remand::{self, BailMatter};
 use super::sentences::{self, compute_clocks, Sentence};
-use super::time::{now_ms, DAY_MS};
+use super::time::now_ms;
 
 #[derive(Debug, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -31,13 +32,11 @@ pub struct ThresholdRow {
     pub prisoner_id: String,
     pub prisoner_name: String,
     pub admitted_at: i64,
-    pub high_court_only: bool,
-    pub days_held: i64,
-    pub threshold_days: i64,
-    pub mandatory_bail_on: i64,
-    pub days_remaining: i64,
+    pub matter: BailMatter,
     pub last_produced_at: Option<i64>,
     pub next_production_at: Option<i64>,
+    /// What an officer recorded as done about it (obligation resolution), if anything.
+    pub action_taken: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -143,26 +142,30 @@ pub async fn overview(pool: &SqlitePool) -> Result<LegalOverview, sqlx::Error> {
     .into_iter()
     .collect();
 
+    let proceedings_by = remand::open_by_prisoner(pool).await?;
+    let actions: HashMap<String, String> = sqlx::query_as::<_, (String, String)>("SELECT key, action_taken FROM obligation_resolutions WHERE key LIKE 'mandatory_bail:%'")
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
     let mut thresholds = Vec::new();
     let mut sentence_rows = Vec::new();
     let mut unsentenced = Vec::new();
     for p in &prisoners {
         let name = format!("{}, {}", p.last_name, p.first_name);
         let sentence = sentence_by.get(&p.id);
-        let clocks = compute_clocks(p, sentence, now, rules);
+        let clocks = compute_clocks(p, sentence, proceedings_by.get(&p.id).map(Vec::as_slice).unwrap_or(&[]), now, rules);
 
-        if let Some(due) = clocks.mandatory_bail_on {
+        for matter in clocks.mandatory_bail.iter().cloned() {
+            let action_taken = actions.get(&format!("mandatory_bail:{}", matter.proceeding_id)).cloned();
             thresholds.push(ThresholdRow {
                 prisoner_id: p.id.clone(),
                 prisoner_name: name.clone(),
                 admitted_at: p.admitted_at,
-                high_court_only: p.high_court_only_offence,
-                days_held: clocks.days_held,
-                threshold_days: rules.mandatory_bail_days(p.high_court_only_offence),
-                mandatory_bail_on: due,
-                days_remaining: (due - now).div_euclid(DAY_MS),
                 last_produced_at: last_produced.get(&p.id).copied(),
                 next_production_at: next_scheduled.get(&p.id).copied(),
+                action_taken,
+                matter,
             });
         }
 
@@ -184,7 +187,7 @@ pub async fn overview(pool: &SqlitePool) -> Result<LegalOverview, sqlx::Error> {
             None => {}
         }
     }
-    thresholds.sort_by_key(|t| t.days_remaining);
+    thresholds.sort_by_key(|t| (!t.matter.is_open_matter(), t.matter.threshold_on.unwrap_or(i64::MAX)));
     sentence_rows.sort_by_key(|s| s.release_due_on.unwrap_or(i64::MAX));
 
     let pending = sqlx::query_as::<_, PendingRow>(

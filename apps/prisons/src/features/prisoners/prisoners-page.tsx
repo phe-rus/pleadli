@@ -1,6 +1,9 @@
+import { useLegalOverview } from '@/features/legal/queries'
+import { bailNeedsAction } from '@/features/remand/schema'
 import { admissionInstrumentLabel, custodyStatusLabel, pendingDocumentTypeLabel, prisonerFullName, prisonerStatusLabel, type Prisoner } from './schema'
 import { usePrisoners } from './queries'
-import { prisonerFolder } from './folders'
+import { prisonerFolder, prisonerFolders } from './folders'
+import { cn } from '@pleadli/ui/lib/utils'
 import { UniformChip } from '@/features/numbering'
 import { PrisonerAvatar } from './prisoner-avatar'
 import { DataTable, selectColumn, type DataTableColumnDef } from '@pleadli/forms-tables'
@@ -21,7 +24,9 @@ export function PrisonersPage({ openId, view }: { openId?: string; view?: string
   const navigate = useNavigate()
   const { data: everyone } = usePrisoners('')
   const folder = prisonerFolder(view)
-  const prisoners = useMemo(() => everyone.filter(folder.match), [everyone, folder])
+  const { data: legal } = useLegalOverview()
+  const bail = useMemo(() => new Set(legal.thresholds.filter((t) => bailNeedsAction(t.matter)).map((t) => t.prisonerId)), [legal])
+  const prisoners = useMemo(() => everyone.filter((p) => folder.match(p, bail)), [everyone, folder, bail])
 
   useEffect(() => {
     if (openId) {
@@ -111,6 +116,27 @@ export function PrisonersPage({ openId, view }: { openId?: string; view?: string
           </Link>
         </div>
       </header>
+
+      <nav aria-label={m.nav_prisoners()} className="flex flex-wrap gap-1 border-b">
+        {prisonerFolders.map((f) => {
+          const count = everyone.filter((p) => f.match(p, bail)).length
+          return (
+            <Link
+              key={f.id}
+              to="/prisoners"
+              search={f.id === 'held' ? {} : { view: f.id }}
+              aria-current={f.id === folder.id ? 'page' : undefined}
+              className={cn(
+                '-mb-px border-b-2 px-3 py-2 text-sm transition-colors',
+                f.id === folder.id ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {f.label()}
+              <span className={cn('tabular-nums', f.urgent && count > 0 ? 'text-destructive' : 'text-muted-foreground')}> ({count})</span>
+            </Link>
+          )
+        })}
+      </nav>
 
       <DataTable
         onRowOpen={(row) => void navigate({ to: '/prisoners/$prisonerId', params: { prisonerId: row.id } })}

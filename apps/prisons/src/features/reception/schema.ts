@@ -61,6 +61,10 @@ export type ReceptionDraft = {
   legalStatus: string
   offence: string
   highCourtOnly: boolean
+  /** Remand: the court record's first remand in custody for this offence. Never the admission date. */
+  arrestedOn: string
+  firstRemandOn: string
+  firstRemandFromCourtRecord: boolean
   isLife: boolean
   termYears: string
   termMonths: string

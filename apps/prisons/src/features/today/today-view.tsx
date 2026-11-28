@@ -1,6 +1,7 @@
 import { Createpanel } from '@/components/create-panel'
 import { FacilityProfileForm } from '@/features/facility'
 import { useObligationActions, useToday } from '@/features/obligations'
+import { usePermissions } from '@/features/session'
 import { useObligationAlerts } from '@/hooks/use-obligation-alerts'
 import { buttonVariants } from '@pleadli/ui/button'
 import { Link } from '@tanstack/react-router'
@@ -10,6 +11,7 @@ import { AttentionSection } from './attention-section'
 import { CustodySection } from './custody-section'
 import { DocumentsSection } from './documents-section'
 import { RecentSection } from './recent-section'
+import { StationSection } from './station-section'
 import { TodayHeader } from './today-header'
 import { CannotWait, CourtToday, InAndOut, splitDay } from './day-sections'
 
@@ -24,6 +26,7 @@ import { CannotWait, CourtToday, InAndOut, splitDay } from './day-sections'
  */
 export function TodayView() {
   const { data: today } = useToday()
+  const { can } = usePermissions()
   const [profileOpen, setProfileOpen] = useState(false)
   const [profileDirty, setProfileDirty] = useState(false)
   const openProfile = useCallback(() => setProfileOpen(true), [])
@@ -37,9 +40,11 @@ export function TodayView() {
       <TodayHeader
         today={today}
         actions={
-          <Link to="/procedures/reception" className={buttonVariants({ size: 'sm' })}>
-            {m.today_receive_someone()}
-          </Link>
+          can('custody.admit') ? (
+            <Link to="/procedures/reception" className={buttonVariants({ size: 'sm' })}>
+              {m.today_receive_someone()}
+            </Link>
+          ) : undefined
         }
       />
 
@@ -47,6 +52,7 @@ export function TodayView() {
       <CourtToday obligations={day.court} now={today.now} action={action} />
       <InAndOut obligations={day.inOut} now={today.now} action={action} />
       <AttentionSection today={{ ...today, obligations: day.rest }} onSetupProfile={openProfile} />
+      <StationSection today={today} />
       <CustodySection today={today} />
       <RecentSection today={today} />
       <DocumentsSection today={today} />

@@ -82,6 +82,19 @@ export function PersonStep({ draft, set }: StepProps) {
         onChange={(v) => set('highCourtOnly', v)}
         description={m.reception_sets_the_mandatory_bail_threshold_180()}
       />
+      {draft.legalStatus === 'unconvicted' && (
+        <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm font-medium">{m.bail_reception_title()}</span>
+            <span className="text-xs text-muted-foreground">{m.bail_reception_hint()}</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label={m.bail_form_arrested()} type="date" value={draft.arrestedOn} onChange={(v) => set('arrestedOn', v)} />
+            <TextField label={m.bail_form_first_remand()} type="date" value={draft.firstRemandOn} onChange={(v) => set('firstRemandOn', v)} description={m.bail_reception_not_admission()} />
+          </div>
+          {draft.firstRemandOn && <SwitchField label={m.bail_reception_from_court_record()} checked={draft.firstRemandFromCourtRecord} onChange={(v) => set('firstRemandFromCourtRecord', v)} />}
+        </div>
+      )}
 
       {convicted && (
         <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">

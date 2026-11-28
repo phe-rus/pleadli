@@ -164,6 +164,9 @@ pub struct ReceptionInput {
     pub offence: Option<String>,
     pub high_court_only_offence: bool,
     pub instrument: ReceivedInstrumentInput,
+    /// For someone received on remand: when the court first remanded them in custody for this offence. Optional: left out, it is shown as needing verification.
+    #[serde(default)]
+    pub remand: Option<super::remand::ProceedingEntry>,
     pub pending_document_type: Option<String>,
     pub sentence: Option<SentenceEntry>,
     pub search_done: bool,
@@ -255,6 +258,16 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
         };
         let prisoner = prisoners::insert_prisoner(conn, actor, create, &episode_id, "custody.admit").await?;
         open_stay(conn, &prisoner.id, &episode_id, "reception", input.received_at).await?;
+        if input.legal_status == "unconvicted" {
+            let entry = input.remand.clone().unwrap_or(super::remand::ProceedingEntry {
+                offence: input.offence.clone(),
+                high_court_only: input.high_court_only_offence,
+                arrested_on: None,
+                first_remand_on: None,
+                first_remand_basis: None,
+            });
+            super::remand::open_at_reception(conn, actor, &prisoner.id, &entry).await?;
+        }
 
         let received = instruments::record_instrument(
             conn,
@@ -290,6 +303,7 @@ pub async fn receive(conn: &mut SqliteConnection, actor: &Actor, input: Receptio
                     SetSentenceInput {
                         prisoner_id: prisoner.id.clone(),
                         instrument_id: Some(received.id.clone()),
+                        proceeding_id: None,
                         term_years: entry.term_years,
                         term_months: entry.term_months,
                         term_days: entry.term_days,
@@ -377,6 +391,7 @@ pub struct PrisonerFile {
     pub prisoner: Prisoner,
     pub stays: Vec<Stay>,
     pub clocks: sentences::Clocks,
+    pub remand_proceedings: Vec<super::remand::RemandProceeding>,
     pub sentence: Option<sentences::Sentence>,
     pub instruments: Vec<instruments::Instrument>,
     pub contacts: Vec<Contact>,
@@ -390,7 +405,8 @@ pub async fn prisoner_file(pool: &SqlitePool, id: &str) -> Result<PrisonerFile, 
     let now = super::time::now_ms();
     let prisoner = prisoners::get_prisoner(pool, id).await?.ok_or(DomainError::NotFound("That prisoner"))?;
     let sentence = sentences::active_for(pool, id).await?;
-    let clocks = sentences::compute_clocks(&prisoner, sentence.as_ref(), now, rules);
+    let proceedings = super::remand::list_for_prisoner(pool, id).await?;
+    let clocks = sentences::compute_clocks(&prisoner, sentence.as_ref(), &proceedings.iter().filter(|p| p.closed_on.is_none()).cloned().collect::<Vec<_>>(), now, rules);
     let next_court_at: Option<i64> =
         sqlx::query_scalar("SELECT MIN(production_date) FROM court_productions WHERE prisoner_id = ? AND state = 'scheduled'").bind(id).fetch_one(pool).await?;
     let open_transfer = super::transfers::list_for_prisoner(pool, id)
@@ -405,6 +421,7 @@ pub async fn prisoner_file(pool: &SqlitePool, id: &str) -> Result<PrisonerFile, 
         prisoner,
         sentence,
         clocks,
+        remand_proceedings: proceedings,
         next_court_at,
         open_transfer,
     })

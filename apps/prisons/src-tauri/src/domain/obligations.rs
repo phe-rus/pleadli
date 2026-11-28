@@ -21,6 +21,7 @@ use super::audit::{self, AuditEntry};
 use super::authz::Actor;
 use super::error::DomainError;
 use super::prisoners::Prisoner;
+use super::remand;
 use super::sentences::{self, compute_clocks, review_mark, review_marks_passed, Sentence};
 use super::time::{now_ms, DAY_MS};
 
@@ -129,10 +130,12 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
         .into_iter()
         .collect();
 
+    let proceedings_by = remand::open_by_prisoner(pool).await?;
+
     for p in &prisoners {
         let name = name_of(&p.first_name, &p.last_name);
         let sentence = sentence_by_prisoner.get(&p.id);
-        let clocks = compute_clocks(p, sentence, now, rules);
+        let clocks = compute_clocks(p, sentence, proceedings_by.get(&p.id).map(Vec::as_slice).unwrap_or(&[]), now, rules);
 
         if p.status == "unconvicted" && !with_court_date.contains(&p.id) {
             let key = format!("no_court_date:{}", p.id);
@@ -182,26 +185,65 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
             });
         }
 
-        if let Some(threshold) = clocks.mandatory_bail_on {
-            let key = format!("mandatory_bail:{}", p.id);
-            if threshold <= now + BAIL_LOOKAHEAD_DAYS * DAY_MS && !resolved.contains(&key) {
-                let days = rules.mandatory_bail_days(p.high_court_only_offence);
-                out.push(Obligation {
-                    key,
-                    kind: "mandatory_bail".into(),
-                    group: "due",
-                    prisoner_id: Some(p.id.clone()),
-                    prisoner_name: Some(name.clone()),
-                    title: format!("Mandatory-bail threshold: {days} days on remand"),
-                    detail: Some(format!(
-                        "Art. 23(6): held {} days. Record the action taken (who was notified and what was sent).",
-                        clocks.days_held
-                    )),
-                    due_at: Some(threshold),
-                    procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
-                    resolvable: true,
-                });
+        for matter in &clocks.mandatory_bail {
+            // The person is never discharged or released by this: it only says what the
+            // constitution counts and what is missing. Bail is the court's decision.
+            let of = p.offence.as_deref().filter(|o| !o.trim().is_empty()).map(|o| format!(" ({o})")).unwrap_or_default();
+            if matter.state == "unverified" {
+                let key = format!("remand_date:{}", matter.proceeding_id);
+                if !resolved.contains(&key) {
+                    out.push(Obligation {
+                        key,
+                        kind: "remand_date_unverified".into(),
+                        group: "exception",
+                        prisoner_id: Some(p.id.clone()),
+                        prisoner_name: Some(name.clone()),
+                        title: format!("Remand date requires verification{of}"),
+                        detail: Some("The date the court first remanded this person in custody for this offence is not recorded. Get it from the court record. The admission date is not a substitute.".into()),
+                        due_at: Some(p.admitted_at + PENDING_INSTRUMENT_CHASE_DAYS * DAY_MS),
+                        procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                        resolvable: false,
+                    });
+                }
+                continue;
             }
+            let Some(threshold) = matter.threshold_on else { continue };
+            let key = format!("mandatory_bail:{}", matter.proceeding_id);
+            if resolved.contains(&key) {
+                continue;
+            }
+            let stop_word = if matter.stop_kind == "committed" { "committal" } else { "trial" };
+            let (title, detail) = match matter.state {
+                "running" if threshold <= now + BAIL_LOOKAHEAD_DAYS * DAY_MS => (
+                    format!("Mandatory bail threshold approaching: {} days{of}", matter.threshold_days),
+                    format!("{}. Counted from the first remand, not from admission. If {} begins first the threshold does not arise.", matter.reference, stop_word),
+                ),
+                "reached" => (
+                    format!("Mandatory bail threshold reached: awaiting court action{of}"),
+                    format!(
+                        "{}: {} days on remand. Bail is for the court to grant: inform the court, tell the prisoner and their lawyer, and record what was done. This does not discharge the person.",
+                        matter.reference,
+                        matter.days_on_remand.unwrap_or(0)
+                    ),
+                ),
+                "accrued_before_stop" => (
+                    format!("Threshold was reached before {stop_word}: needs legal consideration{of}"),
+                    format!("{}: the threshold was reached before the {stop_word} was recorded. Courts have held an accrued entitlement survives committal (Nyirakamageri Vasta v Uganda [2026] UGHC 377). Refer to the court or the prisoner's lawyer.", matter.reference),
+                ),
+                _ => continue,
+            };
+            out.push(Obligation {
+                key,
+                kind: "mandatory_bail".into(),
+                group: "due",
+                prisoner_id: Some(p.id.clone()),
+                prisoner_name: Some(name.clone()),
+                title,
+                detail: Some(detail),
+                due_at: Some(threshold),
+                procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                resolvable: true,
+            });
         }
 
         if let Some(due) = clocks.release_due_on {

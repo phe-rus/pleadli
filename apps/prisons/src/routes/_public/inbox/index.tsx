@@ -1,4 +1,5 @@
 import { InboxView } from '@/features/notifications'
+import { CorrespondenceTabs } from '@/features/services'
 import { createFileRoute } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_public/inbox/')({
@@ -9,5 +10,10 @@ export const Route = createFileRoute('/_public/inbox/')({
 function RouteComponent() {
   const { item } = Route.useSearch()
   const navigate = Route.useNavigate()
-  return <InboxView selectedId={item} onSelect={(id) => navigate({ search: { item: id }, replace: true })} />
+  return (
+    <>
+      <CorrespondenceTabs active="inbox" />
+      <InboxView selectedId={item} onSelect={(id) => navigate({ search: { item: id }, replace: true })} />
+    </>
+  )
 }

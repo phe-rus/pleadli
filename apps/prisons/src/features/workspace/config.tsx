@@ -4,11 +4,11 @@ import { BrandLogo } from '@/features/brand'
 import { SidebarLanguageSelect } from '@/features/i18n'
 import { useUnreadCount } from '@/features/notifications'
 import { OfficerAvatar, officerRoleLabel } from '@/features/officers'
-import { prisonerFolders, prisonersOptions } from '@/features/prisoners'
+import { prisonerFolder, prisonersOptions } from '@/features/prisoners'
 import { facilityProfileOptions } from '@/features/facility'
 import { useHqConfig, usePermissions, useSession, useSignOut } from '@/features/session'
 import { m } from '@/paraglide/messages'
-import { Add01Icon, ArrowDataTransferHorizontalIcon, DashboardBrowsingIcon, DoorOpenIcon, Folder01Icon, Login02Icon, MoreHorizontalIcon, Notification01Icon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDataTransferHorizontalIcon, DashboardBrowsingIcon, DoorOpenIcon, Folder01Icon, GavelIcon, HandshakeIcon, Login02Icon, Mail01Icon, Medicine01Icon, MoreHorizontalIcon, Mortarboard01Icon, Notification01Icon, PrisonerIcon, Shield01Icon, UserGroupIcon, FileEditIcon } from '@hugeicons/core-free-icons'
 import type { NavModel, NavRow, QuickAddItem, ShellConfig, ShellLabels } from '@pleadli/shell'
 import { useGo, useWorkspace } from '@pleadli/shell'
 import { useQuery } from '@tanstack/react-query'
@@ -65,11 +65,11 @@ const useLabels = (): ShellLabels => ({
 
 /** The name each place goes by in the sidebar, the words a prison uses. */
 function sidebarName(to: string, fallback: string, headOffice: boolean) {
-  if (to === '/legal') return m.nav_court()
-  if (to === '/requests') return m.nav_requests()
+  if (to === '/legal') return m.nav_sentences()
   if (to === '/reports') return headOffice ? m.nav_returns_statistics() : m.nav_registers()
   if (headOffice && to === '/facilities') return m.nav_regions_prisons()
   if (headOffice && to === '/officers') return m.nav_staff()
+  if (to === '/officers') return m.nav_personnel()
   return fallback
 }
 
@@ -77,10 +77,7 @@ function sidebarName(to: string, fallback: string, headOffice: boolean) {
  * sorted into folders; then the day's work; then the prison itself. Head
  * Office has no prisoners of its own and keeps its network and its staff. */
 const groups = {
-  facility: [
-    { id: 'work', label: () => m.shell_section_the_day(), paths: ['/legal', '/movements', '/visits', '/requests'] },
-    { id: 'prison', label: () => m.shell_section_the_prison(), paths: ['/reports', '/postbox', '/officers'] },
-  ],
+  facility: [] as { id: string; label: () => string; paths: string[] }[],
   hq: [
     { id: 'work', label: () => m.hq_section_service(), paths: ['/facilities'] },
     { id: 'prison', label: () => m.hq_section_headquarters(), paths: ['/reports', '/postbox', '/officers'] },
@@ -99,27 +96,35 @@ function useNav(): NavModel {
     return new Map(flat.filter((item) => item.to).map((item) => [item.to!, item]))
   }, [isHeadOffice, session?.permissions])
 
-  const sections: NavModel['sections'] = [
-    { id: 'main', rows: [{ id: '/inbox', to: '/inbox', label: m.nav_inbox(), icon: Notification01Icon, match: ({ pathname }) => isAt(pathname, '/inbox') }] },
-  ]
-  if (canSeePrisonersNow(isHeadOffice, session, can)) {
-    sections.push({
-      id: 'prisoners',
-      label: m.shell_section_prisoners(),
-      rows: prisonerFolders.map(
-        (folder): NavRow => ({
-          id: `folder:${folder.id}`,
-          to: folder.id === 'held' ? '/prisoners' : `/prisoners?view=${folder.id}`,
-          label: folder.label(),
-          icon: Folder01Icon,
-          match: ({ pathname, search }) => pathname === '/prisoners' && (typeof search.view === 'string' ? search.view : 'held') === folder.id,
-        }),
-      ),
-    })
-  }
-  for (const group of groups[isHeadOffice ? 'hq' : 'facility']) {
-    const rows = group.paths.flatMap((to) => (areas.has(to) ? [areas.get(to)!] : [])).map((item): NavRow => ({ id: item.to!, to: item.to!, label: sidebarName(item.to!, item.label, isHeadOffice), icon: item.icon, match: ({ pathname }) => isAt(pathname, item.to!) }))
-    if (rows.length > 0) sections.push({ id: group.id, label: group.label(), rows })
+  const sections: NavModel['sections'] = []
+  const open = (...perms: string[]) => !session || perms.some((p) => can(p))
+  const row = (to: string, label: string, icon: NavRow['icon'], id = to, match?: NavRow['match']): NavRow => ({ id, to, label, icon, match: match ?? (({ pathname }) => isAt(pathname, to)) })
+
+  if (isHeadOffice) {
+    sections.push({ id: 'main', rows: [row('/inbox', m.nav_inbox(), Notification01Icon)] })
+    for (const group of groups.hq) {
+      const rows = group.paths.flatMap((to) => (areas.has(to) ? [areas.get(to)!] : [])).map((item): NavRow => row(item.to!, sidebarName(item.to!, item.label, true), item.icon))
+      if (rows.length > 0) sections.push({ id: group.id, label: group.label(), rows })
+    }
+  } else {
+    // A prison's sidebar follows its responsibilities: the Station, then the custodial work, the services that keep
+    // people well and occupied, and the administration behind them.
+    sections.push({ id: 'station', rows: [row('/inbox', m.nav_correspondence(), Mail01Icon, '/inbox', ({ pathname }) => isAt(pathname, '/inbox') || isAt(pathname, '/postbox'))] })
+    const custodial: NavRow[] = []
+    if (open('custody.admit')) custodial.push(row('/procedures/reception', m.nav_reception(), Login02Icon, '/procedures/reception', ({ pathname }) => isAt(pathname, '/procedures')))
+    if (canSeePrisonersNow(isHeadOffice, session, can)) custodial.push(row('/prisoners', m.nav_prisoners(), PrisonerIcon))
+    if (open('prisoner.read')) custodial.push(row('/legal', m.nav_sentences(), GavelIcon), row('/movements', m.nav_gate(), ArrowDataTransferHorizontalIcon))
+    if (custodial.length) sections.push({ id: 'custodial', label: m.nav_section_custodial(), rows: custodial })
+    const services: NavRow[] = []
+    if (open('security.manage', 'security.review')) services.push(row('/security', m.nav_security(), Shield01Icon))
+    if (open('health.read')) services.push(row('/health', m.nav_health(), Medicine01Icon))
+    if (open('prisoner.read')) services.push(row('/visits', m.nav_welfare(), HandshakeIcon, '/visits', ({ pathname }) => isAt(pathname, '/visits') || isAt(pathname, '/requests')), row('/rehabilitation', m.nav_rehabilitation(), Mortarboard01Icon))
+    if (services.length) sections.push({ id: 'services', label: m.nav_section_prison_services(), rows: services })
+    const admin: NavRow[] = []
+    if (open('document.read', 'prisoner.read')) admin.push(row('/documents', m.nav_documents(), Folder01Icon, '/documents', ({ pathname }) => isAt(pathname, '/documents') || isAt(pathname, '/library')))
+    if (open('report.read')) admin.push(row('/reports', m.nav_registers(), FileEditIcon))
+    admin.push(row('/officers', m.nav_personnel(), UserGroupIcon))
+    sections.push({ id: 'administration', label: m.nav_section_administration(), rows: admin })
   }
   return { today: { id: '/', to: '/', label: m.shell_today(), icon: DashboardBrowsingIcon, match: ({ pathname }) => pathname === '/' }, sections }
 }
@@ -131,7 +136,7 @@ function useCounts() {
   const { data: unread = 0 } = useUnreadCount()
   const { data: prisoners = [] } = useQuery({ ...prisonersOptions(''), enabled })
   const out: Record<string, { value: number; urgent?: boolean }> = { '/inbox': { value: unread } }
-  if (enabled) for (const folder of prisonerFolders) out[`folder:${folder.id}`] = { value: folder.counted ? prisoners.filter(folder.match).length : 0, urgent: folder.urgent }
+  if (enabled) out['/prisoners'] = { value: prisoners.filter((p) => prisonerFolder('held').match(p, new Set())).length }
   return out
 }
 

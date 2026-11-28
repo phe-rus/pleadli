@@ -24,3 +24,18 @@ export async function listReleasesForPrisoner(prisonerId: string) {
 export async function getDischargeCheck(prisonerId: string) {
   return dischargeAssessmentSchema.parse(await api('GET', `/api/prisons/prisoners/${encodeURIComponent(prisonerId)}/discharge-check`))
 }
+
+export const dischargeOrderSchema = z.object({ id: z.string(), prisonerId: z.string(), state: z.string(), releaseType: z.string(), authorisedBy: z.string(), authorisedAt: z.number() })
+
+/** The first of the two acts: the authority is verified and the discharge authorised. The person leaves at the Gate. */
+export async function authoriseDischarge(input: CreateReleaseInput) {
+  const parsed = createReleaseSchema.parse(input)
+  const body = {
+    ...parsed,
+    orderedBy: parsed.orderedBy || null,
+    basis: parsed.basis || null,
+    notes: parsed.notes || null,
+    exception: parsed.exception ? { reason: parsed.exception.reason, authoriser: parsed.exception.authoriser } : null,
+  }
+  return dischargeOrderSchema.parse(await api('POST', '/api/prisons/discharge-orders', { body }))
+}

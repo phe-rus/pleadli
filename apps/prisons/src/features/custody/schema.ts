@@ -1,3 +1,4 @@
+import { bailMatterSchema, remandProceedingSchema } from '@/features/remand/schema'
 import * as z from 'zod'
 import { obligationSchema } from '@/features/obligations/schema'
 import { prisonerSchema } from '@/features/prisoners/schema'
@@ -92,7 +93,7 @@ export function sentenceTermText(sentence: Pick<Sentence, 'isLife' | 'termYears'
 
 export const clocksSchema = z.object({
   daysHeld: z.number(),
-  mandatoryBailOn: z.number().nullable(),
+  mandatoryBail: z.array(bailMatterSchema),
   sentenceEndsOn: z.number().nullable(),
   remissionDays: z.number().nullable(),
   releaseDueOn: z.number().nullable(),
@@ -121,6 +122,7 @@ export const prisonerFileSchema = z.object({
   prisoner: prisonerSchema,
   stays: z.array(staySchema),
   clocks: clocksSchema,
+  remandProceedings: z.array(remandProceedingSchema),
   sentence: sentenceSchema.nullable(),
   instruments: z.array(instrumentSchema),
   contacts: z.array(contactSchema),

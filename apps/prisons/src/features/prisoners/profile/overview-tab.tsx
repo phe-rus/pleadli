@@ -1,3 +1,4 @@
+import { BailMatters, bailNeedsAction, bailStateText, leadBailMatter } from '@/features/remand'
 import { ObligationQueue } from '@/features/obligations'
 import { stayEntryKinds, sentenceTermText, usePrisonerFile } from '@/features/custody'
 import { useCourtProductionsForPrisoner } from '@/features/court-productions'
@@ -48,6 +49,7 @@ export function OverviewTab({ prisonerId, onOpenTab }: { prisonerId: string; onO
 
   const { prisoner, clocks, sentence } = file
   const now = Date.now()
+  const lead = leadBailMatter(clocks.mandatoryBail)
   const inCustody = prisoner.currentStatus === 'in_custody'
   const remand = prisoner.status === 'unconvicted'
   const openStay = file.stays.find((s) => s.exitedAt == null)
@@ -62,19 +64,20 @@ export function OverviewTab({ prisonerId, onOpenTab }: { prisonerId: string; onO
           hint={remand ? m.prisoners_remand_a_court_date_should_always() : undefined}
           warn={remand && inCustody && !file.nextCourtAt}
         />
-        <Fact
-          label={remand ? m.prisoners_mandatory_bail_threshold() : m.prisoners_entitlement_date()}
-          value={dateOnly(remand ? clocks.mandatoryBailOn : clocks.releaseDueOn)}
-          hint={
-            remand
-              ? prisoner.highCourtOnlyOffence
-                ? m.prisoners_180_days_high_court_offence_art()
-                : m.prisoners_60_days_art_23_6()
-              : sentence
-                ? m.prisoners_computed_with_one_third_remission_check()
-                : m.prisoners_record_the_sentence_to_compute_it()
-          }
-        />
+        {remand ? (
+          <Fact
+            label={m.bail_threshold()}
+            value={lead ? (lead.thresholdOn ? dateOnly(lead.thresholdOn) : m.bail_state_unverified()) : m.bail_none_short()}
+            hint={lead ? bailStateText(lead) : m.bail_add_hint()}
+            warn={!!lead && (bailNeedsAction(lead) || lead.state === 'unverified')}
+          />
+        ) : (
+          <Fact
+            label={m.prisoners_entitlement_date()}
+            value={dateOnly(clocks.releaseDueOn)}
+            hint={sentence ? m.prisoners_computed_with_one_third_remission_check() : m.prisoners_record_the_sentence_to_compute_it()}
+          />
+        )}
         <Fact
           label={m.prisoners_where()}
           value={prisoner.currentLocation ?? m.prisoners_not_placed()}
@@ -85,6 +88,8 @@ export function OverviewTab({ prisonerId, onOpenTab }: { prisonerId: string; onO
           }
         />
       </div>
+
+      {(remand || clocks.mandatoryBail.length > 0) && <BailMatters prisonerId={prisonerId} matters={clocks.mandatoryBail} />}
 
       <div className="flex flex-wrap items-start gap-6">
         <ProfileSection title={m.prisoners_open_for_this_person()} className="min-w-72 flex-1 basis-80">

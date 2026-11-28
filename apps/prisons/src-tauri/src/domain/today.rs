@@ -126,7 +126,44 @@ pub struct TodayView {
     pub remand: Remand,
     pub court: CourtActivity,
     pub care: Care,
+    pub station: StationPicture,
     pub obligations: Vec<Obligation>,
+}
+
+/// What the Officer in Charge looks at to know the establishment is in order, read from the records and
+/// never entered separately: where people are, the last count against the register, and what is waiting.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StationPicture {
+    pub units: i64,
+    pub unplaced: i64,
+    pub over_capacity_units: i64,
+    pub out_at_court: i64,
+    pub discharges_waiting: i64,
+    pub occurrences_unreviewed: i64,
+    pub handovers_waiting: i64,
+    pub last_count_at: Option<i64>,
+    pub last_count_difference: Option<i64>,
+    pub last_count_reviewed: bool,
+    pub counts_today: i64,
+}
+
+async fn station_picture(pool: &SqlitePool, start: i64) -> Result<StationPicture, sqlx::Error> {
+    let units = super::station::list_units(pool).await?;
+    let last = super::station::list_counts(pool, 1).await?.into_iter().next();
+    Ok(StationPicture {
+        units: units.len() as i64,
+        unplaced: count(pool, "SELECT COUNT(*) FROM prisoners WHERE current_status = 'in_custody' AND accommodation_unit_id IS NULL").await?,
+        over_capacity_units: units.iter().filter(|u| u.capacity.is_some_and(|c| u.registered > c)).count() as i64,
+        out_at_court: count(pool, "SELECT COUNT(*) FROM court_productions WHERE departed_at IS NOT NULL AND returned_at IS NULL AND state IN ('scheduled','produced')").await?,
+        discharges_waiting: count(pool, "SELECT COUNT(*) FROM discharge_orders WHERE state = 'authorised'").await?,
+        occurrences_unreviewed: count(pool, "SELECT COUNT(*) FROM occurrences WHERE reviewed_at IS NULL").await?,
+        handovers_waiting: count(pool, "SELECT COUNT(*) FROM handovers WHERE acknowledged_at IS NULL").await?,
+        last_count_at: last.as_ref().map(|c| c.taken_at),
+        last_count_difference: last.as_ref().map(|c| c.difference),
+        last_count_reviewed: last.as_ref().is_some_and(|c| c.reviewed_at.is_some()),
+        counts_today: sqlx::query_scalar("SELECT COUNT(*) FROM headcounts WHERE taken_at >= ?").bind(start).fetch_one(pool).await?,
+    })
 }
 
 async fn count(pool: &SqlitePool, sql: &'static str) -> Result<i64, sqlx::Error> {
@@ -171,9 +208,10 @@ pub async fn build(pool: &SqlitePool) -> Result<TodayView, sqlx::Error> {
     let recent = recent(pool, now).await?;
     let (remand, court) = legal_picture(pool, start).await?;
     let care = care(pool, now, start).await?;
+    let station = station_picture(pool, start).await?;
 
     let obligations = obligations::derive(pool, now).await?;
-    Ok(TodayView { now, facility, population, movements, day, recent, remand, court, care, obligations })
+    Ok(TodayView { now, facility, population, movements, day, recent, remand, court, care, station, obligations })
 }
 
 async fn timestamps_since(pool: &SqlitePool, sql: &'static str, since: i64) -> Result<Vec<i64>, sqlx::Error> {
@@ -292,9 +330,9 @@ async fn recent(pool: &SqlitePool, now: i64) -> Result<Recent, sqlx::Error> {
 async fn legal_picture(pool: &SqlitePool, start_of_today: i64) -> Result<(Remand, CourtActivity), sqlx::Error> {
     let legal = legal::overview(pool).await?;
     let remand = Remand {
-        past_threshold: legal.thresholds.iter().filter(|t| t.days_remaining < 0).count() as i64,
-        within_14_days: legal.thresholds.iter().filter(|t| (0..=14).contains(&t.days_remaining)).count() as i64,
-        longest_held_days: legal.thresholds.iter().map(|t| t.days_held).max(),
+        past_threshold: legal.thresholds.iter().filter(|t| matches!(t.matter.state, "reached" | "accrued_before_stop")).count() as i64,
+        within_14_days: legal.thresholds.iter().filter(|t| t.matter.state == "running" && t.matter.days_remaining.is_some_and(|d| (0..=14).contains(&d))).count() as i64,
+        longest_held_days: legal.thresholds.iter().filter_map(|t| t.matter.days_on_remand).max(),
     };
     let court = CourtActivity {
         next_7_days: legal.diary.iter().filter(|d| d.production_date >= start_of_today && d.production_date < start_of_today + 7 * DAY_MS).count() as i64,

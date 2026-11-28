@@ -254,6 +254,9 @@ pub struct Dossier {
     pub sentence: Option<Sentence>,
     pub contacts: Vec<Contact>,
     pub property: Vec<DossierProperty>,
+    /// The remand clocks travel with the person: a transfer never restarts the constitutional count.
+    #[serde(default)]
+    pub remand_proceedings: Vec<super::remand::RemandProceeding>,
     pub scheduled_productions: Vec<DossierProduction>,
     pub files: Vec<DossierFile>,
     pub checklist: Checklist,
@@ -367,6 +370,7 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
         .fetch_all(&mut *conn)
         .await?;
     let sentence = super::sentences::active_for_conn(conn, &prisoner_id).await?;
+    let remand_proceedings: Vec<super::remand::RemandProceeding> = super::remand::list_for_prisoner_conn(conn, &prisoner_id).await?.into_iter().filter(|p| p.closed_on.is_none()).collect();
     let contacts: Vec<Contact> = sqlx::query_as::<_, Contact>("SELECT * FROM prisoner_contacts WHERE prisoner_id = ?").bind(&prisoner_id).fetch_all(&mut *conn).await?;
     let property: Vec<DossierProperty> = sqlx::query_as::<_, (String, String)>(
         "SELECT id, description FROM property_records WHERE prisoner_id = ? AND returned_at IS NULL",
@@ -416,6 +420,7 @@ pub async fn dispatch(conn: &mut SqliteConnection, actor: &Actor, vault_root: &P
         prisoner: prisoner.clone(),
         instruments,
         sentence,
+        remand_proceedings,
         contacts,
         property,
         scheduled_productions,
@@ -701,6 +706,34 @@ pub async fn confirm_arrival(
         attachments::add_attachment_bytes(conn, actor, vault_root, "instrument", new_instrument, &file.file_name, &bytes)
             .await
             .map_err(|e| DomainError::rejected(e.to_string()))?;
+    }
+
+    // Same dates, same verification as the sender recorded; only the ids are new. A person who
+    // returns keeps the proceedings already held for them.
+    if super::remand::list_for_prisoner_conn(conn, &local_id).await?.is_empty() {
+        for p in &dossier.remand_proceedings {
+            super::remand::record(
+                conn,
+                actor,
+                super::remand::RecordProceedingInput {
+                    id: None,
+                    prisoner_id: local_id.clone(),
+                    offence: p.offence.clone(),
+                    high_court_only: p.high_court_only,
+                    arrested_on: p.arrested_on,
+                    first_remand_on: p.first_remand_on,
+                    first_remand_basis: Some(if p.first_remand_verified { p.first_remand_basis.clone().unwrap_or_else(|| "court_record".into()) } else { "transfer_dossier".into() }),
+                    first_remand_verified: p.first_remand_verified,
+                    custody_interrupted: p.custody_interrupted,
+                    trial_commenced_on: p.trial_commenced_on,
+                    committed_on: p.committed_on,
+                    bail_ordered_on: p.bail_ordered_on,
+                    note: p.note.clone(),
+                    reason: None,
+                },
+            )
+            .await?;
+        }
     }
 
     if let Some(s) = &dossier.sentence {

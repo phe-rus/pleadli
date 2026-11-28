@@ -32,6 +32,7 @@ use crate::domain::reports::{self, GeneratedReport, ReportDocument, ReportRecord
 use crate::domain::returns::{self, Checks, ReceivedReturn, ReceivedReturnDocument};
 use crate::domain::requests::{self, CreateRequestInput, Request as PrisonRequest, ResolveRequestInput};
 use crate::domain::search::{self, SearchResult};
+use crate::domain::station::{self, CreateUnitInput, Handover, Headcount, Occurrence, PlaceInput, RecordCountInput, RecordHandoverInput, RecordOccurrenceInput, ReviewInput, Unit};
 use crate::domain::transfers::{self, Checklist, ConfirmArrivalInput, DispatchInput, DispatchResult, DossierPreview, FileExport, PrepareTransferInput, Transfer};
 use crate::domain::visits::{
     self, ApproveVisitorInput, ApprovedVisitor, CheckInInput, CreateVisitInput, SaveVisitRulesInput, Visit, VisitItem, VisitListItem,
@@ -52,6 +53,8 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .put("/api/prisons/timezone", Need::Perm(NODE_MANAGE), set_timezone)
         .post("/api/prisons/receptions", Need::Perm(CUSTODY_ADMIT), receive)
         .get("/api/prisons/prisoners/{id}/file", Need::Perm(PRISONER_READ), prisoner_file)
+        .get("/api/prisons/prisoners/{id}/remand-proceedings", Need::Perm(PRISONER_READ), remand_for_prisoner)
+        .post("/api/prisons/remand-proceedings", Need::Perm(CUSTODY_EDIT), record_remand_proceeding)
         .get("/api/prisons/prisoners/{id}/instruments", Need::Perm(PRISONER_READ), instruments_for_prisoner)
         .get("/api/prisons/prisoners/{id}/discharge-check", Need::Perm(PRISONER_READ), discharge_check)
         .post("/api/prisons/instruments", Need::Perm(CUSTODY_EDIT), record_instrument)
@@ -86,8 +89,29 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .get("/api/prisons/prisoners/{id}/transfers", Need::Perm(PRISONER_READ), transfers_for_prisoner)
         .get("/api/prisons/prisoners/{id}/programme-participations", Need::Perm(PRISONER_READ), programmes_for_prisoner)
         .get("/api/prisons/prisoners/{id}/property-records", Need::Perm(PRISONER_READ), property_for_prisoner)
-        .get("/api/prisons/prisoners/{id}/requests", Need::Perm(PRISONER_READ), requests_for_prisoner)
-        .post("/api/prisons/releases", Need::Perm(DISCHARGE_EXECUTE), create_release)
+        .get("/api/prisons/prisoners/{id}/requests", Need::Perm(REQUEST_READ), requests_for_prisoner)
+        .post("/api/prisons/releases", Need::Perm(DISCHARGE_AUTHORISE), create_release)
+        .get("/api/prisons/discharge-orders", Need::Perm(PRISONER_READ), list_discharge_orders)
+        .post("/api/prisons/discharge-orders", Need::Perm(DISCHARGE_AUTHORISE), authorise_discharge)
+        .post("/api/prisons/discharge-orders/{id}/execute", Need::Perm(DISCHARGE_EXECUTE), execute_discharge)
+        .post("/api/prisons/discharge-orders/{id}/withdraw", Need::Perm(DISCHARGE_AUTHORISE), withdraw_discharge)
+        .post("/api/prisons/court-productions/{id}/depart", Need::Perm(GATE_MANAGE), court_depart)
+        .post("/api/prisons/court-productions/{id}/return", Need::Perm(GATE_MANAGE), court_return)
+        .get("/api/prisons/gate/out-at-court", Need::Perm(PRISONER_READ), out_at_court)
+        .get("/api/prisons/gate/court", Need::Perm(PRISONER_READ), gate_court)
+        .get("/api/prisons/accommodation", Need::Perm(PRISONER_READ), list_units)
+        .post("/api/prisons/accommodation", Need::Perm(SECURITY_MANAGE), create_unit)
+        .post("/api/prisons/accommodation/place", Need::Perm(SECURITY_MANAGE), place_prisoner)
+        .get("/api/prisons/counts", Need::Perm(PRISONER_READ), list_counts)
+        .get("/api/prisons/counts/expected", Need::Perm(SECURITY_MANAGE), expected_count)
+        .post("/api/prisons/counts", Need::Perm(SECURITY_MANAGE), record_count)
+        .post("/api/prisons/counts/{id}/review", Need::Perm(SECURITY_REVIEW), review_count)
+        .get("/api/prisons/occurrences", Need::Perm(PRISONER_READ), list_occurrences)
+        .post("/api/prisons/occurrences", Need::Perm(SECURITY_MANAGE), record_occurrence)
+        .post("/api/prisons/occurrences/{id}/review", Need::Perm(SECURITY_REVIEW), review_occurrence)
+        .get("/api/prisons/handovers", Need::Perm(PRISONER_READ), list_handovers)
+        .post("/api/prisons/handovers", Need::Perm(SECURITY_MANAGE), record_handover)
+        .post("/api/prisons/handovers/{id}/acknowledge", Need::Perm(SECURITY_MANAGE), acknowledge_handover)
         .post("/api/prisons/court-productions", Need::Perm(COURT_MANAGE), create_court_production)
         .get("/api/prisons/remand", Need::Perm(PRISONER_READ), list_remand)
         .get("/api/prisons/search", Need::AnyPerm(&[PRISONER_READ, HQ_LOCATE]), search)
@@ -108,6 +132,8 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .post("/api/prisons/prisoners/{id}/visitors", Need::Perm(VISIT_MANAGE), approve_visitor)
         .post("/api/prisons/prisoners/{id}/visitors/{visitor_id}/status", Need::Perm(VISIT_MANAGE), set_visitor_status)
         .post("/api/prisons/health-events", Need::Perm(HEALTH_MANAGE), create_health_event)
+        .get("/api/prisons/health-events", Need::Perm(HEALTH_READ), list_health)
+        .get("/api/prisons/programme-participations", Need::Perm(PRISONER_READ), list_programmes)
         .get("/api/prisons/hospitalised", Need::Perm(PRISONER_READ), list_hospitalised)
         .post("/api/prisons/transfers", Need::Perm(TRANSFER_MANAGE), create_transfer)
         .post("/api/prisons/programme-participations", Need::Perm(PROGRAMME_MANAGE), create_programme)
@@ -115,7 +141,7 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .post("/api/prisons/property-records", Need::Perm(PROPERTY_MANAGE), create_property)
         .put("/api/prisons/property-records/{id}/return", Need::Perm(PROPERTY_MANAGE), return_property)
         .post("/api/prisons/requests", Need::Perm(REQUEST_MANAGE), create_request)
-        .get("/api/prisons/requests", Need::Perm(PRISONER_READ), list_requests)
+        .get("/api/prisons/requests", Need::Perm(REQUEST_READ), list_requests)
         .put("/api/prisons/requests/{id}/resolve", Need::Perm(REQUEST_MANAGE), resolve_request)
         .get("/api/prisons/reports/preview", Need::AnyPerm(&[REPORT_READ, HQ_REPORTS]), report_preview)
         .get("/api/prisons/reports/summary", Need::AnyPerm(&[REPORT_READ, HQ_REPORTS]), report_summary)
@@ -174,8 +200,17 @@ async fn visits_for_prisoner(State(node): State<NodeRef>, Path(id): Path<String>
     Ok(Json(visits::list_for_prisoner(&node.pool, &id).await?))
 }
 
-async fn health_for_prisoner(State(node): State<NodeRef>, Path(id): Path<String>) -> Api<Vec<HealthEvent>> {
-    Ok(Json(health_events::list_for_prisoner(&node.pool, &id).await?))
+async fn health_for_prisoner(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>) -> Api<Vec<HealthEvent>> {
+    let events = health_events::list_for_prisoner(&node.pool, &id).await?;
+    Ok(Json(if actor.can(perm::HEALTH_READ) { events } else { events.into_iter().map(health_events::without_notes).collect() }))
+}
+
+async fn list_health(State(node): State<NodeRef>) -> Api<Vec<health_events::HealthRow>> {
+    Ok(Json(health_events::list_all(&node.pool).await?))
+}
+
+async fn list_programmes(State(node): State<NodeRef>) -> Api<Vec<programmes::ProgrammeRow>> {
+    Ok(Json(programmes::list_all(&node.pool).await?))
 }
 
 async fn transfers_for_prisoner(State(node): State<NodeRef>, Path(id): Path<String>) -> Api<Vec<Transfer>> {
@@ -195,6 +230,10 @@ async fn requests_for_prisoner(State(node): State<NodeRef>, Path(id): Path<Strin
 }
 
 async fn create_release(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<CreateReleaseInput>) -> Api<Release> {
+    // The single-step route authorises and executes in one act, so it needs both authorities.
+    if !actor.can(perm::DISCHARGE_EXECUTE) {
+        return Err(Forbidden { permission: perm::DISCHARGE_EXECUTE }.into());
+    }
     let authoriser = resolve_authoriser(&node, &actor, &input).await?;
     Ok(Json(write(&node, |c| Box::pin(async move { Ok(releases::create_release(c, &actor, input, authoriser).await?) })).await?))
 }
@@ -230,8 +269,9 @@ async fn list_remand(State(node): State<NodeRef>) -> Api<Vec<RemandListEntry>> {
     Ok(Json(court_productions::list_remand(&node.pool).await?))
 }
 
-async fn search(State(node): State<NodeRef>, Query(q): Query<QueryParam>) -> Api<Vec<SearchResult>> {
-    Ok(Json(search::search(&node.pool, &q.query).await?))
+async fn search(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Query(q): Query<QueryParam>) -> Api<Vec<SearchResult>> {
+    let scope = search::SearchScope { clinical: actor.can(perm::HEALTH_READ), requests: actor.can(perm::REQUEST_READ) };
+    Ok(Json(search::search(&node.pool, &q.query, scope).await?))
 }
 
 async fn create_visit(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<CreateVisitInput>) -> Api<Visit> {
@@ -781,4 +821,129 @@ async fn set_timezone(State(node): State<NodeRef>, Extension(actor): Extension<A
         .await
         .map_err(|reason| ApiError::from(crate::domain::error::DomainError::rejected(reason)))?;
     Ok(Json(crate::domain::institution_clock::status(&node.pool).await.map_err(|e| ApiError::from(crate::domain::error::DomainError::from(e)))?))
+}
+
+async fn remand_for_prisoner(State(node): State<NodeRef>, Path(id): Path<String>) -> Api<Vec<crate::domain::remand::RemandProceeding>> {
+    Ok(Json(crate::domain::remand::list_for_prisoner(&node.pool, &id).await?))
+}
+
+async fn record_remand_proceeding(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<crate::domain::remand::RecordProceedingInput>,
+) -> Api<crate::domain::remand::RemandProceeding> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(crate::domain::remand::record(c, &actor, input).await?) })).await?))
+}
+
+// ---- discharge in two acts, the gate, and station operations ----------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExecuteBody {
+    released_at: i64,
+}
+
+#[derive(Deserialize)]
+struct NoteBody {
+    note: Option<String>,
+}
+
+async fn list_discharge_orders(State(node): State<NodeRef>) -> Api<Vec<releases::DischargeRow>> {
+    Ok(Json(releases::list_discharge_orders(&node.pool).await?))
+}
+
+async fn authorise_discharge(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<CreateReleaseInput>) -> Api<releases::DischargeOrder> {
+    let authoriser = resolve_authoriser(&node, &actor, &input).await?;
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(releases::authorise_discharge(c, &actor, input, authoriser).await?) })).await?))
+}
+
+async fn execute_discharge(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(body): Json<ExecuteBody>) -> Api<Release> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(releases::execute_discharge(c, &actor, &id, body.released_at).await?) })).await?))
+}
+
+async fn withdraw_discharge(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(body): Json<ReasonBody>) -> Api<serde_json::Value> {
+    write(&node, |c| Box::pin(async move { Ok(releases::cancel_discharge(c, &actor, &id, &body.reason).await?) })).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn court_depart(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>) -> Api<CourtProduction> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(court_productions::depart(c, &actor, &id).await?) })).await?))
+}
+
+async fn court_return(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(body): Json<NoteBody>) -> Api<CourtProduction> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(court_productions::return_from_court(c, &actor, &id, body.note).await?) })).await?))
+}
+
+async fn out_at_court(State(node): State<NodeRef>) -> Api<Vec<CourtProduction>> {
+    Ok(Json(court_productions::out_at_court(&node.pool).await?))
+}
+
+async fn list_units(State(node): State<NodeRef>) -> Api<Vec<Unit>> {
+    Ok(Json(station::list_units(&node.pool).await?))
+}
+
+async fn create_unit(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<CreateUnitInput>) -> Api<Unit> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::create_unit(c, &actor, input).await?) })).await?))
+}
+
+async fn place_prisoner(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<PlaceInput>) -> Api<serde_json::Value> {
+    write(&node, |c| Box::pin(async move { Ok(station::place(c, &actor, input).await?) })).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn list_counts(State(node): State<NodeRef>) -> Api<Vec<Headcount>> {
+    Ok(Json(station::list_counts(&node.pool, 60).await?))
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExpectedLine {
+    unit_id: Option<String>,
+    unit_name: String,
+    registered: i64,
+    away: i64,
+}
+
+/// What the register says should be in each place right now. Shown to the officer only after they have counted,
+/// so the count is an independent number and not a copy of the register.
+async fn expected_count(State(node): State<NodeRef>) -> Api<Vec<ExpectedLine>> {
+    let lines = station::expected_now(&node.pool).await?;
+    Ok(Json(lines.into_iter().map(|(unit_id, unit_name, registered, away)| ExpectedLine { unit_id, unit_name, registered, away }).collect()))
+}
+
+async fn record_count(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<RecordCountInput>) -> Api<Headcount> {
+    let pool = node.pool.clone();
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::record_count(c, &pool, &actor, input).await?) })).await?))
+}
+
+async fn review_count(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(input): Json<ReviewInput>) -> Api<Headcount> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::review_count(c, &actor, &id, input).await?) })).await?))
+}
+
+async fn list_occurrences(State(node): State<NodeRef>) -> Api<Vec<Occurrence>> {
+    Ok(Json(station::list_occurrences(&node.pool, 200).await?))
+}
+
+async fn record_occurrence(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<RecordOccurrenceInput>) -> Api<Occurrence> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::record_occurrence(c, &actor, input).await?) })).await?))
+}
+
+async fn review_occurrence(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(input): Json<ReviewInput>) -> Api<Occurrence> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::review_occurrence(c, &actor, &id, input).await?) })).await?))
+}
+
+async fn list_handovers(State(node): State<NodeRef>) -> Api<Vec<Handover>> {
+    Ok(Json(station::list_handovers(&node.pool, 60).await?))
+}
+
+async fn record_handover(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<RecordHandoverInput>) -> Api<Handover> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::record_handover(c, &actor, input).await?) })).await?))
+}
+
+async fn acknowledge_handover(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>) -> Api<Handover> {
+    Ok(Json(write(&node, |c| Box::pin(async move { Ok(station::acknowledge_handover(c, &actor, &id).await?) })).await?))
+}
+
+async fn gate_court(State(node): State<NodeRef>) -> Api<Vec<court_productions::GateCourtRow>> {
+    Ok(Json(court_productions::gate_list(&node.pool).await?))
 }

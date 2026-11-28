@@ -126,3 +126,33 @@ pub async fn list_hospitalised(pool: &SqlitePool) -> Result<Vec<HospitalisedEntr
     .fetch_all(pool)
     .await
 }
+
+/// A health event with the person's name, for the Health workspace.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthRow {
+    pub id: String,
+    pub prisoner_id: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub event_type: String,
+    pub facility_name: Option<String>,
+    pub occurred_at: i64,
+    pub authorized_by: Option<String>,
+    pub notes: Option<String>,
+}
+
+pub async fn list_all(pool: &SqlitePool) -> Result<Vec<HealthRow>, sqlx::Error> {
+    sqlx::query_as::<_, HealthRow>(
+        "SELECT he.id, he.prisoner_id, p.first_name, p.last_name, he.event_type, he.facility_name, he.occurred_at, he.authorized_by, he.notes
+         FROM health_events he JOIN prisoners p ON p.id = he.prisoner_id ORDER BY he.occurred_at DESC LIMIT 500",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Whoever may not read clinical notes still sees that a referral happened and where the person is.
+pub fn without_notes(mut event: HealthEvent) -> HealthEvent {
+    event.notes = None;
+    event
+}

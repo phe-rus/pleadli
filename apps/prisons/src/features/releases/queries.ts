@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient, useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { createRelease, getDischargeCheck, listReleasesForPrisoner } from './data'
+import { authoriseDischarge, createRelease, getDischargeCheck, listReleasesForPrisoner } from './data'
 import type { CreateReleaseInput } from './schema'
 
 export const releasesForPrisonerOptions = (prisonerId: string) =>
@@ -31,6 +31,18 @@ export function useCreateRelease() {
       queryClient.invalidateQueries({ queryKey: ['prisoners'] })
       queryClient.invalidateQueries({ queryKey: ['today'] })
       queryClient.invalidateQueries({ queryKey: ['property-records', 'prisoner', variables.prisonerId] })
+    },
+  })
+}
+
+export function useAuthoriseDischarge() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CreateReleaseInput) => authoriseDischarge(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['releases'] })
+      queryClient.invalidateQueries({ queryKey: ['gate'] })
+      queryClient.invalidateQueries({ queryKey: ['today'] })
     },
   })
 }

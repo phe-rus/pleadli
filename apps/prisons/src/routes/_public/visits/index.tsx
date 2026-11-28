@@ -1,4 +1,5 @@
 import { VisitsPage, allVisitsOptions, visitRulesOptions } from '@/features/visits'
+import { WelfareTabs } from '@/features/services'
 import { createFileRoute } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/_public/visits/')({
@@ -12,5 +13,10 @@ export const Route = createFileRoute('/_public/visits/')({
 })
 
 function RouteComponent() {
-  return <VisitsPage />
+  return (
+    <>
+      <WelfareTabs active="visits" />
+      <VisitsPage />
+    </>
+  )
 }

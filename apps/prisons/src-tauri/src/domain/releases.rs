@@ -109,6 +109,24 @@ pub async fn assess(conn: &mut SqliteConnection, prisoner_id: &str) -> Result<Di
         detail: prisoner.pending_document_type.clone().filter(|_| prisoner.documents_pending),
     });
 
+    // More than one detention authority: a person released under one order is still held under another.
+    // The authorities are the open remand proceedings that no court has granted bail on, plus the sentence(s) as one.
+    let open_proceedings: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM remand_proceedings WHERE prisoner_id = ? AND closed_on IS NULL AND bail_ordered_on IS NULL")
+        .bind(prisoner_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let has_sentence: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sentences WHERE prisoner_id = ? AND superseded_at IS NULL").bind(prisoner_id).fetch_one(&mut *conn).await?;
+    let authorities = open_proceedings + i64::from(has_sentence > 0);
+    if authorities > 1 {
+        gates.push(GateCheck {
+            key: "other_authority".into(),
+            label: format!("{authorities} detention authorities are recorded for this person"),
+            blocking: true,
+            met: false,
+            detail: Some("Releasing under one order does not end custody under the others. Confirm each, or have the Officer in Charge record why this release stands.".into()),
+        });
+    }
+
     let scheduled: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM court_productions WHERE prisoner_id = ? AND state = 'scheduled'")
         .bind(prisoner_id)
         .fetch_one(&mut *conn)
@@ -143,7 +161,7 @@ pub async fn assess(conn: &mut SqliteConnection, prisoner_id: &str) -> Result<Di
 
     let release_due_on = sentences::active_for_conn(conn, prisoner_id)
         .await?
-        .and_then(|s| sentences::compute_clocks(&prisoner, Some(&s), now_ms(), rules).release_due_on);
+        .and_then(|s| sentences::compute_clocks(&prisoner, Some(&s), &[], now_ms(), rules).release_due_on);
     let blocked = gates.iter().any(|g| g.blocking && !g.met);
     Ok(DischargeAssessment { in_custody: prisoner.current_status == "in_custody", gates, release_due_on, blocked })
 }
@@ -337,4 +355,158 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<ReleaseSearchR
 fn hour_at_facility(ms: i64) -> u32 {
     use chrono::{TimeZone, Timelike, Utc};
     Utc.timestamp_millis_opt(ms).single().map(|t| t.with_timezone(&pleadli_node_core::timezone::offset_at(ms)).hour()).unwrap_or(0)
+}
+
+// ---- Discharge in two acts --------------------------------------------------
+
+/// The release authority is verified and the discharge authorised (records, Officer in Charge).
+/// The person leaving is a separate act at the gate, recorded against this order.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct DischargeOrder {
+    pub id: String,
+    pub prisoner_id: String,
+    pub release_type: String,
+    pub ordered_by: Option<String>,
+    pub basis: Option<String>,
+    pub notes: Option<String>,
+    pub exception_reason: Option<String>,
+    pub exception_authorised_by: Option<String>,
+    pub authorised_by: String,
+    pub authorised_at: i64,
+    /// authorised | executed | cancelled
+    pub state: String,
+    pub release_id: Option<String>,
+    pub executed_by: Option<String>,
+    pub executed_at: Option<i64>,
+    pub cancelled_reason: Option<String>,
+}
+
+pub async fn authorise_discharge(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateReleaseInput,
+    authoriser: Option<Authoriser>,
+) -> Result<DischargeOrder, ReleaseError> {
+    if !RELEASE_TYPES.contains(&input.release_type.as_str()) || input.release_type == "erroneous_release_correction" {
+        return Err(ReleaseError::InvalidReleaseType);
+    }
+    if input.basis.as_deref().unwrap_or("").trim().is_empty() && input.ordered_by.as_deref().unwrap_or("").trim().is_empty() {
+        return Err(ReleaseError::Db(sqlx::Error::Protocol("Record who ordered the release and on what authority.".into())));
+    }
+    let assessment = assess(conn, &input.prisoner_id).await?;
+    if !assessment.in_custody {
+        return Err(ReleaseError::NotInCustody);
+    }
+    let open: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM discharge_orders WHERE prisoner_id = ? AND state = 'authorised'").bind(&input.prisoner_id).fetch_one(&mut *conn).await?;
+    if open > 0 {
+        return Err(ReleaseError::Db(sqlx::Error::Protocol("A discharge is already authorised for this person and waiting at the gate.".into())));
+    }
+    let unmet: Vec<GateCheck> = assessment.gates.iter().filter(|g| g.blocking && !g.met).cloned().collect();
+    let (mut exception_reason, mut exception_by) = (None, None);
+    if !unmet.is_empty() {
+        match (&input.exception, &authoriser) {
+            (None, _) => return Err(ReleaseError::GatesUnmet(assessment.gates)),
+            (Some(ex), _) if ex.reason.trim().is_empty() => return Err(ReleaseError::ExceptionReasonRequired),
+            (Some(_), None) => return Err(ReleaseError::ExceptionNeedsAuthority),
+            (Some(ex), Some(auth)) => {
+                exception_reason = Some(ex.reason.trim().to_string());
+                exception_by = Some(format!("{} ({})", auth.name, auth.badge_number));
+            }
+        }
+    }
+    let id = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO discharge_orders (id, prisoner_id, release_type, ordered_by, basis, notes, exception_reason, exception_authorised_by, authorised_by, authorised_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&input.prisoner_id)
+    .bind(&input.release_type)
+    .bind(&input.ordered_by)
+    .bind(&input.basis)
+    .bind(&input.notes)
+    .bind(&exception_reason)
+    .bind(&exception_by)
+    .bind(&actor.name)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
+    let order = sqlx::query_as::<_, DischargeOrder>("SELECT * FROM discharge_orders WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
+    audit::record(conn, actor, AuditEntry::new("discharge.authorised", "discharge_order", Some(&id)).workflow(&id).after(&order)).await?;
+    Ok(order)
+}
+
+/// The gate lets the person go. Everything legal was decided when it was authorised; the release record
+/// (and the custody change) is made here, at the moment of leaving.
+pub async fn execute_discharge(conn: &mut SqliteConnection, actor: &Actor, order_id: &str, released_at: i64) -> Result<Release, ReleaseError> {
+    let order = sqlx::query_as::<_, DischargeOrder>("SELECT * FROM discharge_orders WHERE id = ?")
+        .bind(order_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(ReleaseError::Db(sqlx::Error::RowNotFound))?;
+    if order.state != "authorised" {
+        return Err(ReleaseError::Db(sqlx::Error::Protocol("That discharge is not waiting at the gate.".into())));
+    }
+    let exception = order.exception_reason.clone().map(|reason| ExceptionRequest { reason, authoriser: None });
+    let authoriser = order.exception_authorised_by.as_deref().map(|text| {
+        let (name, badge) = text.rsplit_once(" (").map(|(n, b)| (n.to_string(), b.trim_end_matches(')').to_string())).unwrap_or((text.to_string(), String::new()));
+        Authoriser { name, badge_number: badge }
+    });
+    let release = create_release(
+        conn,
+        actor,
+        CreateReleaseInput {
+            prisoner_id: order.prisoner_id.clone(),
+            release_type: order.release_type.clone(),
+            released_at,
+            ordered_by: order.ordered_by.clone(),
+            basis: order.basis.clone(),
+            notes: order.notes.clone(),
+            exception,
+        },
+        authoriser,
+    )
+    .await?;
+    sqlx::query("UPDATE discharge_orders SET state = 'executed', release_id = ?, executed_by = ?, executed_at = ? WHERE id = ?").bind(&release.id).bind(&actor.name).bind(released_at).bind(order_id).execute(&mut *conn).await?;
+    Ok(release)
+}
+
+pub async fn cancel_discharge(conn: &mut SqliteConnection, actor: &Actor, order_id: &str, reason: &str) -> Result<(), ReleaseError> {
+    if reason.trim().is_empty() {
+        return Err(ReleaseError::Db(sqlx::Error::Protocol("Record why the discharge is withdrawn.".into())));
+    }
+    let n = sqlx::query("UPDATE discharge_orders SET state = 'cancelled', cancelled_reason = ? WHERE id = ? AND state = 'authorised'").bind(reason.trim()).bind(order_id).execute(&mut *conn).await?.rows_affected();
+    if n == 0 {
+        return Err(ReleaseError::Db(sqlx::Error::Protocol("That discharge is not waiting at the gate.".into())));
+    }
+    audit::record(conn, actor, AuditEntry::new("discharge.withdrawn", "discharge_order", Some(order_id)).reason(reason.trim())).await?;
+    Ok(())
+}
+
+/// Authorised and waiting at the gate, or just executed, with the person's name.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct DischargeRow {
+    pub id: String,
+    pub prisoner_id: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub release_type: String,
+    pub ordered_by: Option<String>,
+    pub basis: Option<String>,
+    pub authorised_by: String,
+    pub authorised_at: i64,
+    pub state: String,
+    pub exception_reason: Option<String>,
+}
+
+pub async fn list_discharge_orders(pool: &SqlitePool) -> Result<Vec<DischargeRow>, sqlx::Error> {
+    sqlx::query_as::<_, DischargeRow>(
+        "SELECT d.id, d.prisoner_id, p.first_name, p.last_name, d.release_type, d.ordered_by, d.basis, d.authorised_by, d.authorised_at, d.state, d.exception_reason
+         FROM discharge_orders d JOIN prisoners p ON p.id = d.prisoner_id
+         WHERE d.state = 'authorised' ORDER BY d.authorised_at ASC",
+    )
+    .fetch_all(pool)
+    .await
 }

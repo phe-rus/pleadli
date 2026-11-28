@@ -1,5 +1,4 @@
 import { AddRecordPanel } from '@/components/add-record-panel'
-import { DevRoleSwitch } from '@/components/dev-role-switch'
 import { ConnectionIndicator } from '@/features/connectivity'
 import { LicenceBar } from '@/features/orchestra'
 import { m } from '@/paraglide/messages'
@@ -62,7 +61,6 @@ export function HeaderEnd() {
 
   return (
     <>
-      {import.meta.env.DEV && <DevRoleSwitch />}
       <span className="shell-capsule">
         {button(m.shell_assistant(), assistantOpen, () => toggleRight('assistant'), <HugeiconsIcon icon={AiMagicIcon} className={cn('size-4', assistantOpen && 'text-primary')} />)}
         {prisonerId && button(m.shell_right_record(), recordOpen, () => toggleRight('record'), <HugeiconsIcon icon={PanelRightIcon} className="size-4" />)}

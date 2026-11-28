@@ -19,6 +19,9 @@ pub struct JurisdictionRules {
     /// Prisons Act 2006 s.83 (Uganda): an entitlement discharge happens before noon. Another country's pack states its
     /// own rule, or none; the rule is never assumed.
     pub discharge_before_noon: bool,
+    /// Where the 60-day and 180-day rules are written, for display. Each pack states its own.
+    pub bail_ordinary_reference: &'static str,
+    pub bail_high_court_reference: &'static str,
 }
 
 pub const UGANDA: JurisdictionRules = JurisdictionRules {
@@ -33,6 +36,8 @@ pub const UGANDA: JurisdictionRules = JurisdictionRules {
     review_term_over_years: 7,
     review_cycle_years: 4,
     discharge_before_noon: true,
+    bail_ordinary_reference: "Art. 23(6)(b)",
+    bail_high_court_reference: "Art. 23(6)(c)",
 };
 
 impl JurisdictionRules {

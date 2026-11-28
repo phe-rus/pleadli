@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import {
   createRequestSchema,
   requestSchema,
@@ -24,6 +24,13 @@ export async function listRequests() {
 }
 
 export async function listRequestsForPrisoner(prisonerId: string) {
-  const rows = await api('GET', `/api/prisons/prisoners/${encodeURIComponent(prisonerId)}/requests`)
-  return z.array(requestSchema).parse(rows)
+  // Complaints and petitions are readable only by staff who hold the request permission. For anyone else the prisoner's
+  // file simply carries none, instead of failing to open.
+  try {
+    const rows = await api('GET', `/api/prisons/prisoners/${encodeURIComponent(prisonerId)}/requests`)
+    return z.array(requestSchema).parse(rows)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) return []
+    throw error
+  }
 }
