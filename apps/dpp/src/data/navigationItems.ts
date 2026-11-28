@@ -8,6 +8,7 @@ import {
   Search01Icon,
   Settings01Icon,
   Mail01Icon,
+  Message01Icon,
   Task01Icon,
   UserGroupIcon,
   Analytics01Icon,
@@ -27,7 +28,7 @@ import * as m from '@/paraglide/messages'
 export type NavIcon = typeof DashboardBrowsingIcon
 
 /** Which count from the workload read model an item carries beside its name. */
-export type NavCount = 'thresholdDue' | 'draftDocuments' | 'incomingWaiting' | 'needsYou'
+export type NavCount = 'thresholdDue' | 'draftDocuments' | 'incomingWaiting' | 'needsYou' | 'hearingsToRecord' | 'adviceOpen' | 'complaintsOpen'
 
 export type NavItem = {
   /** Display only: a message getter, so it follows the current language. */
@@ -59,10 +60,11 @@ export const dppNav: readonly NavItem[] = [
   { label: m["nav.item.today"], icon: DashboardBrowsingIcon, to: '/', exact: true, section: 'main' },
 
   { label: m["nav.item.inbox"], icon: FileImportIcon, to: '/incoming', count: 'incomingWaiting', section: 'work' },
-  { label: m["nav.item.files"], icon: Folder01Icon, to: '/files', count: 'needsYou', section: 'work', notSearch: { view: ['follow_up', 'kind_complaint'] } },
-  { label: m["nav.item.prosecutions"], icon: GavelIcon, to: '/files', search: { view: 'follow_up' }, section: 'work' },
-  { label: m["nav.item.complaints"], icon: Mail01Icon, to: '/files', search: { view: 'kind_complaint' }, section: 'work' },
+  { label: m["nav.item.files"], icon: Folder01Icon, to: '/files', count: 'needsYou', section: 'work', },
+  { label: m["nav.item.prosecutions"], icon: GavelIcon, to: '/prosecutions', count: 'hearingsToRecord', section: 'work' },
   { label: m["nav.item.calendar"], icon: Calendar03Icon, to: '/calendar', section: 'work' },
+  { label: m["nav.item.advisory"], icon: Message01Icon, to: '/advisory', count: 'adviceOpen', section: 'work' },
+  { label: m["nav.item.complaints"], icon: Mail01Icon, to: '/complaints', count: 'complaintsOpen', section: 'work' },
   { label: m["nav.item.documents"], icon: LegalDocument01Icon, to: '/documents', count: 'draftDocuments', section: 'work' },
   { label: m["nav.item.office"], icon: Building03Icon, to: '/registry', section: 'work' },
   { label: m["nav.item.library"], icon: LibraryIcon, to: '/library' },

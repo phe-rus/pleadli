@@ -270,30 +270,60 @@ struct PrepareInput {
     decision_id: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DocumentListParams {
-    file_id: Option<String>,
-}
-
 async fn prepare_document(State(s): State<AppState>, Json(input): Json<PrepareInput>) -> ApiResult<Document> {
     Ok(Json(documents::prepare(&s.pool, &input.decision_id).await?))
 }
 
-async fn list_documents(State(s): State<AppState>, Query(p): Query<DocumentListParams>) -> ApiResult<Vec<Document>> {
-    Ok(Json(documents::list(&s.pool, p.file_id.as_deref()).await?))
+/// Whether the person signed in may open this paper. A paper is as restricted as the most
+/// restricted record it is about: linking it to another record never opens it up. With nobody
+/// signed in (sign-in off) there is nothing to check.
+async fn may_open_document(s: &AppState, doc: &Document) -> Result<bool, ApiError> {
+    let Some(actor) = s.security.actor() else { return Ok(true) };
+    let set = capabilities::for_actor(&s.pool, s.security.protection(), &actor).await?;
+    let held = documents::matters_held(&s.pool, &actor.id).await.map_err(DomainError::from)?;
+    Ok(documents::may_open(doc, &crate::domain::matters::Viewer { actor: &actor, set: &set }, &|id| held.contains(id)))
+}
+
+/// A paper, if this person may open it. Otherwise the same answer as a paper that is not there.
+pub(crate) async fn open_document(s: &AppState, id: &str) -> Result<Document, ApiError> {
+    let doc = documents::get(&s.pool, id).await?;
+    if may_open_document(s, &doc).await? {
+        Ok(doc)
+    } else {
+        Err(ApiError(StatusCode::FORBIDDEN, "FORBIDDEN", "This paper belongs to a matter you are not given access to.".to_string()))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DocumentScope {
+    file_id: Option<String>,
+    matter_id: Option<String>,
+}
+
+async fn list_documents(State(s): State<AppState>, Query(p): Query<DocumentScope>) -> ApiResult<Vec<Document>> {
+    let mut docs = documents::list(&s.pool, p.file_id.as_deref(), p.matter_id.as_deref()).await?;
+    let mut allowed = Vec::with_capacity(docs.len());
+    for d in docs.drain(..) {
+        if may_open_document(&s, &d).await? {
+            allowed.push(d);
+        }
+    }
+    Ok(Json(allowed))
 }
 
 async fn get_document(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Document> {
-    Ok(Json(documents::get(&s.pool, &id).await?))
+    Ok(Json(open_document(&s, &id).await?))
 }
 
 async fn refresh_document(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<Document> {
+    open_document(&s, &id).await?;
     Ok(Json(documents::refresh(&s.pool, &id).await?))
 }
 
 async fn issue_document(State(s): State<AppState>, Path(id): Path<String>, body: axum::body::Bytes) -> ApiResult<Document> {
     // The body is optional: an empty request issues with the default reference prefix.
+    open_document(&s, &id).await?;
     let input: documents::IssueInput = if body.is_empty() { Default::default() } else { serde_json::from_slice(&body).unwrap_or_default() };
     let actor = s.security.actor();
     let signer = actor.as_ref().map(|a| (a.id.as_str(), a.name.as_str()));
@@ -301,10 +331,19 @@ async fn issue_document(State(s): State<AppState>, Path(id): Path<String>, body:
 }
 
 async fn draft_document(State(s): State<AppState>, Json(input): Json<documents::DraftInput>) -> ApiResult<Document> {
+    // A paper made for a matter is made by someone who may deal with that matter.
+    if let Some(matter_id) = input.matter_id.as_deref() {
+        let (actor, set) = acting(&s).await?;
+        let detail = crate::domain::matters::detail(&s.pool, matter_id, &crate::domain::matters::Viewer { actor: &actor, set: &set }).await?;
+        if !detail.matter.may_handle {
+            return Err(ApiError(StatusCode::FORBIDDEN, "FORBIDDEN", "That one is with a colleague.".to_string()));
+        }
+    }
     Ok(Json(documents::create_draft(&s.pool, input).await?))
 }
 
 async fn update_document_content(State(s): State<AppState>, Path(id): Path<String>, Json(input): Json<documents::ContentInput>) -> ApiResult<Document> {
+    open_document(&s, &id).await?;
     Ok(Json(documents::update_content(&s.pool, &id, input).await?))
 }
 
@@ -358,6 +397,7 @@ async fn set_stamp(State(s): State<AppState>, Json(input): Json<ImageInput>) -> 
 }
 
 async fn discard_document(State(s): State<AppState>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
+    open_document(&s, &id).await?;
     documents::discard(&s.pool, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -366,7 +406,7 @@ async fn discard_document(State(s): State<AppState>, Path(id): Path<String>) -> 
 /// app writes the same bytes to a path the prosecutor picks
 /// (`commands::documents`).
 async fn export_document(State(s): State<AppState>, Path((id, format)): Path<(String, String)>) -> Result<Response, ApiError> {
-    let doc = documents::get(&s.pool, &id).await?;
+    let doc = open_document(&s, &id).await?;
     let (bytes, mime, ext) = export_bytes(&doc, &format)?;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, mime)
@@ -431,7 +471,20 @@ async fn activity(State(s): State<AppState>, Query(p): Query<LimitParams>) -> Ap
 }
 
 async fn get_workload(State(s): State<AppState>) -> ApiResult<Workload> {
-    Ok(Json(workload::workload(&s.pool, s.security.actor().as_ref()).await?))
+    let mut w = workload::workload(&s.pool, s.security.actor().as_ref()).await?;
+    // The count of drafts is the count this person can open from Documents: a draft about a complaint they are not
+    // given is not counted, so the number on Overview and the list it leads to never disagree.
+    let about_matters: Vec<String> = sqlx::query_scalar("SELECT DISTINCT d.id FROM documents d JOIN document_links l ON l.document_id = d.id AND l.matter_id IS NOT NULL WHERE d.status = 'draft'")
+        .fetch_all(&s.pool)
+        .await
+        .map_err(DomainError::from)?;
+    for id in about_matters {
+        let doc = documents::get(&s.pool, &id).await?;
+        if !may_open_document(&s, &doc).await? {
+            w.draft_documents -= 1;
+        }
+    }
+    Ok(Json(w))
 }
 
 /// What every file needs next and whether that is the signed-in person: the one
@@ -992,7 +1045,18 @@ struct Range {
 }
 
 async fn get_calendar(State(s): State<AppState>, Query(r): Query<Range>) -> ApiResult<Vec<CalendarEntry>> {
-    Ok(Json(court::calendar(&s.pool, r.from, r.to).await?))
+    let mut entries = court::calendar(&s.pool, r.from, r.to).await?;
+    // A complaint or a request for advice that has a date is on the diary of those who deal with them.
+    if let Some(actor) = s.security.actor() {
+        let set = capabilities::for_actor(&s.pool, s.security.protection(), &actor).await?;
+        if (crate::domain::matters::Viewer { actor: &actor, set: &set }).may_see() {
+            for m in crate::domain::matters::dated(&s.pool, r.from, r.to).await.map_err(DomainError::from)? {
+                entries.push(CalendarEntry { source: "matter".into(), id: m.id, at: m.due_at, kind: Some(m.kind), title: m.subject, detail: Some(m.reference), file_id: None, file_title: None, file_reference: None });
+            }
+            entries.sort_by_key(|e| e.at);
+        }
+    }
+    Ok(Json(entries))
 }
 
 async fn list_file_items(State(s): State<AppState>, Query(q): Query<FileIdQuery>) -> ApiResult<Vec<FileItem>> {
@@ -1370,6 +1434,17 @@ pub fn router(state: AppState, orchestra: Option<Arc<pleadli_node_core::orchestr
         .route("/documents/{id}", get(get_document).delete(discard_document))
         .route("/documents/{id}/refresh", post(refresh_document))
         .route("/documents/{id}/issue", post(issue_document))
+        .route("/documents/{id}/links", post(office::link_document).delete(office::unlink_document))
+        .route("/matters", get(office::list_matters).post(office::create_matter))
+        .route("/matters/summary", get(office::matters_summary))
+        .route("/matters/{id}", get(office::get_matter).put(office::update_matter))
+        .route("/matters/{id}/assign", post(office::assign_matter))
+        .route("/matters/{id}/actions", post(office::matter_action))
+        .route("/matters/{id}/close", post(office::close_matter))
+        .route("/matters/{id}/reopen", post(office::reopen_matter))
+        .route("/matters/{id}/file", axum::routing::put(office::link_matter_file))
+        .route("/prosecutions", get(office::list_prosecutions))
+        .route("/office/supervision", get(office::supervision_overview))
         .route("/documents/draft", post(draft_document))
         .route("/documents/verify", get(verify_document))
         .route("/prints", post(stamp_paper))
@@ -1609,6 +1684,7 @@ pub async fn serve_dev(router: Router) {
     }
 }
 
+pub mod office;
 pub mod orchestra;
 pub mod records;
 pub mod relay;

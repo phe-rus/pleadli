@@ -129,6 +129,66 @@ mod tests {
         assert_eq!(n, 1);
     }
 
+    /// Migration 0045 relaxes `documents.prosecution_file_id` by rebuilding the table.
+    /// This runs it over a database that already holds history, not a fresh one: papers
+    /// (one issued with its hash, one draft), a decision they follow, a filing that points
+    /// at a paper. Every row, every id and every column must come out the same, in the same
+    /// order, with the foreign keys and the integrity check clean.
+    #[tokio::test]
+    async fn migration_0045_keeps_every_historical_paper_and_relaxes_only_the_file_requirement() {
+        let dir = temp_dir();
+        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(connect_options(&dir.join(DB_FILE))).await.unwrap();
+        let migrator = sqlx::migrate!("./migrations");
+        // The database as every installed copy has it today: everything up to 0044, applied the way the app applies it.
+        let mut history = sqlx::migrate!("./migrations");
+        history.migrations = std::borrow::Cow::Owned(migrator.iter().filter(|m| m.version < 45).cloned().collect());
+        history.run(&pool).await.unwrap();
+
+        sqlx::query("INSERT INTO prosecution_files (id, title, received_at) VALUES ('f1', 'State v. Okello', 1), ('f2', 'State v. Achen', 2)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO decisions (id, prosecution_file_id, decision_type, decided_at) VALUES ('d1', 'f1', 'sanction', 5)").execute(&pool).await.unwrap();
+        for (id, file, kind, title, reference, status, source, hash, issued) in [
+            ("p1", "f1", "charge_sheet", "Charge Sheet", Some("ODPP-2026-0001"), "issued", Some("d1"), Some("abc123"), Some(9_i64)),
+            ("p2", "f1", "directions_to_police", "Directions", None, "draft", None, None, None),
+            ("p3", "f2", "indictment", "Indictment", None, "draft", None, None, None),
+        ] {
+            sqlx::query("INSERT INTO documents (id, prosecution_file_id, kind, title, reference, status, source_decision_id, author, content, content_sha256, prepared_at, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'A. Prosecutor', '{\"office\":\"x\",\"title\":\"t\",\"blocks\":[]}', ?, 7, ?)")
+                .bind(id).bind(file).bind(kind).bind(title).bind(reference).bind(status).bind(source).bind(hash).bind(issued)
+                .execute(&pool).await.unwrap();
+        }
+        sqlx::query("INSERT INTO filings (id, prosecution_file_id, what, court, filed_at, document_id, created_at) VALUES ('fl1', 'f1', 'Charge sheet', 'Chief Magistrate', 10, 'p1', 10)").execute(&pool).await.unwrap();
+
+        let before: Vec<String> =
+            sqlx::query_scalar("SELECT quote(id)||'|'||quote(prosecution_file_id)||'|'||quote(kind)||'|'||quote(title)||'|'||quote(reference)||'|'||quote(status)||'|'||quote(source_decision_id)||'|'||quote(author)||'|'||quote(content)||'|'||quote(content_sha256)||'|'||quote(prepared_at)||'|'||quote(issued_at)||'|'||quote(created_at) FROM documents ORDER BY rowid").fetch_all(&pool).await.unwrap();
+        assert_eq!(before.len(), 3);
+
+        migrator.run(&pool).await.unwrap();
+
+        let after: Vec<String> =
+            sqlx::query_scalar("SELECT quote(id)||'|'||quote(prosecution_file_id)||'|'||quote(kind)||'|'||quote(title)||'|'||quote(reference)||'|'||quote(status)||'|'||quote(source_decision_id)||'|'||quote(author)||'|'||quote(content)||'|'||quote(content_sha256)||'|'||quote(prepared_at)||'|'||quote(issued_at)||'|'||quote(created_at) FROM documents ORDER BY rowid").fetch_all(&pool).await.unwrap();
+        assert_eq!(before, after, "ids, files, contents, hashes, authors, dates and order are untouched");
+        let violations = sqlx::query("PRAGMA foreign_key_check").fetch_all(&pool).await.unwrap();
+        assert!(violations.is_empty(), "no foreign key is broken");
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check").fetch_one(&pool).await.unwrap();
+        assert_eq!(integrity, "ok");
+        let filing_doc: Option<String> = sqlx::query_scalar("SELECT document_id FROM filings WHERE id = 'fl1'").fetch_one(&pool).await.unwrap();
+        assert_eq!(filing_doc.as_deref(), Some("p1"), "a filing still points at its paper");
+        let indexes: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'documents' AND name NOT LIKE 'sqlite_%'").fetch_all(&pool).await.unwrap();
+        for wanted in ["one_document_per_source", "documents_file"] {
+            assert!(indexes.iter().any(|n| n == wanted), "{wanted} was kept");
+        }
+
+        // What is new: a paper with no file is allowed; a link names exactly one record; one source still makes one paper.
+        sqlx::query("INSERT INTO documents (id, kind, title, status, content, prepared_at) VALUES ('p4', 'letter', 'Letter', 'draft', '{}', 11)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO office_matters (id, kind, year, serial, reference, received_at, subject, created_at, updated_at) VALUES ('m1', 'complaint', 2026, 1, 'C/2026/001', 12, 'Delay', 12, 12)").execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO document_links (id, document_id, matter_id, created_at) VALUES ('l1', 'p4', 'm1', 13)").execute(&pool).await.unwrap();
+        assert!(sqlx::query("INSERT INTO document_links (id, document_id, created_at) VALUES ('l2', 'p4', 13)").execute(&pool).await.is_err(), "a link must name a record");
+        assert!(sqlx::query("INSERT INTO document_links (id, document_id, matter_id, prosecution_file_id, created_at) VALUES ('l3', 'p4', 'm1', 'f1', 13)").execute(&pool).await.is_err(), "a link names one record, not two");
+        assert!(sqlx::query("INSERT INTO document_links (id, document_id, matter_id, created_at) VALUES ('l4', 'p4', 'nope', 13)").execute(&pool).await.is_err(), "the record must exist");
+        assert!(sqlx::query("INSERT INTO document_links (id, document_id, matter_id, created_at) VALUES ('l5', 'p4', 'm1', 13)").execute(&pool).await.is_err(), "no duplicate link");
+        assert!(sqlx::query("INSERT INTO documents (id, prosecution_file_id, kind, title, status, source_decision_id, content, prepared_at) VALUES ('p5', 'f1', 'charge_sheet', 'Again', 'draft', 'd1', '{}', 14)").execute(&pool).await.is_err(), "one paper per decision and kind, as before");
+        pool.close().await;
+    }
+
     #[tokio::test]
     async fn an_encrypted_database_without_its_key_starts_in_recovery_and_is_not_re_keyed() {
         let dir = temp_dir();

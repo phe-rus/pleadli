@@ -3,7 +3,7 @@ import * as z from 'zod'
 /** One thing owed on a file. A file can owe several at once: a paper to
  * prepare, a hearing tomorrow, a task for a colleague. */
 export const obligationSchema = z.object({
-  kind: z.enum(['allocate', 'read', 'decide', 'director_decision', 'prepare', 'send', 'police_reply', 'hearing', 'time_limit', 'task']),
+  kind: z.enum(['allocate', 'read', 'decide', 'director_decision', 'prepare', 'send', 'police_reply', 'hearing', 'record_hearing', 'time_limit', 'task']),
   dueAt: z.number().nullable(),
   overdue: z.boolean(),
   mine: z.boolean(),

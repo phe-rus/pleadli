@@ -397,7 +397,14 @@
     "sign_draw_new": "Chora saini mpya",
     "sign_keep": "Ihifadhi pia kama saini yangu",
     "office_records": "Kumbukumbu za ofisi",
-    "papers_view": "Nyaraka"
+    "papers_view": "Nyaraka",
+    "office_paper": "Hati ya ofisi, si sehemu ya jalada lolote",
+    "office": {
+      "new": "Hati mpya ya ofisi",
+      "pick": "Hati ipi?",
+      "pick_for_matter": "Kwa {reference}. Inahifadhiwa na jambo hili na haihitaji jalada la jinai.",
+      "pick_for_office": "Barua, memoranda au maoni yanayomilikiwa na ofisi yenyewe, si jalada lolote."
+    }
   },
   "event": {
     "attachment": "Hati imeambatishwa: {what}",
@@ -859,7 +866,8 @@
       "library": "Maktaba",
       "prosecutions": "Mashtaka",
       "complaints": "Malalamiko",
-      "office": "Ofisi"
+      "office": "Ofisi",
+      "advisory": "Ushauri wa kisheria"
     },
     "section": {
       "files": "Majalada",
@@ -3104,7 +3112,8 @@
     "take": "Chukua faili hii",
     "taken": "Faili sasa ni yako.",
     "give_failed": "Faili haikuweza kukabidhiwa.",
-    "and_more": "na mengine {count}"
+    "and_more": "na mengine {count}",
+    "ob_record_hearing": "Kusikilizwa kwa kesi bado kurekodiwe"
   },
   "caps": {
     "title": "Nani anaweza kufanya nini na faili",
@@ -3166,5 +3175,184 @@
     "title": "Maktaba",
     "restore_found": "{institution} imepatikana kwenye folda hii: rekodi {records}. Irejeshe kwenye kompyuta hii.",
     "more": "Zaidi"
+  },
+  "matter": {
+    "complaints": {
+      "title": "Malalamiko",
+      "about": "Malalamiko yaliyowasilishwa ofisini kuhusu jinsi jalada lilivyoshughulikiwa, kuchelewa au kuamuliwa. Kila moja inahifadhiwa pamoja na anayelishughulikia, yaliyoandikwa na jinsi lilivyoisha.",
+      "record": "Rekodi malalamiko",
+      "record_about": "Inahitajika tu inahusu nini. Mengine yanaweza kuongezwa yakijulikana.",
+      "empty": "Hakuna malalamiko hapa."
+    },
+    "advice": {
+      "title": "Ushauri wa kisheria",
+      "about": "Maombi ya ushauri wa kisheria kwa ofisi kutoka kwa wapelelezi, ofisi nyingine au taasisi. Kila moja inahifadhiwa pamoja na anayelishughulikia na maoni yaliyotolewa.",
+      "record": "Rekodi ombi la ushauri",
+      "record_about": "Nani aliomba, aliomba nini na jibu linahitajika lini.",
+      "empty": "Hakuna maombi ya ushauri hapa."
+    },
+    "scope": {
+      "mine": "Yangu ({count})",
+      "open": "Yote wazi ({count})",
+      "closed": "Yaliyofungwa ({count})"
+    },
+    "cannot_read": "Rejista hii haikufunguliwa kwako.",
+    "none_closed": "Hakuna kilichofungwa bado.",
+    "unassigned_note": "{count} bado hayajapewa mtu.",
+    "identity_kept": "Utambulisho unahifadhiwa kwa siri",
+    "received_on": "Imepokelewa {date}",
+    "closed": "Imefungwa",
+    "open": "Wazi",
+    "confidential": "Siri",
+    "not_given_out": "Haijagawiwa",
+    "with_you": "Kwako",
+    "with_name": "Kwa {name}",
+    "past_due": "Imepita {date}",
+    "due_on": "Mwisho {date}",
+    "record_failed": "Haikuweza kurekodiwa",
+    "assign_failed": "Haikuweza kugawiwa",
+    "action_failed": "Haikuweza kuhifadhiwa",
+    "close_failed": "Haikuweza kufungwa",
+    "f": {
+      "subject_complaint": "Malalamiko yanahusu nini",
+      "subject_advice": "Ushauri gani unaombwa",
+      "from_role": "Kutoka kwa",
+      "from_name_complaint": "Jina la mtu (likijulikana)",
+      "from_name_advice": "Afisa au ofisi inayoomba",
+      "channel": "Ilivyofika",
+      "received_on": "Imepokelewa tarehe",
+      "confidential_complaint": "Hifadhi kwa siri utambulisho wa aliyewasilisha",
+      "confidential_advice": "Hifadhi ombi hili kwa siri",
+      "confidential_hint": "Ni mkuu wa huduma, aliyepewa na aliyerekodi pekee wataona nyuma yake ni nani.",
+      "more": "Maelezo zaidi",
+      "fewer": "Maelezo machache",
+      "police_station": "Kituo cha polisi",
+      "police_reference": "Kumbukumbu ya polisi",
+      "accused": "Mshukiwa au mshtakiwa",
+      "category": "Aina",
+      "age": "Umri",
+      "sex": "Jinsia",
+      "contact": "Mawasiliano",
+      "due_on": "Jibu linahitajika kabla ya",
+      "details": "Maelezo",
+      "save": "Rekodi",
+      "date": "Tarehe",
+      "name": "Jina",
+      "recorded_by": "Imerekodiwa na",
+      "file": "Jalada lililounganishwa"
+    },
+    "particulars": "Maelezo ya jambo",
+    "identity_withheld_note": "Utambulisho wa aliyewasilisha unahifadhiwa kwa siri. Unaweza kuona kwamba lipo na linahusu nini.",
+    "held_by": "Nani analishughulikia",
+    "give_to": "Mpe",
+    "give_out": "Gawa",
+    "move": "Hamisha kwake",
+    "take": "Lichukue",
+    "papers": "Hati",
+    "papers_none": "Bado hakuna hati iliyoandikwa.",
+    "new_paper": "Hati mpya",
+    "open_paper": "Fungua hati",
+    "record": "Yaliyotokea",
+    "what_happened": "Kilichotokea",
+    "record_placeholder": "Kilichofanywa, kuambiwa au kupokelewa",
+    "put_on_record": "Weka kwenye rekodi",
+    "close_title": "Jinsi lilivyoisha",
+    "how_ended": "Jinsi lilivyoisha",
+    "referred_to": "Imepelekwa kwa",
+    "reasons_required": "Sababu za kutochunguza (inahitajika)",
+    "outcome_note": "Maelezo kuhusu matokeo (hiari)",
+    "told_on": "Mtu aliarifiwa tarehe",
+    "not_told": "Bado haijarekodiwa kuarifiwa",
+    "close": "Funga",
+    "closed_on": "Ilifungwa tarehe",
+    "reopen": "Fungua tena",
+    "outcome_title": "Matokeo",
+    "refusal_in_writing": "Uamuzi wa kutochunguza unapaswa kutolewa kwa mtu kwa maandishi, pamoja na sababu. Bado hakuna barua kwenye rekodi.",
+    "link_file": "Unganisha jalada",
+    "link": "Unganisha",
+    "unlink": "Tenganisha",
+    "no_file": "Hakuna jalada",
+    "loading": "Inapakia",
+    "outcome": {
+      "resolved": "Imetatuliwa",
+      "information_given": "Taarifa imetolewa",
+      "referred_up": "Imepelekwa ofisi ya juu",
+      "referred_out": "Imepelekwa taasisi nyingine",
+      "file_opened": "Jalada limefunguliwa",
+      "not_investigated": "Haitachunguzwa",
+      "withdrawn": "Imeondolewa",
+      "advice_given": "Ushauri umetolewa",
+      "declined": "Imekataliwa"
+    },
+    "action": {
+      "note": "Kumbukumbu",
+      "received": "Imepokelewa",
+      "sent": "Imetumwa",
+      "assigned": "Imegawiwa",
+      "referred": "Imepelekwa",
+      "review_requested": "Mapitio yameombwa",
+      "feedback": "Mtu aliarifiwa",
+      "linked": "Imeunganishwa na jalada",
+      "closed": "Imefungwa",
+      "reopened": "Imefunguliwa tena"
+    },
+    "category": {
+      "decision": "Uamuzi",
+      "delay": "Ucheleweshaji",
+      "conduct": "Mwenendo",
+      "information": "Taarifa",
+      "investigation": "Upelelezi",
+      "charging": "Kuandaa mashtaka",
+      "evidence": "Ushahidi",
+      "other": "Nyingine"
+    },
+    "from": {
+      "victim": "Mwathiriwa au familia",
+      "suspect": "Mshukiwa au mshtakiwa",
+      "public": "Mwananchi",
+      "police": "Polisi",
+      "prosecutor": "Mwendesha mashtaka mwingine",
+      "other_body": "Taasisi nyingine"
+    },
+    "channel": {
+      "letter": "Barua",
+      "oral": "Kwa mdomo",
+      "phone": "Simu",
+      "email": "Barua pepe",
+      "referred": "Imepelekwa na ofisi nyingine"
+    }
+  },
+  "office": {
+    "spread_title": "Jinsi kazi ilivyogawanywa",
+    "unallocated": "majalada hayana anayeyashikilia",
+    "unassigned_complaints": "malalamiko hayajagawiwa",
+    "unassigned_advice": "maombi ya ushauri hayajagawiwa",
+    "to_record": "vikao vya kurekodi",
+    "overdue": "majalada yaliyopita muda",
+    "person": "Mtu",
+    "files": "Majalada",
+    "needing": "Yanamhitaji sasa",
+    "n_overdue": "{count} yamechelewa",
+    "in_court": "Mahakamani",
+    "complaints": "Malalamiko",
+    "advice": "Ushauri"
+  },
+  "prosecutions": {
+    "about": "Majalada {count} mahakamani. Tarehe na matokeo yanatoka kwenye vikao vilivyorekodiwa kwenye kila jalada.",
+    "empty": "Hakuna majalada mahakamani hapa.",
+    "col": {
+      "next": "Kikao kijacho",
+      "last": "Kikao cha mwisho",
+      "adjourned": "Kuahirishwa",
+      "owed": ""
+    },
+    "no_date": "Hakuna tarehe",
+    "soon": "Karibuni",
+    "nothing_yet": "Bado hakuna kilichorekodiwa",
+    "to_record": "{count} za kurekodi",
+    "to_record_note": "Vikao {count} vimefika na hakuna kilichorekodiwa. Vinaonyeshwa kama vya kurekodi, si kama vimefanyika.",
+    "adjourned": "Mara {count}, {ours} na upande wa mashtaka",
+    "unserved": "Mashahidi {count} hawajapelekewa wito",
+    "linked": "Maombi au rufaa {count} zimefunguliwa"
   }
 }

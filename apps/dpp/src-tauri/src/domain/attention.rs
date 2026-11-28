@@ -98,6 +98,9 @@ pub enum Kind {
     Send,
     PoliceReply,
     Hearing,
+    /// A hearing has come and nothing has been recorded about it. A date
+    /// passing is never taken for the hearing having been attended or ended.
+    RecordHearing,
     TimeLimit,
     Task,
 }
@@ -221,8 +224,10 @@ pub struct TaskDue {
 /// Dated and assigned things beyond the stage: hearings, time limits, tasks.
 #[derive(Debug, Clone, Default)]
 pub struct Extras {
-    /// Start times of hearings from a day ago onward, earliest first.
+    /// Start times of hearings still to come, earliest first.
     pub hearings: Vec<i64>,
+    /// Start times of hearings that have started with no outcome recorded.
+    pub to_record: Vec<i64>,
     pub limits: Vec<Limit>,
     pub tasks: Vec<TaskDue>,
 }
@@ -373,7 +378,10 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
     // holds the file; the first one after that is listed so it is not forgotten,
     // but is nobody's yet.
     let mut listed_later = false;
-    for &h in extras.hearings.iter().filter(|h| **h >= now - DAY_MS) {
+    for &h in extras.to_record.iter() {
+        owed.push(Obligation { kind: Kind::RecordHearing, due_at: Some(h), overdue: false, mine: does_work, detail: None });
+    }
+    for &h in extras.hearings.iter() {
         let near = h <= now + notice_ms;
         if near {
             owed.push(Obligation { kind: Kind::Hearing, due_at: Some(h), overdue: false, mine: does_work, detail: None });
@@ -462,12 +470,11 @@ const FACTS: &str = "SELECT f.id AS id, f.stage AS stage, f.current_status AS cu
 async fn extras(pool: &SqlitePool, now: i64, only: Option<&str>) -> Result<HashMap<String, Extras>, sqlx::Error> {
     let mut by_file: HashMap<String, Extras> = HashMap::new();
 
-    let hearings: Vec<(String, i64)> = sqlx::query_as("SELECT prosecution_file_id, starts_at FROM hearings WHERE starts_at >= ? ORDER BY starts_at")
-        .bind(now - DAY_MS)
-        .fetch_all(pool)
-        .await?;
+    // Only hearings nothing has been recorded about: one that has an outcome is done with.
+    let hearings: Vec<(String, i64)> = sqlx::query_as("SELECT prosecution_file_id, starts_at FROM hearings WHERE outcome IS NULL ORDER BY starts_at").fetch_all(pool).await?;
     for (file, at) in hearings {
-        by_file.entry(file).or_default().hearings.push(at);
+        let e = by_file.entry(file).or_default();
+        if at >= now { e.hearings.push(at) } else { e.to_record.push(at) }
     }
 
     for c in super::clocks::clocks(pool).await? {
@@ -659,6 +666,7 @@ mod tests {
         let f = facts("prepare", "sanctioned", Some("amy"));
         let e = Extras {
             hearings: vec![NOW + DAY_MS],
+            to_record: vec![],
             limits: vec![Limit { kind: "complaint_reply".into(), due_at: Some(NOW - DAY_MS), overdue: true }],
             tasks: vec![
                 TaskDue { title: "Ask Ben for the exhibit list".into(), assigned_to: Some("ben".into()), due_at: Some(NOW + DAY_MS) },
@@ -797,6 +805,7 @@ pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>
     for o in &n.obligations {
         let word = match o.kind {
             Kind::Hearing => "a hearing is coming up",
+            Kind::RecordHearing => "a hearing is still to be recorded",
             Kind::TimeLimit => "a time limit is running",
             Kind::Task => "a task is open",
             _ => continue,

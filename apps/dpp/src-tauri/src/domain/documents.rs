@@ -16,7 +16,7 @@ use super::{prosecution_files, prosecutor_profile};
 #[derive(Debug, FromRow)]
 struct Row {
     id: String,
-    prosecution_file_id: String,
+    prosecution_file_id: Option<String>,
     kind: String,
     title: String,
     reference: Option<String>,
@@ -35,7 +35,10 @@ struct Row {
 #[serde(rename_all = "camelCase")]
 pub struct Document {
     pub id: String,
-    pub prosecution_file_id: String,
+    /// The file it was made on, or none for a paper that belongs to a complaint, a request for advice or the office itself.
+    pub prosecution_file_id: Option<String>,
+    /// Everything it is about, the file it was made on first: what to show where a file's name would be.
+    pub contexts: Vec<Context>,
     pub file_title: String,
     pub file_reference: Option<String>,
     pub kind: String,
@@ -56,9 +59,9 @@ pub struct Document {
 }
 
 const SELECT: &str = "SELECT d.id, d.prosecution_file_id, d.kind, d.title, d.reference, d.status, d.source_decision_id, d.author,
-        d.content, d.content_sha256, d.prepared_at, d.issued_at, f.title AS file_title,
+        d.content, d.content_sha256, d.prepared_at, d.issued_at, COALESCE(f.title, '') AS file_title,
         COALESCE(f.odpp_registration_number, f.police_reference) AS file_reference
-   FROM documents d JOIN prosecution_files f ON f.id = d.prosecution_file_id";
+   FROM documents d LEFT JOIN prosecution_files f ON f.id = d.prosecution_file_id";
 
 pub fn hash(content: &str) -> String {
     format!("{:x}", Sha256::digest(content.as_bytes()))
@@ -73,6 +76,7 @@ fn into_document(row: Row) -> Result<Document, DomainError> {
     Ok(Document {
         id: row.id,
         prosecution_file_id: row.prosecution_file_id,
+        contexts: Vec::new(),
         file_title: row.file_title,
         file_reference: row.file_reference,
         kind: row.kind,
@@ -89,17 +93,125 @@ fn into_document(row: Row) -> Result<Document, DomainError> {
     })
 }
 
-pub async fn get(pool: &SqlitePool, id: &str) -> Result<Document, DomainError> {
-    let row = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!("{SELECT} WHERE d.id = ?"))).bind(id).fetch_optional(pool).await?;
-    into_document(row.ok_or_else(|| DomainError::NotFound("Document not found.".to_string()))?)
+/// One record a paper is about. The database checks every one of these: a file
+/// or a matter that exists, never a free-text name.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Context {
+    /// `file` or `matter`.
+    pub kind: String,
+    pub id: String,
+    pub title: String,
+    pub reference: Option<String>,
+    /// For a matter, `complaint` or `advice`.
+    pub matter_kind: Option<String>,
+    /// A matter that keeps who raised it confidential.
+    pub confidential: bool,
 }
 
-pub async fn list(pool: &SqlitePool, file_id: Option<&str>) -> Result<Vec<Document>, DomainError> {
-    let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!("{SELECT} WHERE (?1 IS NULL OR d.prosecution_file_id = ?1) ORDER BY d.prepared_at DESC, d.rowid DESC")))
+const CONTEXTS: &str = "SELECT l.document_id AS document_id, 'file' AS kind, f.id AS id, f.title AS title, COALESCE(f.odpp_registration_number, f.police_reference) AS reference, NULL AS matter_kind, 0 AS confidential
+   FROM document_links l JOIN prosecution_files f ON f.id = l.prosecution_file_id
+ UNION ALL
+ SELECT l.document_id, 'matter', m.id, m.subject, m.reference, m.kind, m.confidential
+   FROM document_links l JOIN office_matters m ON m.id = l.matter_id";
+
+#[derive(Debug, FromRow)]
+struct LinkRow {
+    document_id: String,
+    #[sqlx(flatten)]
+    context: Context,
+}
+
+/// Puts each paper's contexts on it: the file it was made on, then what it is linked to.
+async fn attach_contexts(pool: &SqlitePool, docs: &mut [Document]) -> Result<(), sqlx::Error> {
+    let links: Vec<LinkRow> = sqlx::query_as(sqlx::AssertSqlSafe(CONTEXTS.to_string())).fetch_all(pool).await?;
+    for d in docs.iter_mut() {
+        if let Some(file_id) = &d.prosecution_file_id {
+            d.contexts.push(Context { kind: "file".into(), id: file_id.clone(), title: d.file_title.clone(), reference: d.file_reference.clone(), matter_kind: None, confidential: false });
+        }
+        for l in links.iter().filter(|l| l.document_id == d.id) {
+            if !d.contexts.iter().any(|c| c.kind == l.context.kind && c.id == l.context.id) {
+                d.contexts.push(l.context.clone());
+            }
+        }
+        // A paper about a matter is shown under the matter's name where a file's name would be.
+        if d.prosecution_file_id.is_none() {
+            if let Some(c) = d.contexts.first() {
+                d.file_title = c.title.clone();
+                d.file_reference = c.reference.clone();
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn get(pool: &SqlitePool, id: &str) -> Result<Document, DomainError> {
+    let row = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!("{SELECT} WHERE d.id = ?"))).bind(id).fetch_optional(pool).await?;
+    let mut docs = [into_document(row.ok_or_else(|| DomainError::NotFound("Document not found.".to_string()))?)?];
+    attach_contexts(pool, &mut docs).await?;
+    let [doc] = docs;
+    Ok(doc)
+}
+
+/// Whether this person may open a paper. A paper is as restricted as the most
+/// restricted record it is about: linking it somewhere else never opens it up.
+pub fn may_open(doc: &Document, v: &super::matters::Viewer<'_>, held_by: &dyn Fn(&str) -> bool) -> bool {
+    let about_matter = doc.contexts.iter().any(|c| c.kind == "matter");
+    if about_matter && !v.may_see() {
+        return false;
+    }
+    doc.contexts.iter().filter(|c| c.kind == "matter" && c.confidential).all(|c| v.actor.is_dpp || held_by(&c.id))
+}
+
+/// The matters this person recorded or was given: the ones whose confidential papers they may open.
+pub async fn matters_held(pool: &SqlitePool, staff_id: &str) -> Result<std::collections::HashSet<String>, sqlx::Error> {
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM office_matters WHERE assigned_to = ?1 OR recorded_by = ?1").bind(staff_id).fetch_all(pool).await?;
+    Ok(ids.into_iter().collect())
+}
+
+pub async fn list(pool: &SqlitePool, file_id: Option<&str>, matter_id: Option<&str>) -> Result<Vec<Document>, DomainError> {
+    let rows = sqlx::query_as::<_, Row>(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE (?1 IS NULL OR d.prosecution_file_id = ?1 OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.prosecution_file_id = ?1))
+            AND (?2 IS NULL OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.matter_id = ?2))
+          ORDER BY d.prepared_at DESC, d.rowid DESC"
+    )))
+    .bind(file_id)
+    .bind(matter_id)
+    .fetch_all(pool)
+    .await?;
+    let mut docs = rows.into_iter().map(into_document).collect::<Result<Vec<_>, _>>()?;
+    attach_contexts(pool, &mut docs).await?;
+    Ok(docs)
+}
+
+/// Relates a paper to one more record, without copying it. Only one of the two is given.
+pub async fn link(pool: &SqlitePool, document_id: &str, file_id: Option<&str>, matter_id: Option<&str>, by: Option<&str>) -> Result<Document, DomainError> {
+    if file_id.is_some() == matter_id.is_some() {
+        return invalid("Link it to a file or to a matter, one at a time.");
+    }
+    get(pool, document_id).await?;
+    if let Some(f) = file_id {
+        prosecution_files::get_prosecution_file(pool, f).await?.ok_or_else(|| DomainError::NotFound("File not found.".to_string()))?;
+    }
+    sqlx::query("INSERT OR IGNORE INTO document_links (id, document_id, prosecution_file_id, matter_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(Uuid::new_v4().to_string())
+        .bind(document_id)
         .bind(file_id)
-        .fetch_all(pool)
-        .await?;
-    rows.into_iter().map(into_document).collect()
+        .bind(matter_id)
+        .bind(by)
+        .bind(chrono::Utc::now().timestamp_millis())
+        .execute(pool)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::Database(_) => DomainError::NotFound("That record was not found.".to_string()),
+            other => other.into(),
+        })?;
+    get(pool, document_id).await
+}
+
+pub async fn unlink(pool: &SqlitePool, document_id: &str, file_id: Option<&str>, matter_id: Option<&str>) -> Result<Document, DomainError> {
+    sqlx::query("DELETE FROM document_links WHERE document_id = ? AND (prosecution_file_id = ?2 OR matter_id = ?3)").bind(document_id).bind(file_id).bind(matter_id).execute(pool).await?;
+    get(pool, document_id).await
 }
 
 async fn decision(pool: &SqlitePool, id: &str) -> Result<Decision, DomainError> {
@@ -184,7 +296,7 @@ pub async fn refresh(pool: &SqlitePool, id: &str) -> Result<Document, DomainErro
     }
     let source = decision(pool, &source_id).await?;
     let act = act_of(pool, &source).await?;
-    let file = prosecution_files::get_prosecution_file(pool, &doc.prosecution_file_id).await?.ok_or_else(|| DomainError::NotFound("File not found.".to_string()))?;
+    let file = prosecution_files::get_prosecution_file(pool, doc.prosecution_file_id.as_deref().unwrap_or_default()).await?.ok_or_else(|| DomainError::NotFound("File not found.".to_string()))?;
     let content = document_builder::build(pool, &doc.kind, &file, &act).await?;
     sqlx::query("UPDATE documents SET content = ?, prepared_at = ? WHERE id = ?")
         .bind(serde_json::to_string(&content).unwrap_or_default())
@@ -282,15 +394,26 @@ pub async fn issue(pool: &SqlitePool, id: &str, input: IssueInput, signer: Optio
     .bind(now.timestamp_millis())
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, Entry::new("document_issued").subject("document", id).file(&doc.prosecution_file_id).detail(format!("{reference}, {}", doc.kind))).await?;
+    let mut entry = Entry::new("document_issued").subject("document", id).detail(format!("{reference}, {}", doc.kind));
+    if let Some(file_id) = doc.prosecution_file_id.as_deref() {
+        entry = entry.file(file_id);
+    }
+    audit::record(&mut tx, entry).await?;
     tx.commit().await?;
+    // Correspondence about a complaint or a request for advice goes on that matter's record.
+    for c in doc.contexts.iter().filter(|c| c.kind == "matter") {
+        super::matters::paper_issued(pool, &c.id, id, &doc.title, &reference, &author).await?;
+    }
     get(pool, id).await
 }
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftInput {
-    pub prosecution_file_id: String,
+    /// The file it is for, or none for a paper about a matter or an office record.
+    pub prosecution_file_id: Option<String>,
+    /// The complaint or request for advice it is about, linked as it is made.
+    pub matter_id: Option<String>,
     pub decision_id: Option<String>,
     pub kind: String,
     pub title: String,
@@ -319,6 +442,9 @@ pub async fn create_draft(pool: &SqlitePool, input: DraftInput) -> Result<Docume
         .bind(chrono::Utc::now().timestamp_millis())
         .execute(pool)
         .await?;
+    if let Some(matter_id) = input.matter_id.as_deref() {
+        link(pool, &id, None, Some(matter_id), None).await?;
+    }
     get(pool, &id).await
 }
 
@@ -374,6 +500,10 @@ pub async fn discard(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
     let doc = get(pool, id).await?;
     ensure_draft(&doc)?;
     sqlx::query("DELETE FROM documents WHERE id = ?").bind(id).execute(pool).await?;
-    audit::log(pool, Entry::new("document_discarded").subject("document", id).file(&doc.prosecution_file_id).detail(doc.kind)).await?;
+    let mut entry = Entry::new("document_discarded").subject("document", id).detail(doc.kind.clone());
+    if let Some(file_id) = doc.prosecution_file_id.as_deref() {
+        entry = entry.file(file_id);
+    }
+    audit::log(pool, entry).await?;
     Ok(())
 }

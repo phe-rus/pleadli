@@ -1,4 +1,5 @@
 import { ChoiceSelect } from '@/components/choice-select'
+import { Supervision } from './supervision'
 import { filesOptions } from '@/features/prosecution-files/queries'
 import { fileReference } from '@/features/prosecution-files/schema'
 import { grantsOptions, useCapabilities } from '@/features/capabilities'
@@ -156,6 +157,8 @@ export function RegisterPage({ register }: { register: RegisterId }) {
           </Button>
         </div>
       </header>
+
+      <Supervision />
 
       <nav role="tablist" className="flex flex-wrap items-center gap-1 border-b border-border/40 print:hidden">
         {registers.map((r) => (

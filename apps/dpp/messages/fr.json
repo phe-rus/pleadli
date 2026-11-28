@@ -397,7 +397,14 @@
     "sign_draw_new": "Dessiner une nouvelle signature",
     "sign_keep": "La garder aussi comme ma signature enregistrée",
     "office_records": "Archives du bureau",
-    "papers_view": "Pièces"
+    "papers_view": "Pièces",
+    "office_paper": "Pièce du bureau, hors de tout dossier",
+    "office": {
+      "new": "Nouvelle pièce du bureau",
+      "pick": "Quelle pièce ?",
+      "pick_for_matter": "Pour {reference}. Elle est conservée avec cette affaire et ne nécessite aucun dossier pénal.",
+      "pick_for_office": "Une lettre, une note ou un avis qui appartient au bureau lui-même, et non à un dossier."
+    }
   },
   "event": {
     "attachment": "Document joint : {what}",
@@ -859,7 +866,8 @@
       "library": "Bibliothèque",
       "prosecutions": "Poursuites",
       "complaints": "Plaintes",
-      "office": "Bureau"
+      "office": "Bureau",
+      "advisory": "Conseils juridiques"
     },
     "section": {
       "files": "Dossiers",
@@ -3104,7 +3112,8 @@
     "take": "Prendre ce dossier",
     "taken": "Le dossier est à vous.",
     "give_failed": "Le dossier n'a pas pu être attribué.",
-    "and_more": "et {count} autre(s)"
+    "and_more": "et {count} autre(s)",
+    "ob_record_hearing": "Une audience reste à consigner"
   },
   "caps": {
     "title": "Qui peut faire quoi avec les dossiers",
@@ -3166,5 +3175,184 @@
     "title": "Bibliothèque",
     "restore_found": "{institution} a été trouvé dans ce dossier : {records} dossiers. Restaurez-le sur cet ordinateur.",
     "more": "Plus"
+  },
+  "matter": {
+    "complaints": {
+      "title": "Plaintes",
+      "about": "Plaintes adressées au bureau sur la manière dont un dossier a été traité, retardé ou décidé. Chacune est conservée avec la personne qui la traite, ce qui a été écrit et l'issue.",
+      "record": "Enregistrer une plainte",
+      "record_about": "Seul l'objet est requis. Le reste peut être ajouté plus tard.",
+      "empty": "Aucune plainte ici."
+    },
+    "advice": {
+      "title": "Conseils juridiques",
+      "about": "Demandes d'avis juridique adressées au bureau par des enquêteurs, d'autres bureaux ou organismes. Chacune est conservée avec la personne qui la traite et l'avis donné.",
+      "record": "Enregistrer une demande d'avis",
+      "record_about": "Qui a demandé, quoi, et pour quand une réponse est souhaitée.",
+      "empty": "Aucune demande d'avis ici."
+    },
+    "scope": {
+      "mine": "Les miens ({count})",
+      "open": "Tous ouverts ({count})",
+      "closed": "Clos ({count})"
+    },
+    "cannot_read": "Ce registre ne vous est pas ouvert.",
+    "none_closed": "Rien de clos pour le moment.",
+    "unassigned_note": "{count} pas encore confiée(s) à quelqu'un.",
+    "identity_kept": "Identité gardée confidentielle",
+    "received_on": "Reçu le {date}",
+    "closed": "Clos",
+    "open": "Ouvert",
+    "confidential": "Confidentiel",
+    "not_given_out": "Pas encore confiée",
+    "with_you": "Chez vous",
+    "with_name": "Chez {name}",
+    "past_due": "Dépassé le {date}",
+    "due_on": "Échéance {date}",
+    "record_failed": "Impossible de l'enregistrer",
+    "assign_failed": "Impossible de la confier",
+    "action_failed": "Impossible d'enregistrer cela",
+    "close_failed": "Impossible de la clore",
+    "f": {
+      "subject_complaint": "Objet de la plainte",
+      "subject_advice": "Quel avis est demandé",
+      "from_role": "De la part de",
+      "from_name_complaint": "Nom de la personne (si connu)",
+      "from_name_advice": "Agent ou bureau demandeur",
+      "channel": "Comment cela est parvenu",
+      "received_on": "Reçu le",
+      "confidential_complaint": "Garder confidentiel l'identité de la personne",
+      "confidential_advice": "Garder cette demande confidentielle",
+      "confidential_hint": "Seuls le chef du service, la personne chargée et celle qui l'a enregistrée verront qui en est l'auteur.",
+      "more": "Plus de détails",
+      "fewer": "Moins de détails",
+      "police_station": "Poste de police",
+      "police_reference": "Référence de police",
+      "accused": "Suspect ou accusé",
+      "category": "Nature",
+      "age": "Âge",
+      "sex": "Sexe",
+      "contact": "Contact",
+      "due_on": "Réponse souhaitée avant le",
+      "details": "Détails",
+      "save": "Enregistrer",
+      "date": "Date",
+      "name": "Nom",
+      "recorded_by": "Enregistré par",
+      "file": "Dossier lié"
+    },
+    "particulars": "Renseignements",
+    "identity_withheld_note": "L'identité de l'auteur est gardée confidentielle. Vous voyez qu'elle existe et son objet.",
+    "held_by": "Qui s'en occupe",
+    "give_to": "Confier à",
+    "give_out": "Confier",
+    "move": "Transférer",
+    "take": "La prendre",
+    "papers": "Pièces",
+    "papers_none": "Aucune pièce rédigée pour l'instant.",
+    "new_paper": "Nouvelle pièce",
+    "open_paper": "Ouvrir la pièce",
+    "record": "Ce qui a été fait",
+    "what_happened": "Ce qui s’est passé",
+    "record_placeholder": "Ce qui a été fait, dit ou reçu",
+    "put_on_record": "Consigner",
+    "close_title": "Issue",
+    "how_ended": "Issue",
+    "referred_to": "Transmis à",
+    "reasons_required": "Les motifs de la non-instruction (obligatoire)",
+    "outcome_note": "Une note sur l'issue (facultatif)",
+    "told_on": "La personne a été informée le",
+    "not_told": "Pas encore consigné comme informé",
+    "close": "Clore",
+    "closed_on": "Clos le",
+    "reopen": "Rouvrir",
+    "outcome_title": "Issue",
+    "refusal_in_writing": "Une décision de ne pas instruire doit être communiquée par écrit, avec motifs. Aucune lettre n'est encore consignée.",
+    "link_file": "Lier un dossier",
+    "link": "Lier",
+    "unlink": "Délier",
+    "no_file": "Aucun dossier",
+    "loading": "Chargement",
+    "outcome": {
+      "resolved": "Réglée",
+      "information_given": "Information donnée",
+      "referred_up": "Transmise au bureau supérieur",
+      "referred_out": "Transmise à un autre organisme",
+      "file_opened": "Un dossier a été ouvert",
+      "not_investigated": "Ne sera pas instruite",
+      "withdrawn": "Retirée",
+      "advice_given": "Avis donné",
+      "declined": "Refusée"
+    },
+    "action": {
+      "note": "Note",
+      "received": "Reçu",
+      "sent": "Envoyé",
+      "assigned": "Confiée",
+      "referred": "Transmise",
+      "review_requested": "Réexamen demandé",
+      "feedback": "La personne a été informée",
+      "linked": "Liée à un dossier",
+      "closed": "Clos",
+      "reopened": "Rouvert"
+    },
+    "category": {
+      "decision": "Une décision",
+      "delay": "Retard",
+      "conduct": "Conduite",
+      "information": "Information",
+      "investigation": "Enquête",
+      "charging": "Qualification",
+      "evidence": "Preuves",
+      "other": "Autre"
+    },
+    "from": {
+      "victim": "Victime ou famille",
+      "suspect": "Suspect ou accusé",
+      "public": "Particulier",
+      "police": "Police",
+      "prosecutor": "Autre magistrat du parquet",
+      "other_body": "Autre organisme"
+    },
+    "channel": {
+      "letter": "Lettre",
+      "oral": "En personne",
+      "phone": "Téléphone",
+      "email": "Courriel",
+      "referred": "Transmis par un autre bureau"
+    }
+  },
+  "office": {
+    "spread_title": "Répartition du travail",
+    "unallocated": "dossiers sans titulaire",
+    "unassigned_complaints": "plaintes non confiées",
+    "unassigned_advice": "demandes d'avis non confiées",
+    "to_record": "audiences à consigner",
+    "overdue": "dossiers hors délai",
+    "person": "Personne",
+    "files": "Dossiers",
+    "needing": "Les attendent",
+    "n_overdue": "{count} en retard",
+    "in_court": "Devant le tribunal",
+    "complaints": "Plaintes",
+    "advice": "Avis"
+  },
+  "prosecutions": {
+    "about": "{count} dossiers devant un tribunal. Les dates et issues viennent des audiences consignées sur chaque dossier.",
+    "empty": "Aucun dossier devant un tribunal ici.",
+    "col": {
+      "next": "Prochaine audience",
+      "last": "Dernière audience",
+      "adjourned": "Renvois",
+      "owed": ""
+    },
+    "no_date": "Aucune date fixée",
+    "soon": "Bientôt",
+    "nothing_yet": "Rien de consigné pour l'instant",
+    "to_record": "{count} à consigner",
+    "to_record_note": "{count} audiences ont eu lieu sans rien de consigné. Elles sont indiquées à consigner, non comme tenues.",
+    "adjourned": "{count} fois, dont {ours} à la demande du parquet",
+    "unserved": "{count} témoins non cités",
+    "linked": "{count} requêtes ou recours en cours"
   }
 }

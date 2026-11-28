@@ -257,6 +257,7 @@ pub async fn activity(pool: &SqlitePool, file_id: Option<&str>, limit: i64) -> R
               FROM directions x WHERE x.responded_at IS NOT NULL
             UNION ALL
             SELECT 'document_issued', g.id, g.prosecution_file_id, g.issued_at, g.title, g.reference FROM documents g WHERE g.issued_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = g.id AND l.matter_id IS NOT NULL)
             UNION ALL
             SELECT 'attachment_added', a.id, a.entity_id, a.created_at, a.file_name, a.mime_type
               FROM attachments a WHERE a.entity_type = 'prosecution_file'

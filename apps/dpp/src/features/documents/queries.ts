@@ -1,8 +1,8 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createDraft, discardDocument, getDocument, getSeals, issueDocument, listDocuments, prepareDocument, refreshDocument, saveContent, setSignature, setStamp } from './data'
 
-export const documentsOptions = (fileId?: string) => queryOptions({ queryKey: ['documents', 'list', fileId ?? 'all'] as const, queryFn: () => listDocuments(fileId) })
-export const useDocuments = (fileId?: string) => useSuspenseQuery(documentsOptions(fileId))
+export const documentsOptions = (fileId?: string, matterId?: string) => queryOptions({ queryKey: ['documents', 'list', fileId ?? 'all', matterId ?? 'any'] as const, queryFn: () => listDocuments(fileId, matterId) })
+export const useDocuments = (fileId?: string, matterId?: string) => useSuspenseQuery(documentsOptions(fileId, matterId))
 
 export const documentOptions = (id: string) => queryOptions({ queryKey: ['documents', 'detail', id] as const, queryFn: () => getDocument(id) })
 export const useDocument = (id: string) => useSuspenseQuery(documentOptions(id))

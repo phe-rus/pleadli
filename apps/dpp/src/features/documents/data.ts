@@ -4,8 +4,8 @@ import * as m from '@/paraglide/messages'
 import { api, devExportUrl, seg } from '@/lib/api'
 import { documentSchema, type DocumentContent, type ExportFormat } from './schema'
 
-export async function listDocuments(fileId?: string) {
-  return z.array(documentSchema).parse(await api('GET', '/api/documents', { query: { fileId } }))
+export async function listDocuments(fileId?: string, matterId?: string) {
+  return z.array(documentSchema).parse(await api('GET', '/api/documents', { query: { fileId, matterId } }))
 }
 
 export async function getDocument(id: string) {
@@ -27,7 +27,7 @@ export async function issueDocument({ id, prefix }: { id: string; prefix?: strin
 }
 
 /** A draft made on the screen from a country template. */
-export async function createDraft(input: { prosecutionFileId: string; decisionId: string | null; kind: string; title: string; content: DocumentContent }) {
+export async function createDraft(input: { prosecutionFileId?: string | null; matterId?: string | null; decisionId: string | null; kind: string; title: string; content: DocumentContent }) {
   return documentSchema.parse(await api('POST', '/api/documents/draft', { body: input }))
 }
 

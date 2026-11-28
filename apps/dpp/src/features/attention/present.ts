@@ -30,5 +30,5 @@ export const obligationLabel = (o: Pick<Obligation, 'kind' | 'detail'>) => {
     return named ? named() : m['attn.ob_time_limit']()
   }
   if (o.kind === 'task') return o.detail || m['attn.ob_task']()
-  return ({ allocate: m['attn.ob_allocate'], read: m['attn.ob_read'], decide: m['attn.ob_decide'], director_decision: m['attn.ob_director_decision'], prepare: m['attn.ob_prepare'], send: m['attn.ob_send'], police_reply: m['attn.ob_police_reply'], hearing: m['attn.ob_hearing'] })[o.kind]()
+  return ({ allocate: m['attn.ob_allocate'], read: m['attn.ob_read'], decide: m['attn.ob_decide'], director_decision: m['attn.ob_director_decision'], prepare: m['attn.ob_prepare'], send: m['attn.ob_send'], police_reply: m['attn.ob_police_reply'], hearing: m['attn.ob_hearing'], record_hearing: m['attn.ob_record_hearing'] })[o.kind]()
 }

@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@pleadli/ui/dropdown-menu'
 import { formatDate } from '@/lib/dates'
 import { Tag } from '@/components/status-tag'
-import { decisionTypeLabel, useDecisionsForFile } from '@/features/decisions'
+import { decisionsForFileOptions, decisionTypeLabel } from '@/features/decisions'
 import { ApiError } from '@/lib/api'
 import { ArrowLeft01Icon, ArrowRight01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -21,7 +21,7 @@ import type { DocumentContent } from './schema'
 import { assistContext } from '@/features/assist/context'
 import { api } from '@/lib/api'
 import { serviceNames } from '@/lib/jurisdiction'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import * as m from '@/paraglide/messages'
 
@@ -106,7 +106,8 @@ function SignSheet({ open, onOpenChange, onSign }: { open: boolean; onOpenChange
 export function DocumentReader({ id, embedded = false, links }: { id: string; embedded?: boolean; links?: { related?: PaperLink[]; citedBy?: PaperLink[] } }) {
   const { data: doc } = useDocument(id)
   const { data: all } = useDocuments()
-  const { data: decisions } = useDecisionsForFile(doc.prosecutionFileId)
+  // A paper about a complaint, a request for advice or the office itself has no file, so no decisions.
+  const { data: decisions = [] } = useQuery({ ...decisionsForFileOptions(doc.prosecutionFileId ?? ''), enabled: !!doc.prosecutionFileId })
   const navigate = useNavigate()
   const refresh = useRefreshDocument()
   const issue = useIssueDocument()
@@ -137,7 +138,7 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
       const before = doc.content.blocks.slice(Math.max(0, index - 3), index).map((b) => ('text' in b ? b.text : '')).join('\n')
       const current = doc.content.blocks[index]
       const ask = `Write the paragraph of "${doc.content.title}" that comes after:\n${before}\n\nWhat is there now: ${'text' in current ? current.text : ''}\n\nWrite it in ${doc.content.lang === 'fr' ? 'French' : doc.content.lang === 'sw' ? 'Swahili' : 'English'}, in the formal style of this document, from the facts of the file only. Reply with the paragraph text alone.`
-      const reply = await api('POST', '/api/assist/chat', { body: { messages: [{ role: 'user', content: ask }], fileId: doc.prosecutionFileId, place: 'a document being drafted', context: assistContext(doc.prosecutionFileId), model: assistModel() || undefined } })
+      const reply = await api('POST', '/api/assist/chat', { body: { messages: [{ role: 'user', content: ask }], fileId: doc.prosecutionFileId ?? undefined, place: 'a document being drafted', context: assistContext(doc.prosecutionFileId), model: assistModel() || undefined } })
       const text = String((reply as { text?: string }).text ?? '').trim()
       if (text) change({ ...doc.content, blocks: doc.content.blocks.map((b, i) => (i === index && b.type === 'paragraph' ? { ...b, text } : b)) })
     } catch (e) {
@@ -183,10 +184,25 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
             </div>
             <p>
               {doc.reference ? `${doc.reference}. ` : `${m["doc.not_issued"]()} `}
-              <Link to="/files/$fileId" params={{ fileId: doc.prosecutionFileId }} className="text-foreground">
-                {doc.fileTitle}
-              </Link>
-              {doc.fileReference ? `, ${doc.fileReference}` : ''}
+              {doc.contexts.length === 0 ? (
+                m["doc.office_paper"]()
+              ) : (
+                doc.contexts.map((c, i) => (
+                  <span key={`${c.kind}-${c.id}`}>
+                    {i > 0 ? '; ' : ''}
+                    {c.kind === 'file' ? (
+                      <Link to="/files/$fileId" params={{ fileId: c.id }} className="text-foreground">
+                        {c.title}
+                      </Link>
+                    ) : (
+                      <Link to={c.matterKind === 'advice' ? '/advisory' : '/complaints'} search={{ open: c.id }} className="text-foreground">
+                        {c.reference ?? c.title}
+                      </Link>
+                    )}
+                    {c.kind === 'file' && c.reference ? `, ${c.reference}` : ''}
+                  </span>
+                ))
+              )}
             </p>
           </div>
           <div className="page-actions">
@@ -346,7 +362,7 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
           ]}
           details={[
             { label: m["paper.detail.reference"](), value: doc.reference ?? m["doc.not_issued"](), copy: doc.reference ?? undefined },
-            { label: m["paper.detail.file"](), value: `${doc.fileTitle}${doc.fileReference ? `, ${doc.fileReference}` : ''}` },
+            { label: m["paper.detail.file"](), value: doc.contexts.length ? doc.contexts.map((c) => `${c.title}${c.reference ? `, ${c.reference}` : ''}`).join('; ') : m["doc.office_paper"]() },
             { label: m["paper.detail.status"](), value: draft ? m["doc.draft"]() : m["doc.issued"]() },
             { label: m["doc.prepared_from"](), value: source ? `${decisionTypeLabel(source.decisionType)}, ${formatDate(source.decidedAt)}` : m["doc.from_template"]() },
             { label: draft ? m["doc.last_prepared"]() : m["doc.issued"](), value: formatDate(draft ? doc.preparedAt : (doc.issuedAt ?? doc.preparedAt), 'datetime') },

@@ -293,7 +293,7 @@ pub async fn filing_sheet(pool: &SqlitePool, file_id: &str, court_level: &str, c
     let content = DocumentContent { office: OFFICE.to_string(), title: "Filing sheet".to_string(), blocks, ..Default::default() };
     super::documents::create_draft(
         pool,
-        super::documents::DraftInput { prosecution_file_id: file_id.to_string(), decision_id: None, kind: "filing_sheet".to_string(), title: "Filing sheet".to_string(), content },
+        super::documents::DraftInput { prosecution_file_id: Some(file_id.to_string()), matter_id: None, decision_id: None, kind: "filing_sheet".to_string(), title: "Filing sheet".to_string(), content },
     )
     .await
 }

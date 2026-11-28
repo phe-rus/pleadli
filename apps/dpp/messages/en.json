@@ -397,7 +397,14 @@
     "sign_draw_new": "Draw a new signature",
     "sign_keep": "Also keep it as my saved signature",
     "office_records": "Office records",
-    "papers_view": "Papers"
+    "papers_view": "Papers",
+    "office_paper": "Office paper, not part of any file",
+    "office": {
+      "new": "New office paper",
+      "pick": "Which paper?",
+      "pick_for_matter": "For {reference}. It is kept with this matter and needs no criminal file.",
+      "pick_for_office": "A letter, memorandum or opinion that belongs to the office itself, not to any file."
+    }
   },
   "event": {
     "attachment": "Document attached: {what}",
@@ -859,7 +866,8 @@
       "library": "Library",
       "prosecutions": "Prosecutions",
       "complaints": "Complaints",
-      "office": "Office"
+      "office": "Office",
+      "advisory": "Legal advisory"
     },
     "section": {
       "files": "Files",
@@ -3104,7 +3112,8 @@
     "take": "Take this file",
     "taken": "The file is yours now.",
     "give_failed": "The file could not be given out.",
-    "and_more": "and {count} more"
+    "and_more": "and {count} more",
+    "ob_record_hearing": "A hearing is still to be recorded"
   },
   "caps": {
     "title": "Who can do what with files",
@@ -3166,5 +3175,184 @@
     "title": "Library",
     "restore_found": "{institution} was found in this folder: {records} records. Restore it on this computer.",
     "more": "More"
+  },
+  "matter": {
+    "complaints": {
+      "title": "Complaints",
+      "about": "Complaints made to the office about how a file was handled, delayed or decided. Each is kept with who has it, what was written and how it ended.",
+      "record": "Record a complaint",
+      "record_about": "Only what it is about is needed. The rest can be added when it is known.",
+      "empty": "No complaints here."
+    },
+    "advice": {
+      "title": "Legal advisory",
+      "about": "Requests to the office for legal advice, from investigators, other offices or bodies. Each is kept with who has it and the opinion given.",
+      "record": "Record a request for advice",
+      "record_about": "Who asked, what they asked and when an answer is wanted.",
+      "empty": "No requests for advice here."
+    },
+    "scope": {
+      "mine": "Mine ({count})",
+      "open": "All open ({count})",
+      "closed": "Closed ({count})"
+    },
+    "cannot_read": "This register is not open to you.",
+    "none_closed": "Nothing closed yet.",
+    "unassigned_note": "{count} not yet given to anyone.",
+    "identity_kept": "Identity kept confidential",
+    "received_on": "Received {date}",
+    "closed": "Closed",
+    "open": "Open",
+    "confidential": "Confidential",
+    "not_given_out": "Not given out",
+    "with_you": "With you",
+    "with_name": "With {name}",
+    "past_due": "Past {date}",
+    "due_on": "Due {date}",
+    "record_failed": "Could not record it",
+    "assign_failed": "Could not give it out",
+    "action_failed": "Could not save that",
+    "close_failed": "Could not close it",
+    "f": {
+      "subject_complaint": "What the complaint is about",
+      "subject_advice": "What advice is asked",
+      "from_role": "From",
+      "from_name_complaint": "Name of the person (if known)",
+      "from_name_advice": "Officer or office asking",
+      "channel": "How it came",
+      "received_on": "Received on",
+      "confidential_complaint": "Keep who raised this confidential",
+      "confidential_advice": "Keep this request confidential",
+      "confidential_hint": "Only the head of the service, the person it is given to and the one who recorded it will see who is behind it.",
+      "more": "More details",
+      "fewer": "Fewer details",
+      "police_station": "Police station",
+      "police_reference": "Police reference",
+      "accused": "Suspect or accused",
+      "category": "Kind",
+      "age": "Age",
+      "sex": "Sex",
+      "contact": "Contact",
+      "due_on": "Answer wanted by",
+      "details": "Details",
+      "save": "Record",
+      "date": "Date",
+      "name": "Name",
+      "recorded_by": "Recorded by",
+      "file": "Linked file"
+    },
+    "particulars": "Particulars",
+    "identity_withheld_note": "Who raised this is kept confidential. You can see that it exists and what it is about.",
+    "held_by": "Who has it",
+    "give_to": "Give to",
+    "give_out": "Give out",
+    "move": "Move to them",
+    "take": "Take it",
+    "papers": "Papers",
+    "papers_none": "No paper written on this yet.",
+    "new_paper": "New paper",
+    "open_paper": "Open the paper",
+    "record": "What has happened",
+    "what_happened": "What happened",
+    "record_placeholder": "What was done, said or received",
+    "put_on_record": "Put on record",
+    "close_title": "How it ended",
+    "how_ended": "How it ended",
+    "referred_to": "Referred to",
+    "reasons_required": "The reasons for not investigating (required)",
+    "outcome_note": "A note on the outcome (optional)",
+    "told_on": "The person was told on",
+    "not_told": "Not yet recorded as told",
+    "close": "Close",
+    "closed_on": "Closed on",
+    "reopen": "Reopen",
+    "outcome_title": "Outcome",
+    "refusal_in_writing": "A decision not to investigate should be given to the person in writing, with reasons. No letter is on this record yet.",
+    "link_file": "Link a file",
+    "link": "Link",
+    "unlink": "Unlink",
+    "no_file": "No file",
+    "loading": "Loading",
+    "outcome": {
+      "resolved": "Resolved",
+      "information_given": "Information given",
+      "referred_up": "Referred to a higher office",
+      "referred_out": "Referred to another body",
+      "file_opened": "A file was opened",
+      "not_investigated": "Will not be investigated",
+      "withdrawn": "Withdrawn",
+      "advice_given": "Advice given",
+      "declined": "Declined"
+    },
+    "action": {
+      "note": "Note",
+      "received": "Received",
+      "sent": "Sent",
+      "assigned": "Given out",
+      "referred": "Referred",
+      "review_requested": "Review asked for",
+      "feedback": "The person was told",
+      "linked": "Linked to a file",
+      "closed": "Closed",
+      "reopened": "Reopened"
+    },
+    "category": {
+      "decision": "A decision",
+      "delay": "Delay",
+      "conduct": "Conduct",
+      "information": "Information",
+      "investigation": "Investigation",
+      "charging": "Charging",
+      "evidence": "Evidence",
+      "other": "Other"
+    },
+    "from": {
+      "victim": "Victim or family",
+      "suspect": "Suspect or accused",
+      "public": "Member of the public",
+      "police": "Police",
+      "prosecutor": "Another prosecutor",
+      "other_body": "Another body"
+    },
+    "channel": {
+      "letter": "Letter",
+      "oral": "In person",
+      "phone": "Telephone",
+      "email": "Email",
+      "referred": "Referred by another office"
+    }
+  },
+  "office": {
+    "spread_title": "How the work is spread",
+    "unallocated": "files nobody holds",
+    "unassigned_complaints": "complaints not given out",
+    "unassigned_advice": "requests for advice not given out",
+    "to_record": "hearings to record",
+    "overdue": "files past a limit",
+    "person": "Person",
+    "files": "Files",
+    "needing": "Need them now",
+    "n_overdue": "{count} late",
+    "in_court": "Before court",
+    "complaints": "Complaints",
+    "advice": "Advice"
+  },
+  "prosecutions": {
+    "about": "{count} files before a court. Dates and outcomes come from the hearings recorded on each file.",
+    "empty": "No files before a court here.",
+    "col": {
+      "next": "Next hearing",
+      "last": "Last hearing",
+      "adjourned": "Adjournments",
+      "owed": ""
+    },
+    "no_date": "No date fixed",
+    "soon": "Soon",
+    "nothing_yet": "Nothing recorded yet",
+    "to_record": "{count} to record",
+    "to_record_note": "{count} hearings have come and have nothing recorded. They are shown as to record, not as held.",
+    "adjourned": "{count} times, {ours} by the prosecution",
+    "unserved": "{count} witnesses not served",
+    "linked": "{count} applications or appeals open"
   }
 }

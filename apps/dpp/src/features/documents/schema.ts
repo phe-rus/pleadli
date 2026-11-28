@@ -1,6 +1,7 @@
 import * as m from '@/paraglide/messages'
 import * as z from 'zod'
 import { templatesFor } from '@/features/templates'
+import { officeLang, officeTemplates } from '@/features/templates/office'
 import { activeJurisdiction } from '@/lib/jurisdiction'
 
 const field = z.object({ label: z.string(), value: z.string() })
@@ -18,7 +19,10 @@ export type Block = z.infer<typeof blockSchema>
 
 export const documentSchema = z.object({
   id: z.string(),
-  prosecutionFileId: z.string(),
+  /** The file the paper was made on; none for a paper about a matter or an office record. */
+  prosecutionFileId: z.string().nullable(),
+  /** Everything the paper is about, the file it was made on first. */
+  contexts: z.array(z.object({ kind: z.enum(["file", "matter"]), id: z.string(), title: z.string(), reference: z.string().nullable(), matterKind: z.string().nullable(), confidential: z.boolean() })).catch([]),
   fileTitle: z.string(),
   fileReference: z.string().nullable(),
   kind: z.string(),
@@ -57,7 +61,7 @@ export const documentKinds = [
 
 export function documentKindLabel(kind: string) {
   // A document from a template takes its title in the office's country.
-  return documentKinds.find((k) => k.id === kind)?.label ?? templatesFor(activeJurisdiction()).find((t) => t.id === kind)?.title ?? kind
+  return documentKinds.find((k) => k.id === kind)?.label ?? templatesFor(activeJurisdiction()).find((t) => t.id === kind)?.title ?? officeTemplates.find((t) => t.id === kind)?.title[officeLang(activeJurisdiction())] ?? kind
 }
 
 /** The decisions that produce a document (server: `kind_for`). */

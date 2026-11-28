@@ -8,7 +8,7 @@ export const Route = createFileRoute('/_public/documents/$documentId')({
     const doc = await queryClient.query({ ...documentOptions(params.documentId), staleTime: 'static' })
     await Promise.all([
       queryClient.query({ ...documentsOptions(), staleTime: 'static' }),
-      queryClient.query({ ...decisionsForFileOptions(doc.prosecutionFileId), staleTime: 'static' }),
+      doc.prosecutionFileId ? queryClient.query({ ...decisionsForFileOptions(doc.prosecutionFileId), staleTime: 'static' }) : Promise.resolve(),
     ])
   },
   component: RouteComponent,

@@ -7,6 +7,8 @@ import { useBrand } from '@/features/installation'
 import { PersonForm } from '@/features/people'
 import { lockNow, useSecurityStatus } from '@/features/security'
 import { workloadOptions } from '@/features/workload'
+import { matterSummaryOptions } from '@/features/matters/queries'
+import { prosecutionsOptions } from '@/features/prosecutions/queries'
 import { serviceNames, productName } from '@/lib/jurisdiction'
 import { FolderViewIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { NavModel, NavRow, QuickAddItem, ShellConfig, ShellLabels } from '@pleadli/shell'
@@ -75,10 +77,21 @@ const useNav = (): NavModel => {
 /** Open work is counted; what is closed is not, as a Mac counts unread mail and not the archive. */
 const useCounts = () => {
   const { data: workload } = useQuery(workloadOptions())
+  const { data: matters } = useQuery(matterSummaryOptions())
+  const { data: proceedings } = useQuery(prosecutionsOptions())
   const out: Record<string, { value: number }> = {}
   if (!workload) return out
   for (const item of dppNav) {
-    if (item.count) out[idOf(item)] = { value: item.count === 'thresholdDue' ? workload.thresholdReviews.length : item.count === 'needsYou' ? workload.needsYou.total : workload[item.count] }
+    if (!item.count) continue
+    // What is the person's own is counted; a register with nothing of theirs shows no number rather than the whole office's.
+    const value =
+      item.count === 'thresholdDue' ? workload.thresholdReviews.length
+      : item.count === 'needsYou' ? workload.needsYou.total
+      : item.count === 'complaintsOpen' ? matters?.complaintsMine ?? 0
+      : item.count === 'adviceOpen' ? matters?.adviceMine ?? 0
+      : item.count === 'hearingsToRecord' ? (proceedings ?? []).reduce((n, p) => n + p.toRecord, 0)
+      : workload[item.count]
+    out[idOf(item)] = { value }
   }
   return out
 }

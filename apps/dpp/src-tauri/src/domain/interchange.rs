@@ -810,11 +810,11 @@ pub async fn prepare_decision_notice(pool: &SqlitePool, decision_id: &str) -> Re
     };
 
     let act_ids: Vec<&str> = act.iter().map(|d| d.id.as_str()).collect();
-    let issued: Vec<(String, String, Option<String>, Option<i64>, Option<String>, String)> = sqlx::query_as("SELECT kind, title, reference, issued_at, author, content FROM documents WHERE prosecution_file_id = ? AND status = 'issued' ORDER BY issued_at")
+    let issued: Vec<(String, String, Option<String>, Option<i64>, Option<String>, String)> = sqlx::query_as("SELECT kind, title, reference, issued_at, author, content FROM documents WHERE prosecution_file_id = ? AND status = 'issued' AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = documents.id AND l.matter_id IS NOT NULL) ORDER BY issued_at")
         .bind(&file.id)
         .fetch_all(pool)
         .await?;
-    let source_ids: Vec<(String, String)> = sqlx::query_as("SELECT source_decision_id, reference FROM documents WHERE prosecution_file_id = ? AND status = 'issued'").bind(&file.id).fetch_all(pool).await.unwrap_or_default().into_iter().map(|(a, b): (String, Option<String>)| (a, b.unwrap_or_default())).collect();
+    let source_ids: Vec<(String, String)> = sqlx::query_as("SELECT source_decision_id, reference FROM documents WHERE prosecution_file_id = ? AND status = 'issued' AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = documents.id AND l.matter_id IS NOT NULL)").bind(&file.id).fetch_all(pool).await.unwrap_or_default().into_iter().map(|(a, b): (String, Option<String>)| (a, b.unwrap_or_default())).collect();
     let documents: Vec<NoticeDocument> = issued
         .into_iter()
         .filter(|(_, _, reference, ..)| source_ids.iter().any(|(src, r)| act_ids.contains(&src.as_str()) && Some(r.as_str()) == reference.as_deref()))
@@ -827,7 +827,7 @@ pub async fn prepare_decision_notice(pool: &SqlitePool, decision_id: &str) -> Re
             blocks: serde_json::from_str::<serde_json::Value>(&content).map(|c| c["blocks"].clone()).unwrap_or_default(),
         })
         .collect();
-    let pending_documents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE prosecution_file_id = ? AND status = 'draft'").bind(&file.id).fetch_one(pool).await?;
+    let pending_documents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE prosecution_file_id = ? AND status = 'draft' AND NOT EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = documents.id AND l.matter_id IS NOT NULL)").bind(&file.id).fetch_one(pool).await?;
 
     let notice = DecisionNoticePayload {
         police_reference: file.police_reference.clone().unwrap_or_default(),

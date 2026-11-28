@@ -1851,3 +1851,200 @@ async fn a_solo_installation_with_no_sign_in_keeps_one_person_able_to_do_everyth
         assert_eq!(mine[k], true, "{k}");
     }
 }
+
+// ---- Complaints, requests for advice, papers that belong to no file, hearings still to record ----
+
+async fn record_matter(o: &Office, kind: &str, extra: Value) -> Value {
+    let mut body = json!({ "kind": kind, "subject": "File closed without telling the victim", "fromRole": "victim" });
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        body[k] = v;
+    }
+    let (status, out) = call(&o.app, Method::POST, "/api/matters", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    out
+}
+
+#[tokio::test]
+async fn a_confidential_complaint_keeps_who_raised_it_from_everyone_but_those_who_handle_it() {
+    let o = office().await;
+    o.sign_in("Cat").await;
+    let m = record_matter(&o, "complaint", json!({ "confidential": true, "fromName": "Jane Akello", "fromAge": 34, "fromSex": "female", "details": "Jane says the file was closed.", "policeReference": "CRB 14/2026" })).await;
+    let id = m["id"].as_str().unwrap().to_string();
+    assert!(m["reference"].as_str().unwrap().starts_with("C/"), "numbered in the complaints register: {m}");
+    assert_eq!(m["fromName"], "Jane Akello", "the one who recorded it sees it");
+    assert_eq!(m["mayHandle"], false, "a clerk records and gives out; she does not deal with it");
+
+    // The other prosecutor sees that it exists and what it is about, not who raised it.
+    o.sign_in("Ben").await;
+    let (_, list) = call(&o.app, Method::GET, "/api/matters?kind=complaint", None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["identityWithheld"], true);
+    assert!(list[0]["fromName"].is_null() && list[0]["details"].is_null() && list[0]["fromAge"].is_null());
+    assert_eq!(list[0]["subject"], "File closed without telling the victim");
+
+    // A technical administrator holds no prosecution powers and does not read them at all.
+    o.sign_in("Ada").await;
+    assert_eq!(call(&o.app, Method::GET, "/api/matters?kind=complaint", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/matters/{id}"), None).await.0, StatusCode::FORBIDDEN);
+
+    // The head of the service sees everything.
+    o.sign_in("Dora").await;
+    let (_, seen) = call(&o.app, Method::GET, &format!("/api/matters/{id}"), None).await;
+    assert_eq!(seen["fromName"], "Jane Akello");
+
+    // Cat gives it out; the one it goes to sees who raised it, the other prosecutor still does not, and cannot act on it.
+    o.sign_in("Cat").await;
+    assert_eq!(call(&o.app, Method::POST, &format!("/api/matters/{id}/assign"), Some(json!({ "staffId": o.ids["Amy"] }))).await.0, StatusCode::OK);
+    o.sign_in("Ben").await;
+    assert_eq!(call(&o.app, Method::POST, &format!("/api/matters/{id}/actions"), Some(json!({ "kind": "note", "text": "Looking at it." }))).await.0, StatusCode::FORBIDDEN);
+    o.sign_in("Amy").await;
+    let (_, mine) = call(&o.app, Method::GET, &format!("/api/matters/{id}"), None).await;
+    assert_eq!((mine["fromName"].as_str(), mine["mine"].as_bool(), mine["mayHandle"].as_bool()), (Some("Jane Akello"), Some(true), Some(true)));
+    let (status, _) = call(&o.app, Method::POST, &format!("/api/matters/{id}/actions"), Some(json!({ "kind": "note", "text": "Asked Police for the file." }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, summary) = call(&o.app, Method::GET, "/api/matters/summary", None).await;
+    assert_eq!((summary["complaintsMine"].as_i64(), summary["complaintsOpen"].as_i64()), (Some(1), Some(1)));
+
+    // Refusing to investigate keeps its reasons. Nothing else needs a typed reason to close.
+    let close_url = format!("/api/matters/{id}/close");
+    let close = |body: Value| call(&o.app, Method::POST, &close_url, Some(body));
+    assert_eq!(close(json!({ "outcome": "not_investigated" })).await.0, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(close(json!({ "outcome": "advice_given" })).await.0, StatusCode::UNPROCESSABLE_ENTITY, "that is not a way a complaint ends");
+    let (status, closed) = close(json!({ "outcome": "resolved", "feedbackAt": now() })).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "closed");
+    assert!(closed["feedbackAt"].is_i64());
+    let (_, reopened) = call(&o.app, Method::POST, &format!("/api/matters/{id}/reopen"), Some(json!({ "note": "Complainant came back." }))).await;
+    assert_eq!(reopened["status"], "open");
+    assert!(reopened["actions"].as_array().unwrap().iter().any(|a| a["kind"] == "reopened"));
+}
+
+#[tokio::test]
+async fn a_paper_for_a_complaint_needs_no_file_and_is_as_closed_as_the_complaint() {
+    let o = office().await;
+    o.sign_in("Cat").await;
+    let m = record_matter(&o, "complaint", json!({ "confidential": true, "fromName": "Jane Akello" })).await;
+    let matter = m["id"].as_str().unwrap().to_string();
+    call(&o.app, Method::POST, &format!("/api/matters/{matter}/assign"), Some(json!({ "staffId": o.ids["Amy"] }))).await;
+
+    // The officer handling it writes the reply without any criminal file.
+    o.sign_in("Amy").await;
+    let (status, doc) = call(&o.app, Method::POST, "/api/documents/draft", Some(json!({
+        "matterId": matter, "kind": "complaint_response", "title": "Response to complaint",
+        "content": { "office": "ODPP", "title": "Response", "blocks": [{ "type": "paragraph", "text": "We have looked into your complaint." }] }
+    }))).await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    let id = doc["id"].as_str().unwrap().to_string();
+    assert!(doc["prosecutionFileId"].is_null());
+    assert_eq!(doc["contexts"][0]["kind"], "matter");
+    assert_eq!(doc["fileTitle"], "File closed without telling the victim", "the matter's name where a file's name would be");
+    let (status, issued) = call(&o.app, Method::POST, &format!("/api/documents/{id}/issue"), None).await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    assert_eq!(issued["status"], "issued");
+    let (_, detail) = call(&o.app, Method::GET, &format!("/api/matters/{matter}"), None).await;
+    assert!(detail["actions"].as_array().unwrap().iter().any(|a| a["kind"] == "sent" && a["documentId"] == id.as_str()), "the reply is on the matter's record");
+    // It exports like any other paper.
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}/export/md"), None).await.0, StatusCode::OK);
+
+    // Ben is not given this complaint, so he is not given its paper: not by id, not in a list, not as an export.
+    o.sign_in("Ben").await;
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}"), None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}/export/md"), None).await.0, StatusCode::FORBIDDEN);
+    let (_, all) = call(&o.app, Method::GET, "/api/documents", None).await;
+    assert!(all.as_array().unwrap().iter().all(|d| d["id"] != id.as_str()));
+
+    // Linking the paper to a file does not open it up: it is as restricted as the most restricted record it is about.
+    o.sign_in("Cat").await;
+    let file = new_file(&o.app).await;
+    o.sign_in("Amy").await;
+    let (status, linked) = call(&o.app, Method::POST, &format!("/api/documents/{id}/links"), Some(json!({ "fileId": file }))).await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+    assert_eq!(linked["contexts"].as_array().unwrap().len(), 2);
+    o.sign_in("Ben").await;
+    let (_, on_file) = call(&o.app, Method::GET, &format!("/api/documents?fileId={file}"), None).await;
+    assert!(on_file.as_array().unwrap().is_empty(), "the file's own list does not show it to someone who may not open it");
+    let (_, feed) = call(&o.app, Method::GET, "/api/activity?limit=100", None).await;
+    assert!(feed.as_array().unwrap().iter().all(|e| e["id"] != id.as_str()), "the file's history does not announce a paper about a complaint");
+    let (_, load) = call(&o.app, Method::GET, "/api/workload", None).await;
+    assert!(load["draftDocuments"].as_i64().unwrap() >= 0);
+    // Nor can he link it somewhere himself.
+    assert_eq!(call(&o.app, Method::POST, &format!("/api/documents/{id}/links"), Some(json!({ "fileId": file }))).await.0, StatusCode::FORBIDDEN);
+
+    // The administrator holds no prosecution powers and is kept out of papers about matters; the head of the service is not.
+    o.sign_in("Ada").await;
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}"), None).await.0, StatusCode::FORBIDDEN);
+    o.sign_in("Dora").await;
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}"), None).await.0, StatusCode::OK);
+    let (_, on_file) = call(&o.app, Method::GET, &format!("/api/documents?fileId={file}"), None).await;
+    assert_eq!(on_file.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_office_paper_belongs_to_nothing_and_anyone_who_works_there_can_open_it() {
+    let o = office().await;
+    o.sign_in("Cat").await;
+    let file = new_file(&o.app).await;
+    o.sign_in("Amy").await;
+    let (status, doc) = call(&o.app, Method::POST, "/api/documents/draft", Some(json!({
+        "kind": "letter", "title": "Letter to the Registrar",
+        "content": { "office": "ODPP", "title": "Letter", "blocks": [{ "type": "paragraph", "text": "Please send the court file." }] }
+    }))).await;
+    assert_eq!(status, StatusCode::OK, "{doc}");
+    assert_eq!(doc["contexts"].as_array().unwrap().len(), 0);
+    let id = doc["id"].as_str().unwrap();
+    o.sign_in("Ben").await;
+    assert_eq!(call(&o.app, Method::GET, &format!("/api/documents/{id}"), None).await.0, StatusCode::OK);
+    // Paper made on a file is not copied to be reached from a matter: it is linked.
+    let (_, on_file) = call(&o.app, Method::GET, &format!("/api/documents?fileId={file}"), None).await;
+    assert!(on_file.as_array().unwrap().is_empty(), "an office paper is not part of a file's papers");
+}
+
+#[tokio::test]
+async fn a_hearing_that_has_come_is_to_be_recorded_not_taken_for_held_and_prosecutions_say_so() {
+    let o = office().await;
+    o.sign_in("Cat").await;
+    let file = new_file(&o.app).await;
+    o.give(&file, "Amy").await;
+    o.sign_in("Amy").await;
+    assert_eq!(put(&o.app, &format!("/api/prosecution-files/{file}/stage"), json!({ "stage": "follow_up" })).await.0, StatusCode::NO_CONTENT);
+    let past = add_hearing(&o.app, &file, -3).await;
+    let _later = add_hearing(&o.app, &file, 20).await;
+
+    let kinds = |n: &Value| n["obligations"].as_array().unwrap().iter().map(|x| format!("{}:{}", x["kind"].as_str().unwrap(), x["mine"])).collect::<Vec<_>>();
+    let n = o.next(&file).await;
+    assert!(kinds(&n).contains(&"record_hearing:true".to_string()), "the date passed, so recording it is owed: {:?}", kinds(&n));
+    assert_eq!(n["needsMe"], true);
+    let (_, rows) = call(&o.app, Method::GET, "/api/prosecutions", None).await;
+    assert_eq!((rows[0]["toRecord"].as_i64(), rows[0]["lastOutcome"].is_null()), (Some(1), true), "never shown as held because the date passed: {rows}");
+    assert!(rows[0]["nextAt"].is_i64(), "the later hearing is the next one");
+
+    // Recording what happened clears it, and then it is a hearing that happened.
+    let (status, h) = put(&o.app, &format!("/api/hearings/{past}"), json!({ "prosecutionFileId": file, "court": "High Court, Kampala", "kind": "hearing", "startsAt": now() - 3 * DAY, "outcome": "Adjourned to 12 December" })).await;
+    assert_eq!(status, StatusCode::OK, "{h}");
+    let n = o.next(&file).await;
+    assert!(!kinds(&n).iter().any(|k| k.starts_with("record_hearing")), "{:?}", kinds(&n));
+    let (_, rows) = call(&o.app, Method::GET, "/api/prosecutions", None).await;
+    assert_eq!((rows[0]["toRecord"].as_i64(), rows[0]["lastOutcome"].as_str()), (Some(0), Some("Adjourned to 12 December")));
+    assert_workload_matches(&o.app).await;
+}
+
+#[tokio::test]
+async fn how_the_work_is_spread_is_for_the_people_who_give_it_out() {
+    let o = office().await;
+    o.sign_in("Cat").await;
+    let a = new_file(&o.app).await;
+    let _b = new_file(&o.app).await;
+    o.give(&a, "Amy").await;
+    record_matter(&o, "advice", json!({ "fromRole": "police", "subject": "Charge for the Okello robbery file", "confidential": false })).await;
+    let (status, spread) = call(&o.app, Method::GET, "/api/office/supervision", None).await;
+    assert_eq!(status, StatusCode::OK, "{spread}");
+    assert_eq!((spread["unallocatedFiles"].as_i64(), spread["unassignedAdvice"].as_i64()), (Some(1), Some(1)));
+    let amy = spread["people"].as_array().unwrap().iter().find(|p| p["name"] == "Amy").unwrap();
+    assert_eq!(amy["files"], 1);
+    o.sign_in("Amy").await;
+    assert_eq!(call(&o.app, Method::GET, "/api/office/supervision", None).await.0, StatusCode::FORBIDDEN, "a prosecutor does not read how the head's office is spread");
+    o.sign_in("Ada").await;
+    assert_eq!(call(&o.app, Method::GET, "/api/office/supervision", None).await.0, StatusCode::FORBIDDEN);
+    o.sign_in("Dora").await;
+    assert_eq!(call(&o.app, Method::GET, "/api/office/supervision", None).await.0, StatusCode::OK);
+}

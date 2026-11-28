@@ -26,18 +26,17 @@ export const Route = createFileRoute('/_public/files/')({
 })
 
 const DAY = 86_400_000
-const tabs = ['all', 'perusal', 'court', 'application', 'appeal', 'revision', 'complaint', 'closed'] as const
+const tabs = ['all', 'perusal', 'application', 'appeal', 'revision', 'closed'] as const
 type Tab = (typeof tabs)[number]
 
 const tabLabel = (t: Tab) =>
-  ({ all: m["files.tab.all"], perusal: m["files.tab.perusal"], court: m["files.tab.court"], application: m["files.tab.application"], appeal: m["files.tab.appeal"], revision: m["files.tab.revision"], complaint: m["files.tab.complaint"], closed: m["files.tab.closed"] })[t]()
+  ({ all: m["files.tab.all"], perusal: m["files.tab.perusal"], application: m["files.tab.application"], appeal: m["files.tab.appeal"], revision: m["files.tab.revision"], closed: m["files.tab.closed"] })[t]()
 
 const inTab = (f: FileSummary, tab: Tab) => {
   const open = f.stage !== 'concluded'
   switch (tab) {
     case 'all': return open
     case 'closed': return !open
-    case 'court': return open && f.stage === 'follow_up'
     default: return open && f.kind === tab
   }
 }
@@ -74,11 +73,16 @@ function RouteComponent() {
   const mineCount = files.filter((f) => isMine(f.id)).length
   const [scope, setScope] = useState<'mine' | 'office' | null>(null)
   const mine = (scope ?? (mineCount > 0 ? 'mine' : 'office')) === 'mine'
-  const initialTab: Tab = view?.startsWith('kind_') ? (view.slice(5) as Tab) : view === 'closed' || view === 'concluded' ? 'closed' : view === 'follow_up' ? 'court' : 'all'
+  const initialTab: Tab = view?.startsWith('kind_') ? (view.slice(5) as Tab) : view === 'closed' || view === 'concluded' ? 'closed' : 'all'
   const [tab, setTab] = useState<Tab>(tabs.includes(initialTab) ? initialTab : 'all')
   const [query, setQuery] = useState('')
   // A stage link from elsewhere (Today, search) narrows the list to that stage.
   const stage = view && ['receive', 'review', 'decide', 'prepare', 'handover'].includes(view) ? view : null
+
+  // Files before a court are read as proceedings in their own place now.
+  useEffect(() => {
+    if (view === 'follow_up') void navigate({ to: '/prosecutions', replace: true })
+  }, [view, navigate])
 
   useEffect(() => {
     if (open) void navigate({ to: '/files/$fileId', params: { fileId: open }, replace: true })

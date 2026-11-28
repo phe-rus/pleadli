@@ -18,7 +18,7 @@ export function OwedOnFile({ next, fileId }: { next: Next; fileId: string }) {
   const give = useGiveOut()
   if (next.action === 'closed') return null
   // The lead line already says the stage's own step; the list adds the rest.
-  const rest = next.obligations.filter((o) => o.kind === 'hearing' || o.kind === 'time_limit' || o.kind === 'task' || o.kind === 'police_reply')
+  const rest = next.obligations.filter((o) => o.kind === 'hearing' || o.kind === 'record_hearing' || o.kind === 'time_limit' || o.kind === 'task' || o.kind === 'police_reply')
   const me = status?.actor
   return (
     <section aria-label={m['attn.also_owed']()} className="flex flex-col gap-2">
