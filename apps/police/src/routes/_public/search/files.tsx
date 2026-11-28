@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_public/search/files')({
   component: RouteComponent,
 })
 
-type LibraryPaper = { code: string; entityType: string; entityId: string; reference: string | null; title: string; printedBy: string | null; printedAt: number; route: string }
+type LibraryPaper = { code: string | null; printed: boolean; entityType: string; entityId: string; reference: string | null; title: string; printedBy: string | null; printedAt: number; route: string }
 const libraryOptions = () => queryOptions({ queryKey: ['prints', 'library'], queryFn: () => api('/prints/library') as Promise<LibraryPaper[]> })
 
 /** What a record kind is called, for the line under a paper or file. */
@@ -59,12 +59,17 @@ function PaperThumb({ paper, onOpen }: { paper: LibraryPaper; onOpen: () => void
         {Array.from({ length: 9 }, (_, i) => (
           <span key={i} className="h-[1.6%] rounded-sm bg-zinc-200" style={{ width: `${i % 3 === 2 ? 70 : 100}%` }} />
         ))}
-        <span className="absolute right-[9%] bottom-[6%] size-[14%] rounded-[2px] bg-[repeating-conic-gradient(#27272a_0_25%,#fff_0_50%)] bg-[length:25%_25%]" />
+        {paper.printed && <span className="absolute right-[9%] bottom-[6%] size-[14%] rounded-[2px] bg-[repeating-conic-gradient(#27272a_0_25%,#fff_0_50%)] bg-[length:25%_25%]" />}
       </div>
       <span className="flex min-w-0 flex-col px-0.5">
         <span className="truncate text-[0.8125rem] font-medium">{paper.title}</span>
         <span className="truncate text-xs text-muted-foreground">{paper.reference ?? kindNames()[paper.entityType] ?? ''}</span>
-        <span className="truncate text-xs text-muted-foreground">{format(paper.printedAt, 'd MMM yyyy')}</span>
+        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          {format(paper.printedAt, 'd MMM yyyy')}
+          <span className={paper.printed ? 'rounded-full bg-success/15 px-1.5 py-px text-[0.6875rem] font-medium text-success' : 'rounded-full bg-warning/20 px-1.5 py-px text-[0.6875rem] font-medium text-warning-foreground'}>
+            {paper.printed ? m["files.printed"]() : m["files.not_printed"]()}
+          </span>
+        </span>
       </span>
     </button>
   )
@@ -105,7 +110,7 @@ function RouteComponent() {
   const kinds = kindNames()
 
   const needle = query.trim().toLowerCase()
-  const shownPapers = useMemo(() => papers.filter((p) => !needle || [p.title, p.reference ?? '', p.code, kinds[p.entityType] ?? ''].some((s) => s.toLowerCase().includes(needle))), [papers, needle, kinds])
+  const shownPapers = useMemo(() => papers.filter((p) => !needle || [p.title, p.reference ?? '', p.code ?? '', kinds[p.entityType] ?? ''].some((s) => s.toLowerCase().includes(needle))), [papers, needle, kinds])
   const shownFiles = useMemo(
     () => files.filter((f) => !needle || [f.fileName, kinds[f.entityType] ?? ''].some((s) => s.toLowerCase().includes(needle))).sort((a, b) => b.createdAt - a.createdAt),
     [files, needle, kinds],

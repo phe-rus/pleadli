@@ -1030,11 +1030,13 @@ async fn paper_history(State(state): State<AppState>, Query(q): Query<PrintEntit
 
 /// Every paper the station has printed or saved, latest version of each, with
 /// where its record lives so the window can open it.
-async fn paper_library(State(state): State<AppState>) -> Result<Json<Vec<serde_json::Value>>, ApiError> {
+async fn paper_library(State(state): State<AppState>, Extension(actor): Extension<Actor>) -> Result<Json<Vec<serde_json::Value>>, ApiError> {
     let prints = pleadli_node_core::paper::library(&state.pool, 1000).await.map_err(internal_error)?;
     let mut out = Vec::with_capacity(prints.len());
+    let mut seen = std::collections::HashSet::new();
     for p in prints {
         let route = crate::domain::attachments::resolve_entity_route(&state.pool, &p.entity_type, &p.entity_id).await.map_err(internal_error)?;
+        seen.insert((p.entity_type.clone(), p.entity_id.clone()));
         out.push(serde_json::json!({
             "code": p.code,
             "entityType": p.entity_type,
@@ -1043,9 +1045,56 @@ async fn paper_library(State(state): State<AppState>) -> Result<Json<Vec<serde_j
             "title": p.title,
             "printedBy": p.printed_by,
             "printedAt": p.printed_at,
+            "printed": true,
             "route": route,
         }));
     }
+    // Papers that exist but have not left the application yet: they belong in Documents from the moment they are made,
+    // not only once someone prints or saves them.
+    let made: Vec<(String, String, Option<String>, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT 'case', k.id, k.reference, 'Case file ' || k.reference, k.created_at, k.id FROM cases k
+         UNION ALL
+         SELECT 'statement', s.id, c.reference, 'Statement of ' || p.first_name || ' ' || p.last_name, s.created_at, s.case_id
+           FROM statements s JOIN people p ON p.id = s.person_id LEFT JOIN cases c ON c.id = s.case_id
+         UNION ALL
+         SELECT 'exhibit', e.id, c.reference, 'Exhibit ' || COALESCE(NULLIF(e.identification_mark, ''), e.description), e.created_at, e.case_id
+           FROM exhibits e LEFT JOIN cases c ON c.id = e.case_id
+         UNION ALL
+         SELECT 'charge_sheet', h.id, c.reference, 'Charge: ' || h.offence, h.created_at, h.case_id
+           FROM charge_sheets h LEFT JOIN cases c ON c.id = h.case_id
+         UNION ALL
+         SELECT 'referral', r.id, c.reference, 'Referral to ' || COALESCE(NULLIF(r.destination_name, ''), r.destination_type), r.created_at, r.case_id
+           FROM referrals r LEFT JOIN cases c ON c.id = r.case_id
+         UNION ALL
+         SELECT 'medical_exam', m.id, c.reference, 'Medical: ' || p.first_name || ' ' || p.last_name, m.created_at, m.case_id
+           FROM medical_exams m JOIN people p ON p.id = m.person_id LEFT JOIN cases c ON c.id = m.case_id
+         ORDER BY 5 DESC LIMIT 1000",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(internal_error)?;
+    let hidden = cases::hidden_case_ids(&state.pool, &actor).await.map_err(internal_error)?;
+    let case_of: std::collections::HashMap<(String, String), String> = made.iter().filter_map(|(t, i, _, _, _, c)| c.clone().map(|c| ((t.clone(), i.clone()), c))).collect();
+    let hide = |t: &str, i: &str| case_of.get(&(t.to_string(), i.to_string())).is_some_and(|c| hidden.iter().any(|h| h == c));
+    out.retain(|v| !hide(v["entityType"].as_str().unwrap_or(""), v["entityId"].as_str().unwrap_or("")));
+    for (entity_type, entity_id, reference, title, created_at, _) in made {
+        if seen.contains(&(entity_type.clone(), entity_id.clone())) || hide(&entity_type, &entity_id) {
+            continue;
+        }
+        let route = crate::domain::attachments::resolve_entity_route(&state.pool, &entity_type, &entity_id).await.map_err(internal_error)?;
+        out.push(serde_json::json!({
+            "code": serde_json::Value::Null,
+            "entityType": entity_type,
+            "entityId": entity_id,
+            "reference": reference,
+            "title": title,
+            "printedBy": serde_json::Value::Null,
+            "printedAt": created_at,
+            "printed": false,
+            "route": route,
+        }));
+    }
+    out.sort_by_key(|v| std::cmp::Reverse(v["printedAt"].as_i64().unwrap_or(0)));
     Ok(Json(out))
 }
 

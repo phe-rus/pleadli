@@ -1212,6 +1212,18 @@ pub async fn export_case_document(
         return Ok(false);
     };
     write_doc(&doc, format, destination).await?;
+    // The case file has left the application: record it like any other paper, so Documents shows it as printed.
+    let body: String = doc
+        .sections
+        .iter()
+        .map(|sec| {
+            let fields = sec.fields.iter().map(|(k, v)| format!("{k}: {v}")).collect::<Vec<_>>().join("\n");
+            let tables = sec.tables.iter().flat_map(|t| t.rows.iter().map(|r| r.join(" | "))).collect::<Vec<_>>().join("\n");
+            format!("{}\n{fields}\n{}\n{tables}", sec.heading, sec.notes.clone().unwrap_or_default())
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let _ = pleadli_node_core::paper::stamp(pool, pleadli_node_core::paper::PaperInput { entity_type: "case", entity_id: id, reference: Some(&doc.title), title: &format!("Case file {}", doc.title), body: &body, printed_by: None }).await;
     Ok(true)
 }
 
