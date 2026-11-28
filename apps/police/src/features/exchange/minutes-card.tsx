@@ -53,10 +53,10 @@ function Minute({ incoming, canPostbox, run }: { incoming: Incoming & { status?:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-col">
           <span>
-            {minute.policeReference} <span className="text-muted-foreground">· {incoming.officeName} · {format(minute.heardAt, 'PP')}</span>
+            {minute.policeReference} <span className="text-muted-foreground">· {incoming.officeName} · {format(minute.heardAt, 'd MMM yyyy')}</span>
           </span>
           <span className="text-muted-foreground">
-            {[minute.courtCaseNumber, minute.adjournmentCause, minute.nextDate ? m['minutes.next_date']({ date: format(minute.nextDate, 'PP') }) : null].filter(Boolean).join(' · ')}
+            {[minute.courtCaseNumber, minute.adjournmentCause, minute.nextDate ? m['minutes.next_date']({ date: format(minute.nextDate, 'd MMM yyyy') }) : null].filter(Boolean).join(' · ')}
           </span>
         </span>
         {held && <Badge variant="destructive">{m['minutes.needs_case']()}</Badge>}

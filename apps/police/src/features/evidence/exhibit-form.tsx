@@ -44,7 +44,7 @@ function ExhibitMovements({ exhibitId }: { exhibitId: string }) {
                 {mv.location}
                 {mv.custodianName ? ` · ${mv.custodianName}` : ''}
               </span>
-              <span className="shrink-0 text-xs text-muted-foreground">{format(mv.movedAt, 'PP')}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{format(mv.movedAt, 'd MMM yyyy')}</span>
             </div>
           ))}
         </div>

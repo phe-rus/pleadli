@@ -183,6 +183,7 @@ function AppInfo() {
 
 function StationPane() {
   const { data: profile } = useStationProfile()
+  const admin = useMe().data?.role === 'admin'
   return (
     <>
       <SettingsCard title={m["settings.station.identity"]()} description={m["settings.station.identity_about"]()}>
@@ -192,11 +193,13 @@ function StationPane() {
         <SettingsRow label={m["identity.address"]()}>
           <span className="text-muted-foreground">{profile?.address || m["people_page.not_recorded"]()}</span>
         </SettingsRow>
-        <div className="flex justify-end py-2.5!">
-          <Link to="/station/profile" className={buttonVariants({ size: 'sm', variant: 'outline' })}>
-            {m["settings.station.edit"]()}
-          </Link>
-        </div>
+        {admin && (
+          <div className="flex justify-end py-2.5!">
+            <Link to="/station/profile" className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+              {m["settings.station.edit"]()}
+            </Link>
+          </div>
+        )}
       </SettingsCard>
       <LogoCard labels={logoCardLabels()} />
     </>

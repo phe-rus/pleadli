@@ -57,7 +57,7 @@ export function RulesPane() {
           <SettingsRow
             key={rule.id}
             label={rule.title}
-            hint={[rule.citation ?? m["rules.no_citation"](), rule.status === 'reviewed' && rule.reviewedBy ? m["rules.reviewed_by"]({ name: rule.reviewedBy, date: rule.reviewedOn ?? '' }) : null, rule.note]
+            hint={[rule.citation ?? m["rules.no_citation"](), rule.status === 'reviewed' && rule.reviewedBy ? m["rules.reviewed_by"]({ name: rule.reviewedBy, date: rule.reviewedOn ?? '' }) : null, rule.note?.replace(/(?:in )?docs\/\S+\.md/g, 'in the research notes')]
               .filter(Boolean)
               .join(' · ')}
           >

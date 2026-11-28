@@ -186,7 +186,7 @@ function RouteComponent() {
                   const body = safe(i.payload)
                   return (
                     <div key={i.id} className="flex flex-col gap-0.5">
-                      <span>{i.kind === 'receipt' ? (safe(i.payload).outcome === 'received' ? m['relay.stage_opened']() : m['exchange.receipt']()) : m['exchange.decision']()} · {i.officeName} · {format(i.receivedAt, 'PP')}</span>
+                      <span>{i.kind === 'receipt' ? (safe(i.payload).outcome === 'received' ? m['relay.stage_opened']() : m['exchange.receipt']()) : m['exchange.decision']()} · {i.officeName} · {format(i.receivedAt, 'd MMM yyyy')}</span>
                       <span className="text-muted-foreground">{[body.policeReference, answerLabel(body), body.dppReference, body.reason].filter(Boolean).join(' · ')}</span>
                     </div>
                   )

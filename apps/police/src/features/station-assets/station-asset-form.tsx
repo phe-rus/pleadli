@@ -5,7 +5,7 @@ import { useAppForm } from '@pleadli/forms-tables/forms'
 import { DrawerFooter } from '@pleadli/ui/drawer'
 import { Field, FieldGroup, FieldLabel } from '@pleadli/ui/field'
 import { t } from '@pleadli/ui/goey-toaster'
-import { createStationAssetSchema, stationAssetStatuses, type StationAsset } from './schema'
+import { createStationAssetSchema, stationAssetStatusesFor, type StationAsset } from './schema'
 import { useCreateStationAsset, useUpdateStationAsset } from './queries'
 
 export type StationAssetFormProps = {
@@ -63,19 +63,21 @@ export function StationAssetForm({ category, asset, onSuccess }: StationAssetFor
           {(f) => <f.input label={m["assets.identifier"]()} placeholder={m["assets.identifier_placeholder"]()} />}
         </form.AppField>
         <form.AppField name="status">
-          {(f) => <f.select label={m["common.status"]()} options={[...stationAssetStatuses]} />}
+          {(f) => <f.select label={m["common.status"]()} options={[...stationAssetStatusesFor(category)]} />}
         </form.AppField>
         <form.AppField name="holderName">
           {(f) => <f.input label={m["assets.held_by"]()} placeholder={m["assets.held_by_placeholder"]()} />}
         </form.AppField>
-        <form.AppField name="personId">
-          {(f) => (
-            <Field>
-              <FieldLabel>{m["common.related_person"]()}</FieldLabel>
-              <PersonPicker value={f.state.value} onValueChange={f.handleChange} />
-            </Field>
-          )}
-        </form.AppField>
+        {category === 'impounded' && (
+          <form.AppField name="personId">
+            {(f) => (
+              <Field>
+                <FieldLabel>{m["stores.taken_from"]()}</FieldLabel>
+                <PersonPicker value={f.state.value} onValueChange={f.handleChange} />
+              </Field>
+            )}
+          </form.AppField>
+        )}
         <form.AppField name="notes">{(f) => <f.textarea label={m["common.notes"]()} />}</form.AppField>
 
         <AttachmentsField entityType={entityTypes.stationAsset} entityId={asset?.id} />

@@ -350,7 +350,7 @@ function RouteComponent() {
                         : m["investigation.hours_left"]({ hours: compliance.hoursRemaining.toFixed(1) })}
                     </Badge>
                   ) : (
-                    <span className="text-xs text-muted-foreground">{format(record.arrestedAt, 'PP')}</span>
+                    <span className="text-xs text-muted-foreground">{format(record.arrestedAt, 'd MMM yyyy')}</span>
                   )
                 }
               />
@@ -366,7 +366,7 @@ function RouteComponent() {
               search={{ open: bond.id }}
               title={bondPersonName(bond)}
               subtitle={bondStatusLabel(bond.status)}
-              meta={<span className="text-xs text-muted-foreground">{format(bond.grantedAt, 'PP')}</span>}
+              meta={<span className="text-xs text-muted-foreground">{format(bond.grantedAt, 'd MMM yyyy')}</span>}
             />
           ))}
         </Section>
@@ -399,7 +399,7 @@ function RouteComponent() {
           {timeline.map((event, index) => (
             <div key={index} className="flex items-center justify-between gap-3 px-1.5 py-1.5">
               <span className="text-xs">{event.label}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{format(event.at, 'PP')}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{format(event.at, 'd MMM yyyy')}</span>
             </div>
           ))}
         </Section>

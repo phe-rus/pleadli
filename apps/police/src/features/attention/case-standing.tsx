@@ -25,7 +25,7 @@ const stageLine = (s: CaseStanding): string => {
 
 const obligationLine = (o: Obligation): string => {
   const names = o.names.join(', ')
-  const due = o.dueAt ? m['attention.stand.due']({ date: format(o.dueAt, 'PP') }) : ''
+  const due = o.dueAt ? m['attention.stand.due']({ date: format(o.dueAt, 'd MMM yyyy') }) : ''
   switch (o.kind) {
     case 'directions': return m['attention.stand.directions']({ count: o.count, due })
     case 'not_accepted': return m['attention.stand.ob_not_accepted']()
@@ -76,7 +76,7 @@ export function CaseStandingCard({ caseId }: { caseId: string }) {
       </div>
       {s.referredAt && (
         <p className="text-xs text-muted-foreground">
-          {m['attention.stand.sent']({ office: s.referredTo ?? m['attention.stand.the_office'](), date: format(s.referredAt, 'PP') })}
+          {m['attention.stand.sent']({ office: s.referredTo ?? m['attention.stand.the_office'](), date: format(s.referredAt, 'd MMM yyyy') })}
           {s.referredBy ? ` · ${s.referredBy}` : ''}
         </p>
       )}

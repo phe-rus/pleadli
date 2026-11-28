@@ -69,7 +69,7 @@ function RouteComponent() {
             {m["logs.remote_lead"]()}
           </p>
         </div>
-        <Badge variant="secondary">{last ? m["logs.total_last"]({ count: log.length, date: format(last.occurredAt, 'PP') }) : m["logs.total"]({ count: log.length })}</Badge>
+        <Badge variant="secondary">{last ? m["logs.total_last"]({ count: log.length, date: format(last.occurredAt, 'd MMM yyyy') }) : m["logs.total"]({ count: log.length })}</Badge>
       </section>
 
       <DataTable

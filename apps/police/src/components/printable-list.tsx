@@ -49,7 +49,7 @@ export function PrintableRow({ title, subtitle, at }: PrintableRowProps) {
         <p className="truncate">{title}</p>
         {subtitle && <p className="truncate text-muted-foreground">{subtitle}</p>}
       </div>
-      <span className="shrink-0 text-muted-foreground">{format(at, 'PP')}</span>
+      <span className="shrink-0 text-muted-foreground">{format(at, 'd MMM yyyy')}</span>
     </div>
   )
 }

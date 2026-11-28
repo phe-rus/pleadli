@@ -43,7 +43,7 @@ function VehiclePaper({ vehicle }: { vehicle: Vehicle }) {
         {vehicle.model && <PaperField label={m["vehicles.model"]()}>{vehicle.model}</PaperField>}
         {vehicle.color && <PaperField label={m["vehicles.color"]()}>{vehicle.color}</PaperField>}
         <PaperField label={m["vehicles_page.owner"]()}>{owner ?? m["vehicles_page.owner_unknown"]()}</PaperField>
-        <PaperField label={m["vehicles_page.recorded"]()}>{format(vehicle.createdAt, 'PP')}</PaperField>
+        <PaperField label={m["vehicles_page.recorded"]()}>{format(vehicle.createdAt, 'd MMM yyyy')}</PaperField>
       </section>
       {vehicle.notes && <p className="whitespace-pre-wrap">{vehicle.notes}</p>}
     </RecordPaper>

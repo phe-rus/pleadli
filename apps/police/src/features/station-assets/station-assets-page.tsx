@@ -75,16 +75,6 @@ export function StationAssetsPage({ category }: { category: Category }) {
           <p>{m["stores.in_store_count"]({ count: inStore, total: assets.length })}</p>
         </div>
         <div className="page-actions">
-          <Segmented
-            label={m["custody_page.view"]()}
-            value={view}
-            onChange={setView}
-            items={[
-              { value: 'here', label: m["assets.status.in_store"]() },
-              { value: 'out', label: category === 'armory' ? m["stores.issued_out"]() : m["stores.gone"]() },
-              { value: 'all', label: m["custody_page.all_records"]() },
-            ]}
-          />
           <PanelButton label={category === 'armory' ? m["stores.armory_add"]() : m["stores.impounded_add"]()} title={category === 'armory' ? m["stores.armory_add"]() : m["stores.impounded_add"]()} description={category === 'armory' ? m["stores.armory_desc"]() : m["stores.impounded_desc"]()} variant="default">
             {({ close }) => <StationAssetForm category={category} onSuccess={close} />}
           </PanelButton>
@@ -92,6 +82,19 @@ export function StationAssetsPage({ category }: { category: Category }) {
       </header>
 
       <StationTabs active={category === 'armory' ? 'armory' : 'impounded'} />
+
+      <div className="flex">
+      <Segmented
+        label={m["custody_page.view"]()}
+        value={view}
+        onChange={setView}
+        items={[
+          { value: 'here', label: m["assets.status.in_store"]() },
+          { value: 'out', label: category === 'armory' ? m["stores.issued_out"]() : m["stores.gone"]() },
+          { value: 'all', label: m["custody_page.all_records"]() },
+        ]}
+      />
+      </div>
 
       <RecordList
         items={shown}

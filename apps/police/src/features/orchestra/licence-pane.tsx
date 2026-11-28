@@ -40,7 +40,7 @@ export function LicencePane() {
         badge={<Tag tone={stateTone(status)}>{stateText(status)}</Tag>}
         description={
           status.state === 'trial'
-            ? m["orchestra.licence.trial_about"]({ date: format(status.trialEndsAt, 'PP') })
+            ? m["orchestra.licence.trial_about"]({ date: format(status.trialEndsAt, 'd MMM yyyy') })
             : status.state === 'licence_ended'
               ? reasonText(status.reason)
               : status.state === 'trial_ended'
@@ -84,8 +84,8 @@ export function LicencePane() {
             <SettingsRow label={m["orchestra.licence.seats"]()}>
               <span className="text-muted-foreground tabular-nums">{status.licence.seats}</span>
             </SettingsRow>
-            <SettingsRow label={m["orchestra.licence.expires"]()} hint={m["orchestra.licence.valid_until"]({ date: format(status.licence.validUntil, 'PP') })}>
-              <span className="text-muted-foreground">{format(status.licence.expiresAt, 'PP')}</span>
+            <SettingsRow label={m["orchestra.licence.expires"]()} hint={m["orchestra.licence.valid_until"]({ date: format(status.licence.validUntil, 'd MMM yyyy') })}>
+              <span className="text-muted-foreground">{format(status.licence.expiresAt, 'd MMM yyyy')}</span>
             </SettingsRow>
           </>
         )}

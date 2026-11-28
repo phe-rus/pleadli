@@ -44,7 +44,7 @@ export function CaseBinder({ reference, summary, statements, exhibits, chargeShe
   const head = <CaseHead reference={reference} summary={summary} />
 
   const link = (p: Picked, label: string, sub?: string): PaperLink => ({ key: `${p.kind}-${p.id}`, label, sub, onOpen: () => setPicked(p) })
-  const statementLink = (s: Statement) => link({ kind: 'statement', id: s.id }, statementPersonName(s), format(s.givenAt, 'PP'))
+  const statementLink = (s: Statement) => link({ kind: 'statement', id: s.id }, statementPersonName(s), format(s.givenAt, 'd MMM yyyy'))
   const exhibitLink = (e: Exhibit) => link({ kind: 'exhibit', id: e.id }, e.identificationMark || e.description, exhibitStatusLabel(e.status))
   const chargeLink = (c: ChargeSheet) => link({ kind: 'charge', id: c.id }, c.offence, chargeSheetAccusedName(c) ?? undefined)
 
@@ -75,15 +75,15 @@ export function CaseBinder({ reference, summary, statements, exhibits, chargeShe
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[14rem_1fr]">
         <nav aria-label={m["paper.binder.title"]()} className="flex flex-col gap-0.5 lg:sticky lg:top-4 lg:self-start">
           {chargeSheets.length > 0 && heading(m["paper.binder.charge_sheets"]())}
-          {chargeSheets.map((c) => entry({ kind: 'charge', id: c.id }, c.offence, `${chargeSheetAccusedName(c) ?? '·'} · ${format(c.chargedAt, 'PP')}`))}
+          {chargeSheets.map((c) => entry({ kind: 'charge', id: c.id }, c.offence, `${chargeSheetAccusedName(c) ?? '·'} · ${format(c.chargedAt, 'd MMM yyyy')}`))}
           {statements.length > 0 && heading(m["paper.binder.statements"]())}
-          {statements.map((s) => entry({ kind: 'statement', id: s.id }, statementPersonName(s), format(s.givenAt, 'PP')))}
+          {statements.map((s) => entry({ kind: 'statement', id: s.id }, statementPersonName(s), format(s.givenAt, 'd MMM yyyy')))}
           {exhibits.length > 0 && heading(m["paper.binder.exhibits"]())}
           {exhibits.map((e) => entry({ kind: 'exhibit', id: e.id }, e.identificationMark || e.description, exhibitStatusLabel(e.status)))}
           {medicalExams.length > 0 && heading(m["paper.binder.medical"]())}
-          {medicalExams.map((e) => entry({ kind: 'medical', id: e.id }, `${medicalKindLabel(e.kind)}: ${medicalPersonName(e)}`, `${medicalStatusLabel(e.status)} · ${format(e.examinedAt ?? e.requestedAt, 'PP')}`))}
+          {medicalExams.map((e) => entry({ kind: 'medical', id: e.id }, `${medicalKindLabel(e.kind)}: ${medicalPersonName(e)}`, `${medicalStatusLabel(e.status)} · ${format(e.examinedAt ?? e.requestedAt, 'd MMM yyyy')}`))}
           {referrals.length > 0 && heading(m["paper.binder.referrals"]())}
-          {referrals.map((r) => entry({ kind: 'referral', id: r.id }, destination(r), `${referralStatusLabel(r.status)} · ${format(r.referredAt, 'PP')}`))}
+          {referrals.map((r) => entry({ kind: 'referral', id: r.id }, destination(r), `${referralStatusLabel(r.status)} · ${format(r.referredAt, 'd MMM yyyy')}`))}
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">

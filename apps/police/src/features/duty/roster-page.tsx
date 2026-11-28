@@ -235,16 +235,6 @@ export function RosterPage() {
           <p>{onDuty.length === 0 ? m["roster_page.no_one_now"]() : m["roster_page.on_duty_count"]({ count: onDuty.length })}</p>
         </div>
         <div className="page-actions">
-          <Segmented
-            label={m["custody_page.view"]()}
-            value={view}
-            onChange={(next) => go({ view: next, open: null })}
-            items={[
-              { value: 'now', label: m["roster_page.now"]() },
-              { value: 'week', label: m["roster_page.week"]() },
-              { value: 'book', label: m["roster_page.book"]() },
-            ]}
-          />
           <PanelButton label={m["roster_page.put_on_duty"]()} title={m["roster_page.put_on_duty"]()} description={m["roster.add_desc"]()} variant="default">
             {({ close }) => <DutyAssignmentForm onSuccess={close} />}
           </PanelButton>
@@ -265,6 +255,19 @@ export function RosterPage() {
       </header>
 
       <StationTabs active="roster" />
+
+      <div className="flex">
+      <Segmented
+        label={m["custody_page.view"]()}
+        value={view}
+        onChange={(next) => go({ view: next, open: null })}
+        items={[
+          { value: 'now', label: m["roster_page.now"]() },
+          { value: 'week', label: m["roster_page.week"]() },
+          { value: 'book', label: m["roster_page.book"]() },
+        ]}
+      />
+      </div>
 
       {view === 'now' &&
         (onDuty.length === 0 && comingOn.length === 0 && !lastHandover ? (

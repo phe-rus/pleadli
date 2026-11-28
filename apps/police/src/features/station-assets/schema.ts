@@ -13,6 +13,12 @@ export const stationAssetStatuses = [
   { value: 'disposed', get label() { return m["assets.status.disposed"]() } },
 ] as const
 
+/** What can happen to an item depends on the store: arms are issued out and come back; impounded property is released to its owner or disposed of by order. */
+export function stationAssetStatusesFor(category: string) {
+  const allowed = category === 'armory' ? ['in_store', 'issued'] : ['in_store', 'released', 'disposed']
+  return stationAssetStatuses.filter((s) => allowed.includes(s.value))
+}
+
 export function stationAssetStatusLabel(status: string) {
   return stationAssetStatuses.find((s) => s.value === status)?.label ?? status
 }

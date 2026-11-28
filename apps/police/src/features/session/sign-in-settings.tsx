@@ -50,7 +50,7 @@ export function SignInSettings() {
     <div className="flex flex-col gap-6">
       <SettingsCard
         title={m["sign_in_settings.title"]()}
-        badge={<Tag tone={command ? 'open' : 'neutral'}>{command ? m["sign_in_settings.command_always"]() : m["sign_in_settings.station"]()}</Tag>}
+        badge={command ? <Tag tone="open">{m["sign_in_settings.command_always"]()}</Tag> : undefined}
         description={
           command
             ? m["sign_in_settings.command_desc"]()
