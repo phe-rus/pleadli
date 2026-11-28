@@ -207,8 +207,8 @@
     "station": "Station",
     "administration": "Administration",
     "command": "Command",
-    "cells": "Cells",
-    "cases": "Cases",
+    "cells": "Custody",
+    "cases": "Investigations",
     "case_papers": "Case papers"
   },
   "attachments": {
@@ -1743,7 +1743,8 @@
     "no_papers": "No paper yet. A statement, exhibit, charge sheet, referral or medical form appears here as soon as it is made.",
     "no_files": "No photo, scan or file has been attached to a record yet.",
     "prepared": "Prepared",
-    "issued": "Issued"
+    "issued": "Issued",
+    "folders": "Folders"
   },
   "people_page": {
     "lead": "Find a person, or add one if they aren't known to the system yet.",

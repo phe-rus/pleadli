@@ -207,8 +207,8 @@
     "station": "Poste",
     "administration": "Administration",
     "command": "Commandement",
-    "cells": "Cellules",
-    "cases": "Affaires",
+    "cells": "Garde à vue",
+    "cases": "Enquêtes",
     "case_papers": "Pièces du dossier"
   },
   "attachments": {
@@ -1743,7 +1743,8 @@
     "no_papers": "Aucune pièce pour l'instant. Une déclaration, une pièce à conviction, un acte d'accusation, un renvoi ou un formulaire médical apparaît ici dès sa création.",
     "no_files": "Aucune photo, numérisation ni fichier n'a encore été joint à un enregistrement.",
     "prepared": "Préparé",
-    "issued": "Délivré"
+    "issued": "Délivré",
+    "folders": "Dossiers"
   },
   "people_page": {
     "lead": "Trouvez une personne, ou ajoutez-en une si elle n'est pas encore connue du système.",

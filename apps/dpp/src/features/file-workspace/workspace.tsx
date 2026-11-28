@@ -1,3 +1,4 @@
+import { GiveOutButton } from '@/features/registry'
 import { useQuery } from '@tanstack/react-query'
 import { formatDate } from '@/lib/dates'
 import { referenceLabel } from '@/lib/jurisdiction'
@@ -136,8 +137,9 @@ export function FileWorkspace({ fileId, tab }: { fileId: string; tab: FileTabId 
         ]}
         actions={
           <>
+            <GiveOutButton fileId={fileId} held={Boolean(file.assignedTo)} />
             <PanelButton label={m["file_ws.info"]()} title={m["file_ws.info_title"]()} description={m["file_ws.info_description"]()} variant="secondary" icon={false}>
-              {() => <FilePanel fileId={fileId} />}
+              {() => <div className="flex-1 overflow-y-auto p-4"><FilePanel fileId={fileId} narrow /></div>}
             </PanelButton>
             <PanelButton label={m["file_ws.edit"]()} title={m["file_ws.edit_title"]()} description={m["file_ws.edit_description"]()} variant="ghost" icon={false}>
               {({ close, setDirty }) => <EditProsecutionFileForm file={file} onSuccess={close} onDirtyChange={setDirty} />}
@@ -174,7 +176,7 @@ export function FileWorkspace({ fileId, tab }: { fileId: string; tab: FileTabId 
 
 /** The file itself: its references, the people on it, its tasks, its notes
  * and its own attachments. */
-function FilePanel({ fileId }: { fileId: string }) {
+function FilePanel({ fileId, narrow }: { fileId: string; narrow?: boolean }) {
   const { data: file } = useProsecutionFile(fileId)
   const { data: people } = useFilePeople(fileId)
   const unlink = useUnlinkPersonFromFile()
@@ -184,7 +186,7 @@ function FilePanel({ fileId }: { fileId: string }) {
     <div className="flex flex-col gap-6">
       <section className="page-section">
         <h2>{m["file_ws.references"]()}</h2>
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className={narrow ? "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2" : "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4"}>
           <Fact label={referenceLabel('prosecution', m["file_ws.odpp_no"])} value={file.odppRegistrationNumber} />
           <Fact label={referenceLabel('police', m["file_ws.police_ref"])} value={file.policeReference} />
           <Fact label={m["file_ws.police_station"]()} value={file.policeStation} />

@@ -395,7 +395,9 @@
     "sign_saved": "Saini yako iliyohifadhiwa",
     "sign_used_before": "Imetumika kwenye hati zako",
     "sign_draw_new": "Chora saini mpya",
-    "sign_keep": "Ihifadhi pia kama saini yangu"
+    "sign_keep": "Ihifadhi pia kama saini yangu",
+    "office_records": "Kumbukumbu za ofisi",
+    "papers_view": "Nyaraka"
   },
   "event": {
     "attachment": "Hati imeambatishwa: {what}",
@@ -552,7 +554,7 @@
     "file": "Jalada",
     "index": "Jalada",
     "details": "Maelezo",
-    "case": "Maelezo ya hati",
+    "case": "Kesi",
     "activity": "Historia",
     "people": "Watu",
     "related": "Hati zinazohusiana"
@@ -843,7 +845,7 @@
       "today": "Muhtasari",
       "files": "Majalada",
       "board": "Ubao",
-      "calendar": "Ratiba ya ofisi",
+      "calendar": "Ratiba ya mahakama",
       "statistics": "Takwimu",
       "cases": "Kesi",
       "tasks": "Kazi",
@@ -854,7 +856,10 @@
       "postbox": "Sanduku la posta",
       "courts": "Mahakama",
       "registry": "Rejista ya ofisi",
-      "library": "Maktaba"
+      "library": "Maktaba",
+      "prosecutions": "Mashtaka",
+      "complaints": "Malalamiko",
+      "office": "Ofisi"
     },
     "section": {
       "files": "Majalada",
@@ -2963,7 +2968,9 @@
     "stations_courts_title": "VITUO NA MAHAKAMA",
     "stations_courts_body": "Nani anatuma majalada hapa na mahakama zipi ofisi inafanya nazo kazi.",
     "more_title": "PIA KWENYE REJISTA",
-    "stamp_note": "Jalada unalopokea linagongwa muhuri na kupewa namba kwenye rejista hii siku hiyo hiyo, kama viwango vinavyotaka. Mihuri inarekodiwa, haichorwi: chapisha ukurasa na sehemu ya mihuri inaonekana mahali mtu anaposaini. Rejista za kutoka na uhamisho zinafanya kazi vivyo hivyo, mstari mmoja kwa kila usafirishaji au makabidhiano."
+    "stamp_note": "Jalada unalopokea linagongwa muhuri na kupewa namba kwenye rejista hii siku hiyo hiyo, kama viwango vinavyotaka. Mihuri inarekodiwa, haichorwi: chapisha ukurasa na sehemu ya mihuri inaonekana mahali mtu anaposaini. Rejista za kutoka na uhamisho zinafanya kazi vivyo hivyo, mstari mmoja kwa kila usafirishaji au makabidhiano.",
+    "give_out_here": "Kabidhi",
+    "reassign": "Mkabidhi mtu mwingine"
   },
   "inbox": {
     "subtitle": "{count} vinasubiri. {urgent} vinakusubiri leo.",
@@ -3011,7 +3018,8 @@
     "kind": {
       "police_file": "Jalada la polisi",
       "returned": "Limerudishwa na Polisi"
-    }
+    },
+    "registry_only": "Ni wafanyakazi wa usajili wa ofisi hii tu wanaoweza kupokea jalada. Waombe walisajili, kisha atapewa mwendesha mashtaka."
   },
   "today": {
     "morning": "Habari za asubuhi, {name}",

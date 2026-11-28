@@ -1,3 +1,4 @@
+import { useCapabilities } from '@/features/capabilities'
 import { api } from '@/lib/api'
 import { evidenceForFileOptions } from '@/features/evidence/queries'
 import { useFileItems } from '@/features/file-index/queries'
@@ -61,6 +62,7 @@ function useGuideForFile(fileId: string | undefined) {
  * number, to confirm or change), your name on it, and the received stamp on the
  * incoming register. Then the file opens. */
 function ReceiveFile({ file }: { file: FileSummary }) {
+  const caps = useCapabilities()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const needsNumber = !file.odppRegistrationNumber
@@ -79,6 +81,7 @@ function ReceiveFile({ file }: { file: FileSummary }) {
     },
     onError: (e) => t.error(m["inbox.receive_failed"](), { description: e instanceof ApiError ? e.message : m["common.try_again"]() }),
   })
+  if (!caps.registerFiles) return <p className="text-xs text-muted-foreground">{m["inbox.registry_only"]()}</p>
   return (
     <form
       className="flex flex-col gap-2"

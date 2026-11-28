@@ -395,7 +395,9 @@
     "sign_saved": "Votre signature enregistrée",
     "sign_used_before": "Utilisée sur vos documents",
     "sign_draw_new": "Dessiner une nouvelle signature",
-    "sign_keep": "La garder aussi comme ma signature enregistrée"
+    "sign_keep": "La garder aussi comme ma signature enregistrée",
+    "office_records": "Archives du bureau",
+    "papers_view": "Pièces"
   },
   "event": {
     "attachment": "Document joint : {what}",
@@ -552,7 +554,7 @@
     "file": "Dossier",
     "index": "Le dossier",
     "details": "Détails",
-    "case": "Détail du document",
+    "case": "L'affaire",
     "activity": "Historique",
     "people": "Personnes",
     "related": "Documents liés"
@@ -843,7 +845,7 @@
       "today": "Aperçu",
       "files": "Dossiers",
       "board": "Tableau",
-      "calendar": "Agenda du bureau",
+      "calendar": "Agenda d'audiences",
       "statistics": "Statistiques",
       "cases": "Affaires",
       "tasks": "Tâches",
@@ -854,7 +856,10 @@
       "postbox": "Boîte postale",
       "courts": "Tribunaux",
       "registry": "Registre du bureau",
-      "library": "Bibliothèque"
+      "library": "Bibliothèque",
+      "prosecutions": "Poursuites",
+      "complaints": "Plaintes",
+      "office": "Bureau"
     },
     "section": {
       "files": "Dossiers",
@@ -2963,7 +2968,9 @@
     "stations_courts_title": "POSTES ET TRIBUNAUX",
     "stations_courts_body": "Qui envoie des dossiers ici et avec quels tribunaux le bureau travaille.",
     "more_title": "AUSSI DANS LE REGISTRE",
-    "stamp_note": "Un dossier reçu est tamponné et numéroté dans ce registre le jour même, comme l'exigent les normes. Les tampons sont enregistrés, non dessinés : imprimez la page et le bloc de tampons apparaît là où une personne signe. Les registres sortant et mouvement fonctionnent de même, une ligne par envoi ou remise."
+    "stamp_note": "Un dossier reçu est tamponné et numéroté dans ce registre le jour même, comme l'exigent les normes. Les tampons sont enregistrés, non dessinés : imprimez la page et le bloc de tampons apparaît là où une personne signe. Les registres sortant et mouvement fonctionnent de même, une ligne par envoi ou remise.",
+    "give_out_here": "Confier",
+    "reassign": "Confier à un autre"
   },
   "inbox": {
     "subtitle": "{count} en attente. {urgent} vous attendent aujourd'hui.",
@@ -3011,7 +3018,8 @@
     "kind": {
       "police_file": "Dossier de police",
       "returned": "Renvoyé par la police"
-    }
+    },
+    "registry_only": "Seul le personnel du greffe de ce bureau peut recevoir un dossier. Demandez-lui de l'enregistrer ; il est ensuite confié à un procureur."
   },
   "today": {
     "morning": "Bonjour, {name}",

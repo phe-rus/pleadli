@@ -1,3 +1,4 @@
+import { PoliceLibrary } from '@/features/library/file-library'
 import * as m from '@/paraglide/messages'
 import { FileView, FileViewer, previewKind } from '@/components/file-viewer'
 import { EmptyNote } from '@/components/planned'
@@ -17,11 +18,11 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { isTauri } from '@tauri-apps/api/core'
 import { useMemo, useState } from 'react'
 
-type View = 'papers' | 'files' | 'vault'
+type View = 'papers' | 'files' | 'folders' | 'vault'
 
 export const Route = createFileRoute('/_public/search/files')({
   validateSearch: (search: Record<string, unknown>): { view?: View; path?: string } => ({
-    ...(search.view === 'papers' || search.view === 'files' || search.view === 'vault' ? { view: search.view } : {}),
+    ...(search.view === 'papers' || search.view === 'files' || search.view === 'folders' || search.view === 'vault' ? { view: search.view } : {}),
     ...(typeof search.path === 'string' && search.path ? { path: search.path } : {}),
   }),
   component: RouteComponent,
@@ -151,6 +152,7 @@ function RouteComponent() {
             items={[
               { value: 'papers', label: m["files.papers"]() },
               { value: 'files', label: m["files.files"]() },
+              { value: 'folders', label: m["files.folders"]() },
             ]}
           />
           <DropdownMenu>
@@ -168,7 +170,9 @@ function RouteComponent() {
         </div>
       </header>
 
-      {view === 'vault' ? (
+      {view === 'folders' ? (
+        <PoliceLibrary />
+      ) : view === 'vault' ? (
         <VaultBrowser path={path} />
       ) : (
         <>

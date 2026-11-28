@@ -395,7 +395,9 @@
     "sign_saved": "Your saved signature",
     "sign_used_before": "Used on your documents",
     "sign_draw_new": "Draw a new signature",
-    "sign_keep": "Also keep it as my saved signature"
+    "sign_keep": "Also keep it as my saved signature",
+    "office_records": "Office records",
+    "papers_view": "Papers"
   },
   "event": {
     "attachment": "Document attached: {what}",
@@ -552,7 +554,7 @@
     "file": "File",
     "index": "The file",
     "details": "Details",
-    "case": "Document detail",
+    "case": "The case",
     "activity": "History",
     "people": "People",
     "related": "Related documents"
@@ -843,7 +845,7 @@
       "today": "Overview",
       "files": "Case files",
       "board": "Board",
-      "calendar": "Office diary",
+      "calendar": "Court diary",
       "statistics": "Statistics",
       "cases": "Cases",
       "tasks": "Tasks",
@@ -854,7 +856,10 @@
       "postbox": "Postbox",
       "courts": "Courts",
       "registry": "Office registry",
-      "library": "Library"
+      "library": "Library",
+      "prosecutions": "Prosecutions",
+      "complaints": "Complaints",
+      "office": "Office"
     },
     "section": {
       "files": "Files",
@@ -2963,7 +2968,9 @@
     "stations_courts_title": "STATIONS AND COURTS",
     "stations_courts_body": "Who sends files here and which courts the office works with.",
     "more_title": "ALSO IN THE REGISTRY",
-    "stamp_note": "A file you receive is stamped and numbered in this register the same day, the way the standards ask. Stamps are recorded, not drawn: print the page and the stamp block appears where a person signs. The outgoing and movement registers work the same way, one line per dispatch or hand-over."
+    "stamp_note": "A file you receive is stamped and numbered in this register the same day, the way the standards ask. Stamps are recorded, not drawn: print the page and the stamp block appears where a person signs. The outgoing and movement registers work the same way, one line per dispatch or hand-over.",
+    "give_out_here": "Give out",
+    "reassign": "Hand to someone else"
   },
   "inbox": {
     "subtitle": "{count} waiting. {urgent} need you today.",
@@ -3011,7 +3018,8 @@
     "kind": {
       "police_file": "Police file",
       "returned": "Returned by Police"
-    }
+    },
+    "registry_only": "Only registry staff at this office can receive a file. Ask them to register it; it is then given to a prosecutor."
   },
   "today": {
     "morning": "Good morning, {name}",

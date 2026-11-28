@@ -86,8 +86,10 @@ export const policeNav: readonly NavItem[] = [
   // Vehicles are the second tab of People: a place (titled tab, icon), not a sidebar row.
   { get label() { return m["nav.people"]() }, icon: Car01Icon, to: '/vehicles' },
   { get label() { return m["nav_sections.cells"]() }, icon: CellsIcon, to: '/search/custody', also: ['/search/bonds'], count: 'inCells', section: 'main' },
+  { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence', section: 'main' },
   { get label() { return m["nav.documents"]() }, icon: Folder01Icon, to: '/search/files', section: 'main' },
-  { get label() { return m["nav.library"]() }, icon: LibraryIcon, to: '/library', section: 'main' },
+  // The station's folders are a view inside Documents; the old address still opens them.
+  { get label() { return m["nav.library"]() }, icon: LibraryIcon, to: '/library' },
 
   // Police bonds are the second tab of Cells: a place (titled tab, icon), not a sidebar row.
   { get label() { return m["nav.bonds_and_sureties"]() }, icon: AlarmClock, to: '/search/bonds' },
@@ -98,7 +100,6 @@ export const policeNav: readonly NavItem[] = [
   // The papers a case gathers. Each opens from the case (Papers tab) and is found across cases in Documents,
   // so none is a sidebar place; the entry exists so an open one has a titled tab and an icon.
   { get label() { return m["nav.statements"]() }, icon: Mic01Icon, to: '/statements' },
-  { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence' },
   { get label() { return m["nav.charge_sheets"]() }, icon: File02Icon, to: '/legal-forms' },
   { get label() { return m["nav.referrals"]() }, icon: Share08Icon, to: '/referrals' },
   { get label() { return m["nav.medical"]() }, icon: StethoscopeIcon, to: '/medical' },

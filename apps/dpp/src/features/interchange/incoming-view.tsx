@@ -13,6 +13,7 @@ import { saveFile } from './data'
 import { ClockChip, KindChip, kindBarColour, kindWord } from '@/components/file-chips'
 import { useClocks } from '@/features/clocks'
 import { useAttention } from '@/features/attention'
+import { useCapabilities } from '@/features/capabilities'
 import { fileReference, useFiles, type FileSummary } from '@/features/prosecution-files'
 import { ageLabel, plural } from '@/lib/present'
 import { cn } from '@pleadli/ui/lib/utils'
@@ -130,6 +131,7 @@ export function IncomingView() {
         }
       }),
   ]
+  const caps = useCapabilities()
   const q = query.trim().toLowerCase()
   const visible = items.filter((i) => (tab === 'all' || i.tab === tab) && (!q || `${i.title} ${i.sub}`.toLowerCase().includes(q)))
   const today = visible.filter((i) => i.urgent)
@@ -146,8 +148,8 @@ export function IncomingView() {
           <p>{m["inbox.subtitle"]({ count: items.length, urgent: items.filter((i) => i.urgent).length })}</p>
         </div>
         <div className="page-actions">
-          <ImportButton onImported={(o) => o.packageId && void navigate({ to: '/incoming/$packageId', params: { packageId: o.packageId } })} />
-          <PanelButton label={m["interchange.in.paper_arrived"]()} title={m["interchange.in.paper_arrived"]()} description={m["interchange.in.paper_arrived_desc"]()} variant="secondary">
+          {caps.registerFiles && <ImportButton onImported={(o) => o.packageId && void navigate({ to: '/incoming/$packageId', params: { packageId: o.packageId } })} />}
+          {caps.registerFiles && <PanelButton label={m["interchange.in.paper_arrived"]()} title={m["interchange.in.paper_arrived"]()} description={m["interchange.in.paper_arrived_desc"]()} variant="secondary">
             {({ close, setDirty }) => (
               <ProsecutionFileForm
                 onDirtyChange={setDirty}
@@ -157,7 +159,7 @@ export function IncomingView() {
                 }}
               />
             )}
-          </PanelButton>
+          </PanelButton>}
         </div>
       </header>
 

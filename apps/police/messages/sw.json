@@ -208,7 +208,7 @@
     "administration": "Utawala",
     "command": "Kamandi",
     "cells": "Mahabusu",
-    "cases": "Kesi",
+    "cases": "Uchunguzi",
     "case_papers": "Nyaraka za kesi"
   },
   "attachments": {
@@ -1743,7 +1743,8 @@
     "no_papers": "Hakuna karatasi bado. Maelezo, kielelezo, hati ya mashtaka, rufaa au fomu ya matibabu itaonekana hapa mara tu inapotengenezwa.",
     "no_files": "Hakuna picha, skani au faili iliyoambatishwa bado.",
     "prepared": "Imetayarishwa",
-    "issued": "Imetolewa"
+    "issued": "Imetolewa",
+    "folders": "Folda"
   },
   "people_page": {
     "lead": "Tafuta mtu, au mwongeze ikiwa bado hajulikani kwenye mfumo.",
