@@ -49,6 +49,8 @@ function useKindByFile() {
 function EntryCard({ e, kindOf }: { e: CalendarEntry; kindOf: Map<string, string> }) {
   const kind = (e.fileId && kindOf.get(e.fileId)) || 'perusal'
   const time = e.source === 'hearing' ? `${formatDate(e.at, 'time')} ` : ''
+  // A date that has passed is not an outcome: until someone records what happened, the diary says it is still to record.
+  const unrecorded = e.source === 'hearing' && e.at < Date.now() && !e.detail
   const body = (
     <>
       <b className="text-[13px] font-semibold">
@@ -56,12 +58,20 @@ function EntryCard({ e, kindOf }: { e: CalendarEntry; kindOf: Map<string, string
         {e.source === 'hearing' ? e.title : entryTitle(e)}
       </b>
       <span className="text-xs leading-snug text-muted-foreground">
-        {[e.source === 'hearing' ? hearingKindLabel(e.kind ?? 'other') : null, e.detail].filter(Boolean).join(' · ') || e.fileReference || ''}
+        {[e.source === 'hearing' ? hearingKindLabel(e.kind ?? 'other') : null, e.source === 'matter' ? (e.kind === 'complaint' ? m['nav.item.complaints']() : m['nav.item.advisory']()) : null, e.detail].filter(Boolean).join(' · ') || e.fileReference || ''}
       </span>
+      {unrecorded && <span className="w-fit rounded-md bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">{m['calendar.not_recorded']()}</span>}
     </>
   )
   const style = { borderLeftColor: kindBarColour[kind] ?? '#c7c7cc', background: tint[kind] }
   const cls = 'flex flex-col gap-0.5 rounded-xl border-l-4 bg-secondary/60 px-3 py-2.5 text-foreground no-underline'
+  if (e.source === 'matter') {
+    return (
+      <Link to={e.kind === 'complaint' ? '/complaints' : '/advisory'} search={{ open: e.id }} className={cls} style={style}>
+        {body}
+      </Link>
+    )
+  }
   return e.fileId ? (
     <Link to="/files/$fileId" params={{ fileId: e.fileId }} search={{ tab: 'case' }} className={cls} style={style}>
       {body}

@@ -133,7 +133,7 @@ export const officeTemplates: OfficeTemplate[] = [
     id: 'legal_opinion',
     title: { en: 'Legal Opinion', fr: 'Avis juridique' },
     about: { en: 'The office’s legal opinion on a question put to it. Privileged between the office and the body that asked.', fr: "L'avis juridique du bureau sur une question posée. Confidentiel entre le bureau et l'organisme demandeur." },
-    for: ['advice'],
+    for: ['advice', 'office'],
     build: (ctx, lang) => [
       ref(ctx, lang),
       { type: 'note', text: pick(lang, 'Privileged. Between the office and the body that asked. Not to be given to anyone else.', "Confidentiel. Entre le bureau et l'organisme demandeur. Ne doit être remis à personne d'autre.") },
@@ -158,7 +158,7 @@ export const officeTemplates: OfficeTemplate[] = [
     id: 'advice_to_police',
     title: { en: 'Advice to Police on an Investigation', fr: "Conseils à la police sur une enquête" },
     about: { en: 'Guidance to investigators on evidence, charge or next steps, before or during an investigation.', fr: "Orientations aux enquêteurs sur les preuves, la qualification ou les prochaines étapes." },
-    for: ['advice'],
+    for: ['advice', 'office'],
     build: (ctx, lang) => [
       ref(ctx, lang),
       { type: 'fields', rows: [{ label: pick(lang, 'To', 'À'), value: ctx.matter?.policeStation ? `${pick(lang, 'The Officer in Charge, CID', "L'officier responsable, PJ")}, ${ctx.matter.policeStation}` : DASH }] },

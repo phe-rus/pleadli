@@ -404,7 +404,8 @@
       "pick": "Quelle pièce ?",
       "pick_for_matter": "Pour {reference}. Elle est conservée avec cette affaire et ne nécessite aucun dossier pénal.",
       "pick_for_office": "Une lettre, une note ou un avis qui appartient au bureau lui-même, et non à un dossier."
-    }
+    },
+    "back_to_documents": "Retour aux documents"
   },
   "event": {
     "attachment": "Document joint : {what}",
@@ -1834,7 +1835,8 @@
     "previous": "Mois précédent",
     "direction_due": "Police, pour le : {what}",
     "threshold_review": "Réexamen du critère de seuil",
-    "today": "Aujourd'hui"
+    "today": "Aujourd'hui",
+    "not_recorded": "Pas encore consigné"
   },
   "peruse": {
     "send_back": "RETOURNE À {station}",
@@ -3338,7 +3340,7 @@
     "advice": "Avis"
   },
   "prosecutions": {
-    "about": "{count} dossiers devant un tribunal. Les dates et issues viennent des audiences consignées sur chaque dossier.",
+    "about": "Dossiers devant un tribunal : {count}. Les dates et issues viennent des audiences consignées sur chaque dossier.",
     "empty": "Aucun dossier devant un tribunal ici.",
     "col": {
       "next": "Prochaine audience",
@@ -3350,9 +3352,9 @@
     "soon": "Bientôt",
     "nothing_yet": "Rien de consigné pour l'instant",
     "to_record": "{count} à consigner",
-    "to_record_note": "{count} audiences ont eu lieu sans rien de consigné. Elles sont indiquées à consigner, non comme tenues.",
+    "to_record_note": "Audiences passées sans rien de consigné : {count}. Elles sont indiquées à consigner, non comme tenues.",
     "adjourned": "{count} fois, dont {ours} à la demande du parquet",
-    "unserved": "{count} témoins non cités",
-    "linked": "{count} requêtes ou recours en cours"
+    "unserved": "Témoins non cités : {count}",
+    "linked": "Requêtes ou recours en cours : {count}"
   }
 }

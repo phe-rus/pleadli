@@ -404,7 +404,8 @@
       "pick": "Hati ipi?",
       "pick_for_matter": "Kwa {reference}. Inahifadhiwa na jambo hili na haihitaji jalada la jinai.",
       "pick_for_office": "Barua, memoranda au maoni yanayomilikiwa na ofisi yenyewe, si jalada lolote."
-    }
+    },
+    "back_to_documents": "Rudi kwenye Hati"
   },
   "event": {
     "attachment": "Hati imeambatishwa: {what}",
@@ -1834,7 +1835,8 @@
     "previous": "Mwezi uliopita",
     "direction_due": "Polisi wanadaiwa: {what}",
     "threshold_review": "Mapitio ya kipimo cha kizingiti",
-    "today": "Leo"
+    "today": "Leo",
+    "not_recorded": "Bado haijarekodiwa"
   },
   "peruse": {
     "send_back": "INARUDI {station}",
@@ -3338,7 +3340,7 @@
     "advice": "Ushauri"
   },
   "prosecutions": {
-    "about": "Majalada {count} mahakamani. Tarehe na matokeo yanatoka kwenye vikao vilivyorekodiwa kwenye kila jalada.",
+    "about": "Majalada mahakamani: {count}. Tarehe na matokeo yanatoka kwenye vikao vilivyorekodiwa kwenye kila jalada.",
     "empty": "Hakuna majalada mahakamani hapa.",
     "col": {
       "next": "Kikao kijacho",
@@ -3350,9 +3352,9 @@
     "soon": "Karibuni",
     "nothing_yet": "Bado hakuna kilichorekodiwa",
     "to_record": "{count} za kurekodi",
-    "to_record_note": "Vikao {count} vimefika na hakuna kilichorekodiwa. Vinaonyeshwa kama vya kurekodi, si kama vimefanyika.",
+    "to_record_note": "Vikao vilivyofika bila kurekodiwa: {count}. Vinaonyeshwa kama vya kurekodi, si kama vimefanyika.",
     "adjourned": "Mara {count}, {ours} na upande wa mashtaka",
-    "unserved": "Mashahidi {count} hawajapelekewa wito",
-    "linked": "Maombi au rufaa {count} zimefunguliwa"
+    "unserved": "Mashahidi ambao hawajapelekewa wito: {count}",
+    "linked": "Maombi au rufaa zilizofunguliwa: {count}"
   }
 }

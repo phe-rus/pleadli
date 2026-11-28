@@ -25,7 +25,7 @@ import { actionKinds, actionLabel, categoryLabel, channelLabel, fromLabel, outco
 const selectClass = 'h-9 rounded-lg border border-input bg-transparent px-2 text-sm'
 const say = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : m["common.try_again"]())
 const noon = (day: string) => (day ? new Date(`${day}T12:00:00`).getTime() : undefined)
-const todayIso = () => new Date().toISOString().slice(0, 10)
+const todayIso = () => new Date().toLocaleDateString('en-CA')
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
   const shown = rows.filter(([, v]) => v !== null && v !== undefined && v !== '')
@@ -273,7 +273,7 @@ function Body({ matter }: { matter: MatterDetail }) {
 
       {matter.status === 'closed' && (
         <Section title={m["matter.outcome_title"]()}>
-          <Facts rows={[[m["matter.how_ended"](), matter.outcome ? outcomeLabel(matter.outcome) : null], [m["matter.f.details"](), matter.outcomeNote], [m["matter.referred_to"](), matter.referredTo], [m["matter.told_on"](), matter.feedbackAt ? formatDate(matter.feedbackAt) : m["matter.not_told"]()], [m["matter.closed_on"](), matter.closedAt ? formatDate(matter.closedAt) : null]]} />
+          <Facts rows={[[m["matter.how_ended"](), matter.outcome ? outcomeLabel(matter.outcome) : null], [m["matter.f.details"](), matter.outcomeNote], [m["matter.referred_to"](), matter.referredTo], ...(matter.kind === 'complaint' ? [[m["matter.told_on"](), matter.feedbackAt ? formatDate(matter.feedbackAt) : m["matter.not_told"]()] as [string, ReactNode]] : []), [m["matter.closed_on"](), matter.closedAt ? formatDate(matter.closedAt) : null]]} />
         </Section>
       )}
       {matter.kind === 'complaint' && matter.outcome === 'not_investigated' && !matter.actions.some((a) => a.kind === 'sent') && (

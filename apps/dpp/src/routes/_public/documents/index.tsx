@@ -5,6 +5,7 @@ import { decisionsOptions } from '@/features/decisions'
 import { OfficeRecords } from '@/features/documents/office-records'
 import { Segmented } from '@pleadli/ui/segmented'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { NewOfficePaperButton } from '@/features/templates/office-new'
 import { Button } from '@pleadli/ui/button'
 import { Dialog, DialogContent, DialogTrigger } from '@pleadli/ui/dialog'
 
@@ -43,6 +44,7 @@ function RouteComponent() {
               { value: 'records', label: m["doc.office_records"]() },
             ]}
           />
+          <NewOfficePaperButton />
           {/* Checking a paper someone hands you is occasional: a sheet, not a form on the page. */}
           <Dialog>
             <DialogTrigger render={<Button size="sm" variant="secondary">{m["doc.verify_button"]()}</Button>} />

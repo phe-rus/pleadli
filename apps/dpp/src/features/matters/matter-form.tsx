@@ -11,7 +11,7 @@ import { useCreateMatter } from './queries'
 import { adviceFrom, categoriesFor, categoryLabel, channelLabel, channels, complaintFrom, fromLabel, type MatterKind } from './schema'
 
 const noon = (day: string) => (day ? new Date(`${day}T12:00:00`).getTime() : undefined)
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => new Date().toLocaleDateString('en-CA')
 const field = 'flex flex-col gap-1'
 const label = 'text-xs text-muted-foreground'
 const selectClass = 'h-9 rounded-lg border border-input bg-transparent px-2 text-sm'

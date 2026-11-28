@@ -404,7 +404,8 @@
       "pick": "Which paper?",
       "pick_for_matter": "For {reference}. It is kept with this matter and needs no criminal file.",
       "pick_for_office": "A letter, memorandum or opinion that belongs to the office itself, not to any file."
-    }
+    },
+    "back_to_documents": "Back to Documents"
   },
   "event": {
     "attachment": "Document attached: {what}",
@@ -1834,7 +1835,8 @@
     "previous": "Previous month",
     "direction_due": "Police due: {what}",
     "threshold_review": "Threshold Test review due",
-    "today": "Today"
+    "today": "Today",
+    "not_recorded": "Not yet recorded"
   },
   "peruse": {
     "send_back": "GOES BACK TO {station}",
@@ -3338,7 +3340,7 @@
     "advice": "Advice"
   },
   "prosecutions": {
-    "about": "{count} files before a court. Dates and outcomes come from the hearings recorded on each file.",
+    "about": "Files before a court: {count}. Dates and outcomes come from the hearings recorded on each file.",
     "empty": "No files before a court here.",
     "col": {
       "next": "Next hearing",
@@ -3350,9 +3352,9 @@
     "soon": "Soon",
     "nothing_yet": "Nothing recorded yet",
     "to_record": "{count} to record",
-    "to_record_note": "{count} hearings have come and have nothing recorded. They are shown as to record, not as held.",
+    "to_record_note": "Hearings that have come with nothing recorded: {count}. They are shown as to record, not as held.",
     "adjourned": "{count} times, {ours} by the prosecution",
-    "unserved": "{count} witnesses not served",
-    "linked": "{count} applications or appeals open"
+    "unserved": "Witnesses not served: {count}",
+    "linked": "Applications or appeals open: {count}"
   }
 }

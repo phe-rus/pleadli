@@ -30,7 +30,7 @@ function Thumbnail({ doc }: { doc: DocumentRecord }) {
       </div>
       <div className="flex min-w-0 flex-col px-0.5">
         <span className="truncate text-[0.8125rem] font-medium">{doc.title}</span>
-        <span className="truncate text-xs text-muted-foreground">{doc.reference ?? doc.fileTitle}</span>
+        <span className="truncate text-xs text-muted-foreground">{doc.reference ?? (doc.fileTitle || m["doc.office_paper"]())}</span>
         <span className="truncate text-xs text-muted-foreground">{issued ? m["doc.issued_on"]({ date: formatDate(doc.issuedAt ?? doc.preparedAt) }) : m["interchange.out.prepared"]({ date: formatDate(doc.preparedAt) })}</span>
       </div>
     </Link>
