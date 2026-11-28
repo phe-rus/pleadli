@@ -109,7 +109,10 @@
     "files": "Faili",
     "yes": "Ndiyo",
     "no": "Hapana",
-    "saved_to_downloads": "Imehifadhiwa kwenye Vipakuliwa: {name}"
+    "saved_to_downloads": "Imehifadhiwa kwenye Vipakuliwa: {name}",
+    "unsaved_title": "Toka bila kuhifadhi?",
+    "keep_editing": "Endelea kuhariri",
+    "discard": "Tupa"
   },
   "pickers": {
     "case_placeholder": "Tafuta kesi…",

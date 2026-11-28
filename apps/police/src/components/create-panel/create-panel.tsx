@@ -1,52 +1,81 @@
 import * as m from '@/paraglide/messages'
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@pleadli/ui/components/drawer"
-import { FC, PropsWithChildren, ReactElement } from "react"
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Button } from '@pleadli/ui/button'
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@pleadli/ui/components/drawer'
+import { FC, PropsWithChildren, ReactElement, useState } from 'react'
 
 type createPanelProps = PropsWithChildren<{
-    /** Omit when the panel is opened purely programmatically (e.g. a table
-     * row click) via the controlled `open`/`onOpenChange` props. */
-    trigger?: ReactElement
-    headings: {
-        title: string
-        description: string
-    }
-    open?: boolean
-    onOpenChange?: (open: boolean) => void
-    /** Set only for forms with real work to lose (a statement, a case
-     * narrative, a diary entry) — when true, closing via Escape or a
-     * backdrop click asks for confirmation first instead of silently
-     * discarding unsaved input. A programmatic close after a successful
-     * save (calling the parent's own `open` setter directly) never goes
-     * through this guard, so a save is never blocked by it. */
-    isDirty?: boolean
+  /** Omit when the panel is opened purely programmatically (e.g. a table
+   * row click) via the controlled `open`/`onOpenChange` props. */
+  trigger?: ReactElement
+  headings: {
+    title: string
+    description: string
+  }
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Set only for forms with real work to lose (a statement, a case
+   * narrative, a diary entry): when true, closing with Escape or the Close
+   * button asks first, inside the app, instead of silently discarding
+   * unsaved input. A programmatic close after a successful save (calling the
+   * parent's own `open` setter directly) never goes through this guard, so a
+   * save is never blocked by it. */
+  isDirty?: boolean
 }>
 
-export const Createpanel: FC<createPanelProps> = ({
-    trigger,
-    headings,
-    open,
-    onOpenChange,
-    isDirty = false,
-    children,
-}) => {
-    const handleOpenChange = (nextOpen: boolean) => {
-        if (!nextOpen && isDirty) {
-            const discard = window.confirm(m["common.unsaved_discard"]())
-            if (!discard) return
-        }
-        onOpenChange?.(nextOpen)
-    }
+/**
+ * The right-hand panel a form opens in. A click outside it does not close it
+ * (an accidental click must not lose what was typed); it closes with Escape or
+ * its Close button.
+ */
+export const Createpanel: FC<createPanelProps> = ({ trigger, headings, open, onOpenChange, isDirty = false, children }) => {
+  const [confirming, setConfirming] = useState(false)
 
-    return (
-        <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="right">
-            {trigger && <DrawerTrigger render={trigger} />}
-            <DrawerContent className='bg-card!'>
-                <DrawerHeader className='gap-0!'>
-                    <DrawerTitle>{headings.title}</DrawerTitle>
-                    <DrawerDescription className='md:max-w-sm'>{headings.description}</DrawerDescription>
-                </DrawerHeader>
-                {children}
-            </DrawerContent>
-        </Drawer>
-    )
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && isDirty) {
+      setConfirming(true)
+      return
+    }
+    onOpenChange?.(nextOpen)
+  }
+
+  return (
+    <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="right" disablePointerDismissal>
+        {trigger && <DrawerTrigger render={trigger} />}
+        <DrawerContent className="bg-card!">
+          <DrawerHeader className="gap-0!">
+            <DrawerTitle>{headings.title}</DrawerTitle>
+            <DrawerDescription className="md:max-w-sm">{headings.description}</DrawerDescription>
+          </DrawerHeader>
+          <DrawerClose render={<Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 z-10" aria-label={m['common.close']()} />}>
+            <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+          </DrawerClose>
+          {children}
+          {confirming && (
+            // Inside the panel, not a second modal: two modals stacked fight over focus and can hang the window.
+            <div role="alertdialog" aria-label={m['common.unsaved_title']()} className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 rounded-t-xl border-t bg-card p-4 shadow-lg">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-sm font-medium">{m['common.unsaved_title']()}</p>
+                <p className="text-xs text-muted-foreground">{m['common.unsaved_discard']()}</p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" autoFocus onClick={() => setConfirming(false)}>
+                  {m['common.keep_editing']()}
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    setConfirming(false)
+                    onOpenChange?.(false)
+                  }}
+                >
+                  {m['common.discard']()}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DrawerContent>
+      </Drawer>
+  )
 }

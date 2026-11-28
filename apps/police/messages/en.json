@@ -109,7 +109,10 @@
     "files": "Files",
     "yes": "Yes",
     "no": "No",
-    "saved_to_downloads": "Saved to Downloads: {name}"
+    "saved_to_downloads": "Saved to Downloads: {name}",
+    "unsaved_title": "Leave without saving?",
+    "keep_editing": "Keep editing",
+    "discard": "Discard"
   },
   "pickers": {
     "case_placeholder": "Search for a case…",

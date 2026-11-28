@@ -109,7 +109,10 @@
     "files": "Dossiers",
     "yes": "Oui",
     "no": "Non",
-    "saved_to_downloads": "Enregistré dans Téléchargements : {name}"
+    "saved_to_downloads": "Enregistré dans Téléchargements : {name}",
+    "unsaved_title": "Quitter sans enregistrer ?",
+    "keep_editing": "Continuer",
+    "discard": "Abandonner"
   },
   "pickers": {
     "case_placeholder": "Rechercher une affaire…",
