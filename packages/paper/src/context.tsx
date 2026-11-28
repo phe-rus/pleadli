@@ -10,7 +10,11 @@ export type StampInput = {
   reference: string | null
   title: string
   body: string
+  /** How the paper is leaving: the print window, a PDF file, a Word file, or opened in a word processor. Only `print` means it went to a printer. */
+  via?: PaperVia
 }
+
+export type PaperVia = 'print' | 'pdf' | 'word' | 'opened'
 
 export type OfficeApps = { os: 'windows' | 'macos' | 'linux'; word: boolean; excel: boolean; libreOffice: boolean }
 
@@ -27,6 +31,8 @@ export type PaperLabels = {
   printHint: string
   verifyLine: string
   changedSincePrinted: string
+  /** What happened to an issued paper: sent to print, saved as a file, and so on. */
+  via: Record<PaperVia, string>
   lastPrinted: (when: string) => string
   saving: string
   failed: string
@@ -60,17 +66,18 @@ export const englishLabels: PaperLabels = {
   pdf: 'Save as PDF',
   printHint: 'Choose "Save as PDF" in the print window to keep a PDF.',
   verifyLine: 'Check this paper with its code',
-  changedSincePrinted: 'Changed since it was last printed',
-  lastPrinted: (when) => `Last printed ${when}`,
+  changedSincePrinted: 'Changed since it was last issued',
+  via: { print: 'Sent to print', pdf: 'Saved as PDF', word: 'Saved as Word', opened: 'Opened in a word processor' },
+  lastPrinted: (when) => `Last issued ${when}`,
   saving: 'Preparing the paper',
   failed: 'The paper could not be prepared',
   tabs: { details: 'Document detail', history: 'History', related: 'Related documents', citations: 'Citations' },
   latest: 'This is the latest version of this paper.',
   copy: 'Copy',
   copied: 'Copied',
-  noHistory: 'This paper has not left the office yet. Each time it is printed or saved, the version is kept here.',
+  noHistory: 'This paper has not been issued yet. Each time it is printed or saved as a file, that version is kept here with its code.',
   readVersion: 'Read this version',
-  printedBy: (who, when) => `Printed by ${who}, ${when}`,
+  printedBy: (who, when) => `Issued by ${who}, ${when}`,
   noRelated: 'No other papers on this file belong with this one.',
   cites: 'This paper cites',
   citedBy: 'Cited by',
@@ -86,9 +93,11 @@ export type PaperApp = {
   /** Records the wording and returns the code and QR to print. */
   stamp: (input: StampInput) => Promise<PaperStamp>
   /** Every version of this record that left the application, newest first. */
-  history?: (entityType: string, entityId: string) => Promise<(PaperStamp & { body: string; title: string; printedBy: string | null })[]>
+  history?: (entityType: string, entityId: string) => Promise<(PaperStamp & { body: string; title: string; printedBy: string | null; events?: { via: PaperVia; at: number; by: string | null }[] })[]>
   /** The last time this record left the application, with the wording it had. */
   lastPrint?: (entityType: string, entityId: string) => Promise<(PaperStamp & { body: string }) | null>
+  /** Files a copy of a saved Word or PDF paper with the record it belongs to (the case folder), where the app keeps one. */
+  file?: (entityType: string, entityId: string, name: string, bytes: Uint8Array) => Promise<void>
   /** Saves a file where the person chooses. False if they cancelled. */
   saveFile: (name: string, bytes: Uint8Array, mime: string, extension: string) => Promise<boolean>
   /** The office programs on this computer, where the app can tell. */

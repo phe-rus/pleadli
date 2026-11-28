@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_public/search/files')({
   component: RouteComponent,
 })
 
-type LibraryPaper = { code: string | null; printed: boolean; entityType: string; entityId: string; reference: string | null; title: string; printedBy: string | null; printedAt: number; route: string }
+type LibraryPaper = { code: string | null; issued: boolean; printed: boolean; via: string[]; entityType: string; entityId: string; reference: string | null; title: string; printedBy: string | null; printedAt: number; route: string }
 const libraryOptions = () => queryOptions({ queryKey: ['prints', 'library'], queryFn: () => api('/prints/library') as Promise<LibraryPaper[]> })
 
 /** What a record kind is called, for the line under a paper or file. */
@@ -48,6 +48,16 @@ const kindNames = (): Record<string, string> => ({
   duty_assignment: m["nav.duty_roster"](),
 })
 
+/** Where a paper stands: prepared, or issued and how. Saving a file is not printing: "sent to print" only when the print window was opened for it. */
+function issueLabel(paper: LibraryPaper) {
+  if (!paper.issued) return m["files.prepared"]()
+  if (paper.printed) return m["paper.via_print"]()
+  if (paper.via.includes('pdf')) return m["paper.via_pdf"]()
+  if (paper.via.includes('word')) return m["paper.via_word"]()
+  if (paper.via.includes('opened')) return m["paper.via_opened"]()
+  return m["files.issued"]()
+}
+
 /** A paper drawn small, as Pages shows one in its browser. */
 function PaperThumb({ paper, onOpen }: { paper: LibraryPaper; onOpen: () => void }) {
   return (
@@ -59,15 +69,15 @@ function PaperThumb({ paper, onOpen }: { paper: LibraryPaper; onOpen: () => void
         {Array.from({ length: 9 }, (_, i) => (
           <span key={i} className="h-[1.6%] rounded-sm bg-zinc-200" style={{ width: `${i % 3 === 2 ? 70 : 100}%` }} />
         ))}
-        {paper.printed && <span className="absolute right-[9%] bottom-[6%] size-[14%] rounded-[2px] bg-[repeating-conic-gradient(#27272a_0_25%,#fff_0_50%)] bg-[length:25%_25%]" />}
+        {paper.issued && <span className="absolute right-[9%] bottom-[6%] size-[14%] rounded-[2px] bg-[repeating-conic-gradient(#27272a_0_25%,#fff_0_50%)] bg-[length:25%_25%]" />}
       </div>
       <span className="flex min-w-0 flex-col px-0.5">
         <span className="truncate text-[0.8125rem] font-medium">{paper.title}</span>
         <span className="truncate text-xs text-muted-foreground">{paper.reference ?? kindNames()[paper.entityType] ?? ''}</span>
         <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
           {format(paper.printedAt, 'd MMM yyyy')}
-          <span className={paper.printed ? 'rounded-full bg-success/15 px-1.5 py-px text-[0.6875rem] font-medium text-success' : 'rounded-full bg-warning/20 px-1.5 py-px text-[0.6875rem] font-medium text-warning-foreground'}>
-            {paper.printed ? m["files.printed"]() : m["files.not_printed"]()}
+          <span className={paper.issued ? 'rounded-full bg-success/15 px-1.5 py-px text-[0.6875rem] font-medium text-success' : 'rounded-full bg-secondary px-1.5 py-px text-[0.6875rem] font-medium text-muted-foreground'}>
+            {issueLabel(paper)}
           </span>
         </span>
       </span>

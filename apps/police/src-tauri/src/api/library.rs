@@ -152,3 +152,58 @@ pub async fn file(Query(q): Query<PathQuery>) -> Result<Json<FileBytes>, ApiErro
     let (name, bytes) = library_fs::read(&ctx.root, &ctx.data_dir, APP, &q.path).map_err(bad)?;
     Ok(Json(FileBytes { mime: library_fs::mime_of(&name), name, data_base64: base64::engine::general_purpose::STANDARD.encode(bytes) }))
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperCopy {
+    entity_type: String,
+    entity_id: String,
+    file_name: String,
+    data_base64: String,
+}
+
+/// The case a paper belongs to, when it belongs to one: a case's own paper, or the statement, exhibit, charge
+/// sheet, referral, medical form, custody record or bond that carries its case.
+async fn case_of(pool: &sqlx::SqlitePool, entity_type: &str, entity_id: &str) -> Option<String> {
+    let sql = match entity_type {
+        "case" => return Some(entity_id.to_string()),
+        "statement" => "SELECT case_id FROM statements WHERE id = ?",
+        "exhibit" => "SELECT case_id FROM exhibits WHERE id = ?",
+        "charge_sheet" => "SELECT case_id FROM charge_sheets WHERE id = ?",
+        "referral" => "SELECT case_id FROM referrals WHERE id = ?",
+        "medical_exam" => "SELECT case_id FROM medical_exams WHERE id = ?",
+        "custody_record" => "SELECT case_id FROM custody_records WHERE id = ?",
+        "bond" => "SELECT case_id FROM bonds WHERE id = ?",
+        _ => return None,
+    };
+    sqlx::query_scalar::<_, Option<String>>(sql).bind(entity_id).fetch_optional(pool).await.ok().flatten().flatten()
+}
+
+#[derive(Serialize)]
+pub struct Filed {
+    /// Where the copy was filed, or nothing when the paper does not belong to a case.
+    folder: Option<String>,
+}
+
+/// A Word or PDF copy of a paper, filed in the folder of the case it belongs to, so the case folder holds the
+/// paperwork that was issued, not only what was dropped in by hand. Papers with no case are not filed.
+pub async fn file_paper_copy(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<PaperCopy>) -> Result<Json<Filed>, ApiError> {
+    use base64::Engine;
+    let Some(case_id) = case_of(&state.pool, &i.entity_type, &i.entity_id).await else {
+        return Ok(Json(Filed { folder: None }));
+    };
+    let ctx = records_dir::context().map_err(bad)?;
+    let tag = format!("[{}]", case_id.chars().take(8).collect::<String>());
+    let cases = ctx.root.join("cases");
+    let folder = std::fs::read_dir(&cases)
+        .ok()
+        .and_then(|rd| rd.flatten().find(|e| e.path().is_dir() && e.file_name().to_string_lossy().ends_with(&tag)))
+        .map(|e| format!("cases/{}", e.file_name().to_string_lossy()));
+    let Some(folder) = folder else {
+        return Ok(Json(Filed { folder: None }));
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(&i.data_base64).map_err(|_| bad("That file could not be read."))?;
+    let e = library_fs::add_file(&ctx.root, &ctx.data_dir, APP, &folder, &i.file_name, &bytes).map_err(bad)?;
+    let _ = audit::log_event(&state.pool, &actor, "file paper copy in case", Some(("library", &e.path)), None).await;
+    Ok(Json(Filed { folder: Some(folder) }))
+}

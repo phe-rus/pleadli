@@ -38,6 +38,35 @@ BEGIN SELECT RAISE(ABORT, 'A printed paper is never changed.'); END;
 CREATE TRIGGER paper_prints_no_delete BEFORE DELETE ON paper_prints
 BEGIN SELECT RAISE(ABORT, 'A printed paper is never changed.'); END;";
 
+/// How a paper left the application, one row each time. A code names one
+/// wording; what happened to that wording afterwards is a separate fact. A
+/// file saved as Word or PDF is not a paper printed: only `print` says the
+/// print window was opened for it. Rows are never updated or deleted.
+pub const EVENTS_TABLE_SQL: &str = "CREATE TABLE paper_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL,
+    via TEXT NOT NULL CHECK (via IN ('print', 'pdf', 'word', 'opened')),
+    by TEXT,
+    at INTEGER NOT NULL
+);
+
+CREATE INDEX paper_events_code ON paper_events (code, at);
+
+CREATE TRIGGER paper_events_no_update BEFORE UPDATE ON paper_events
+BEGIN SELECT RAISE(ABORT, 'A paper event is never changed.'); END;
+
+CREATE TRIGGER paper_events_no_delete BEFORE DELETE ON paper_events
+BEGIN SELECT RAISE(ABORT, 'A paper event is never changed.'); END;";
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct PaperEvent {
+    pub code: String,
+    pub via: String,
+    pub by: Option<String>,
+    pub at: i64,
+}
+
 /// What a paper says, as the application lays it out.
 pub struct PaperInput<'a> {
     pub entity_type: &'a str,
@@ -153,6 +182,27 @@ pub async fn stamp(pool: &SqlitePool, input: PaperInput<'_>) -> Result<Stamp, sq
     Ok(Stamp { qr: qr(&code), code, printed_at })
 }
 
+/// Notes that this wording left the application by `via`: `print`, `pdf`, `word` or `opened`.
+/// Any other route is ignored, so a caller that names none records nothing false.
+pub async fn record_event(pool: &SqlitePool, code: &str, via: &str, by: Option<&str>) -> Result<(), sqlx::Error> {
+    if !["print", "pdf", "word", "opened"].contains(&via) {
+        return Ok(());
+    }
+    sqlx::query("INSERT INTO paper_events (code, via, by, at) VALUES (?, ?, ?, ?)")
+        .bind(code)
+        .bind(via)
+        .bind(by)
+        .bind(chrono::Utc::now().timestamp_millis())
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Every way this wording has left the application, oldest first.
+pub async fn events(pool: &SqlitePool, code: &str) -> Result<Vec<PaperEvent>, sqlx::Error> {
+    sqlx::query_as::<_, PaperEvent>("SELECT code, via, by, at FROM paper_events WHERE code = ? ORDER BY at, id").bind(code).fetch_all(pool).await
+}
+
 /// The paper a code was printed on, word for word, or nothing.
 pub async fn verify(pool: &SqlitePool, typed_code: &str) -> Result<Option<PaperPrint>, sqlx::Error> {
     let code = normalise(typed_code);
@@ -226,6 +276,21 @@ mod tests {
         let versions = history(&pool, "statement", "s1").await.unwrap();
         assert_eq!(versions.len(), 2);
         assert_eq!(versions[0].code, c.code);
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn saving_a_file_is_not_printing() {
+        let pool = pool().await;
+        sqlx::raw_sql(EVENTS_TABLE_SQL).execute(&pool).await.unwrap();
+        let a = stamp(&pool, input("Text")).await.unwrap();
+        record_event(&pool, &a.code, "pdf", Some("A. Officer")).await.unwrap();
+        record_event(&pool, &a.code, "nonsense", None).await.unwrap();
+        assert!(events(&pool, &a.code).await.unwrap().iter().all(|e| e.via != "print"));
+        record_event(&pool, &a.code, "print", Some("A. Officer")).await.unwrap();
+        let vias: Vec<String> = events(&pool, &a.code).await.unwrap().into_iter().map(|e| e.via).collect();
+        assert_eq!(vias, ["pdf", "print"]);
+        assert!(sqlx::query("DELETE FROM paper_events").execute(&pool).await.is_err());
         pool.close().await;
     }
 

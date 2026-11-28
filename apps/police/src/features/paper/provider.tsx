@@ -39,11 +39,14 @@ const app: PaperApp = {
     save: (entityType, entityId, ink) => api('/prints/ink', { method: 'PUT', body: JSON.stringify({ entityType, entityId, ink }) }).then(() => undefined),
   },
   saveFile,
+  file: async (entityType, entityId, name, bytes) => {
+    await api('/prints/file', { method: 'POST', body: JSON.stringify({ entityType, entityId, fileName: name, dataBase64: b64(bytes) }) })
+  },
   office: async () => (isTauri() ? ((await invoke('office_apps')) as OfficeApps) : { os: 'linux', word: false, excel: false, libreOffice: false }),
   openFile: async (name, bytes) => {
     if (isTauri()) await invoke('open_paper_file', { name, data: b64(bytes) })
   },
-  formatDate: (ms) => format(ms, 'PP'),
+  formatDate: (ms) => format(ms, 'd MMM yyyy'),
   get labels() {
     return {
       preview: m["paper.preview"](),
@@ -57,6 +60,7 @@ const app: PaperApp = {
       printHintWindows: m["paper.print_hint_windows"](),
       verifyLine: m["paper.verify_line"](),
       changedSincePrinted: m["paper.changed"](),
+      via: { print: m["paper.via_print"](), pdf: m["paper.via_pdf"](), word: m["paper.via_word"](), opened: m["paper.via_opened"]() },
       lastPrinted: (when: string) => m["paper.last_printed"]({ when }),
       saving: m["paper.saving"](),
       failed: m["paper.failed"](),

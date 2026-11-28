@@ -986,6 +986,8 @@ struct PrintInput {
     reference: Option<String>,
     title: String,
     body: String,
+    /** How it is leaving: print, pdf, word or opened. Leaving it out records the wording only. */
+    via: Option<String>,
 }
 
 /// A paper is leaving the station: its wording is recorded under the code printed on it.
@@ -997,7 +999,7 @@ async fn stamp_paper(State(state): State<AppState>, Extension(actor): Extension<
         Some(rank) => format!("{rank} {}", actor.name),
         None => actor.name.clone(),
     };
-    pleadli_node_core::paper::stamp(
+    let stamp = pleadli_node_core::paper::stamp(
         &state.pool,
         pleadli_node_core::paper::PaperInput {
             entity_type: &input.entity_type,
@@ -1009,8 +1011,11 @@ async fn stamp_paper(State(state): State<AppState>, Extension(actor): Extension<
         },
     )
     .await
-    .map(Json)
-    .map_err(internal_error)
+    .map_err(internal_error)?;
+    if let Some(via) = input.via.as_deref() {
+        pleadli_node_core::paper::record_event(&state.pool, &stamp.code, via, Some(&who)).await.map_err(internal_error)?;
+    }
+    Ok(Json(stamp))
 }
 
 #[derive(Deserialize)]
@@ -1024,8 +1029,17 @@ async fn last_paper_print(State(state): State<AppState>, Query(q): Query<PrintEn
     pleadli_node_core::paper::last_print(&state.pool, &q.entity_type, &q.entity_id).await.map(Json).map_err(internal_error)
 }
 
-async fn paper_history(State(state): State<AppState>, Query(q): Query<PrintEntityQuery>) -> Result<Json<Vec<pleadli_node_core::paper::PaperPrint>>, ApiError> {
-    pleadli_node_core::paper::history(&state.pool, &q.entity_type, &q.entity_id).await.map(Json).map_err(internal_error)
+/// Every version of a paper, newest first, each with the ways it has left the application.
+async fn paper_history(State(state): State<AppState>, Query(q): Query<PrintEntityQuery>) -> Result<Json<Vec<serde_json::Value>>, ApiError> {
+    let versions = pleadli_node_core::paper::history(&state.pool, &q.entity_type, &q.entity_id).await.map_err(internal_error)?;
+    let mut out = Vec::with_capacity(versions.len());
+    for v in versions {
+        let events = pleadli_node_core::paper::events(&state.pool, &v.code).await.map_err(internal_error)?;
+        let mut value = serde_json::to_value(&v).unwrap_or_default();
+        value["events"] = serde_json::to_value(events).unwrap_or_default();
+        out.push(value);
+    }
+    Ok(Json(out))
 }
 
 /// Every paper the station has printed or saved, latest version of each, with
@@ -1037,6 +1051,14 @@ async fn paper_library(State(state): State<AppState>, Extension(actor): Extensio
     for p in prints {
         let route = crate::domain::attachments::resolve_entity_route(&state.pool, &p.entity_type, &p.entity_id).await.map_err(internal_error)?;
         seen.insert((p.entity_type.clone(), p.entity_id.clone()));
+        let events = pleadli_node_core::paper::events(&state.pool, &p.code).await.map_err(internal_error)?;
+        let printed_at = events.iter().rev().find(|e| e.via == "print").map(|e| e.at);
+        let mut via: Vec<&str> = Vec::new();
+        for e in &events {
+            if !via.contains(&e.via.as_str()) {
+                via.push(&e.via);
+            }
+        }
         out.push(serde_json::json!({
             "code": p.code,
             "entityType": p.entity_type,
@@ -1045,7 +1067,10 @@ async fn paper_library(State(state): State<AppState>, Extension(actor): Extensio
             "title": p.title,
             "printedBy": p.printed_by,
             "printedAt": p.printed_at,
-            "printed": true,
+            "issued": true,
+            "via": via,
+            "printed": printed_at.is_some(),
+            "sentToPrintAt": printed_at,
             "route": route,
         }));
     }
@@ -1090,7 +1115,10 @@ async fn paper_library(State(state): State<AppState>, Extension(actor): Extensio
             "title": title,
             "printedBy": serde_json::Value::Null,
             "printedAt": created_at,
+            "issued": false,
+            "via": [],
             "printed": false,
+            "sentToPrintAt": serde_json::Value::Null,
             "route": route,
         }));
     }
@@ -1804,6 +1832,7 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
         .route("/library/restore", post(library::restore))
         .route("/library/purge", post(library::purge))
         .route("/library/bin/empty", post(library::empty_bin))
+        .route("/prints/file", post(library::file_paper_copy).layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)))
         .route("/library/files", post(library::add_file).layer(axum::extract::DefaultBodyLimit::max(256 * 1024 * 1024)))
         .route("/vault/file", get(read_vault_file_handler))
         .route("/attachments/{id}", delete(delete_attachment_handler))

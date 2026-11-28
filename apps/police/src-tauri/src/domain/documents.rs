@@ -647,6 +647,7 @@ struct Doc {
     sections: Vec<DocSection>,
 }
 
+#[derive(Clone, Copy)]
 pub enum DocumentFormat {
     Pdf,
     Docx,
@@ -802,7 +803,16 @@ fn build_html_and_images(doc: &Doc) -> (String, std::collections::BTreeMap<Strin
 fn render_pdf(doc: &Doc) -> Result<Vec<u8>, DocumentError> {
     let (html, images) = build_html_and_images(doc);
     let fonts = std::collections::BTreeMap::new();
-    let options = printpdf::GeneratePdfOptions::default();
+    // The renderer's margins default to nothing: text would run to the edge of the page. A4 with 18 mm sides,
+    // and a page number at the foot of every page, since a case file is read and handed on as loose sheets.
+    let options = printpdf::GeneratePdfOptions {
+        margin_top: Some(18.0),
+        margin_bottom: Some(20.0),
+        margin_left: Some(18.0),
+        margin_right: Some(18.0),
+        show_page_numbers: Some(true),
+        ..Default::default()
+    };
     let mut warnings = Vec::new();
 
     let pdf = printpdf::PdfDocument::from_html(&html, &images, &fonts, &options, &mut warnings)
@@ -1221,7 +1231,7 @@ pub async fn export_case_document(
         return Ok(false);
     };
     write_doc(&doc, format, destination).await?;
-    // The case file has left the application: record it like any other paper, so Documents shows it as printed.
+    // The case file has left the application: record it like any other paper, so Documents shows it as issued and how.
     let body: String = doc
         .sections
         .iter()
@@ -1232,7 +1242,13 @@ pub async fn export_case_document(
         })
         .collect::<Vec<_>>()
         .join("\n\n");
-    let _ = pleadli_node_core::paper::stamp(pool, pleadli_node_core::paper::PaperInput { entity_type: "case", entity_id: id, reference: Some(&doc.title), title: &format!("Case file {}", doc.title), body: &body, printed_by: None }).await;
+    if let Ok(stamp) = pleadli_node_core::paper::stamp(pool, pleadli_node_core::paper::PaperInput { entity_type: "case", entity_id: id, reference: Some(&doc.title), title: &format!("Case file {}", doc.title), body: &body, printed_by: None }).await {
+        let via = match format {
+            DocumentFormat::Pdf => "pdf",
+            _ => "word",
+        };
+        let _ = pleadli_node_core::paper::record_event(pool, &stamp.code, via, None).await;
+    }
     Ok(true)
 }
 

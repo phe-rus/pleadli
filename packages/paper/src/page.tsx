@@ -3,14 +3,14 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from '@pleadli/ui/lib/utils'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { findCitations } from './citations'
-import { usePaperApp, type PaperStamp } from './context'
+import { usePaperApp, type PaperStamp, type PaperVia } from './context'
 import { displayCode } from './sheet'
 import { PaperView, type PaperMode } from './view'
 
 export type PaperDetail = { label: string; value: ReactNode; copy?: string }
 export type PaperLink = { key: string; label: string; sub?: string | null; onOpen: () => void }
 
-type Version = PaperStamp & { body: string; title: string; printedBy: string | null }
+type Version = PaperStamp & { body: string; title: string; printedBy: string | null; events?: { via: PaperVia; at: number; by: string | null }[] }
 type Tab = string
 
 /** A tab the app adds to the paper's own row (attachments, comments), so there is one row of tabs, not two. */
@@ -190,6 +190,11 @@ export function PaperTabs({
                         <p className="text-xs text-muted-foreground">
                           {labels.printedBy(v.printedBy ?? '…', '')} <span className="font-mono">{displayCode(v.code)}</span>
                         </p>
+                        {(v.events ?? []).map((e, n) => (
+                          <p key={n} className="text-xs text-muted-foreground">
+                            {labels.via[e.via] ?? e.via} · {app.formatDate ? app.formatDate(e.at) : new Date(e.at).toLocaleString()}
+                          </p>
+                        ))}
                         <button type="button" onClick={() => setReading(reading?.code === v.code ? null : v)} className="cursor-pointer text-xs text-primary underline underline-offset-2">
                           {labels.readVersion}
                         </button>

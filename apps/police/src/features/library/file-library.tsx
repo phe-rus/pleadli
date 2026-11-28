@@ -134,6 +134,7 @@ export function PoliceLibrary() {
               }
               return `data:${f.mime ?? 'application/octet-stream'};base64,${f.dataBase64}`
             }}
+            className="min-h-0 flex-1"
           />
         )}
       </FileViewer>

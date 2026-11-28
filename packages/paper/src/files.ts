@@ -89,20 +89,21 @@ export function sheetBlocks(sheet: HTMLElement): Block[] {
     }
   }
   /** The words of a cell, with a space where blocks meet ("Preferred by:" then the name), and a dotted leader where
-   * the sheet draws a signature line, so a printed file still has a place to sign. */
+   * the sheet draws a signature line, so a printed file still has a place to sign. Each block of a cell keeps its own line. */
   const cellText = (el: Element): string => {
     const parts: string[] = []
     const walk = (node: Node) => {
       if (node.nodeType === 3) return void parts.push(node.textContent ?? '')
       if (!(node instanceof Element) || node.matches('[data-paper-tools], svg, button, style, script')) return
       const block = BLOCK_TAGS.has(node.tagName)
-      if (block) parts.push(' ')
-      if (node !== el && hasBorder(node, 'Top')) parts.push(' ........................ ')
+      if (block) parts.push('\n')
+      if (node !== el && hasBorder(node, 'Top')) parts.push('........................\n')
       node.childNodes.forEach(walk)
-      if (block) parts.push(' ')
+      if (block) parts.push('\n')
     }
     walk(el)
-    return parts.join('').replace(/[ \t\r\f\n]+/g, ' ').trim()
+    // Blocks stay on their own lines (the dotted line to sign on, then the name, then what the signature is for).
+    return parts.join('').replace(/[ \t\r\f]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{2,}/g, '\n').trim()
   }
   /** Children laid out on one or more lines (a flex row, a wrapping flex, a grid): each line is a row of columns. */
   const columnsOf = (el: Element): Block[] | null => {
@@ -286,7 +287,7 @@ export function docxFile(sheet: HTMLElement, title: string): Uint8Array {
       if (b.kind === 'columns') {
         const n = b.cells.length
         const cw = Math.floor(9000 / n)
-        return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid>${b.cells.map(() => `<w:gridCol w:w="${cw}"/>`).join('')}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${b.cells.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:spacing w:after="60"/>${c.right ? '<w:jc w:val="right"/>' : ''}</w:pPr><w:r><w:t xml:space="preserve">${esc(clean(c.text))}</w:t></w:r></w:p></w:tc>`).join('')}</w:tr></w:tbl>`
+        return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid>${b.cells.map(() => `<w:gridCol w:w="${cw}"/>`).join('')}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${b.cells.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${cw}" w:type="dxa"/></w:tcPr>${c.text.split('\n').map((line) => `<w:p><w:pPr><w:spacing w:after="60"/>${c.right ? '<w:jc w:val="right"/>' : ''}</w:pPr><w:r><w:t xml:space="preserve">${esc(clean(line))}</w:t></w:r></w:p>`).join('')}</w:tc>`).join('')}</w:tr></w:tbl>`
       }
       const cols = Math.max(...b.rows.map((r) => r.length), 1)
       const w = Math.floor(9000 / cols)
@@ -330,12 +331,27 @@ function winAnsi(s: string): number[] {
 }
 const pdfString = (s: string) => '(' + winAnsi(s).map((b) => (b === 40 || b === 41 || b === 92 ? '\\' + String.fromCharCode(b) : b < 32 || b > 126 ? '\\' + b.toString(8).padStart(3, '0') : String.fromCharCode(b))).join('') + ')'
 
-let measureCtx: CanvasRenderingContext2D | null = null
+/** The advance widths (per 1000 em) of Times-Roman and Times-Bold for printable ASCII, from Adobe's core font metrics.
+ * The PDF names these two fonts and embeds nothing, so measuring with them is what makes a line break where the
+ * reader will actually see it break, whatever fonts this computer has. */
+const TIMES_ROMAN = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541]
+const TIMES_BOLD = [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500, 333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520]
+const OTHER: Record<string, [number, number]> = { '\u2018': [333, 333], '\u2019': [333, 333], '\u201C': [444, 500], '\u201D': [444, 500], '\u2013': [500, 500], '\u2014': [1000, 1000], '\u2022': [350, 350], '\u2026': [1000, 1000], '\u00A0': [250, 250] }
+
 function widthOf(text: string, size: number, bold: boolean) {
-  measureCtx ??= document.createElement('canvas').getContext('2d')
-  if (!measureCtx) return text.length * size * 0.5
-  measureCtx.font = `${bold ? 'bold ' : ''}${size}px "Times New Roman", Times, serif`
-  return measureCtx.measureText(text).width
+  const table = bold ? TIMES_BOLD : TIMES_ROMAN
+  let units = 0
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    if (code >= 32 && code <= 126) units += table[code - 32]
+    else if (OTHER[ch]) units += OTHER[ch][bold ? 1 : 0]
+    else {
+      // an accented letter is its base letter; anything else gets an average width
+      const base = ch.normalize('NFD').charCodeAt(0)
+      units += base >= 32 && base <= 126 ? table[base - 32] : 500
+    }
+  }
+  return (units * size) / 1000
 }
 
 type Piece = { text: string; bold: boolean }
@@ -348,13 +364,32 @@ function wrap(runs: Run[], size: number, maxWidth: number, forceBold: boolean): 
     }
   const lines: Piece[][] = [[]]
   let used = 0
-  for (const w of words) {
+  for (let w of words) {
     if (w.text === '\n') {
       lines.push([])
       used = 0
       continue
     }
-    const wWidth = widthOf(w.text, size, w.bold)
+    let wWidth = widthOf(w.text, size, w.bold)
+    if (wWidth > maxWidth) {
+      // A word wider than the line (a long number or web address) is broken where the line ends, not left to run off the page.
+      let rest = w.text
+      while (widthOf(rest, size, w.bold) > maxWidth) {
+        let cut = rest.length
+        while (cut > 1 && widthOf(rest.slice(0, cut), size, w.bold) > maxWidth - used) cut--
+        if (used && cut <= 1) {
+          lines.push([])
+          used = 0
+          continue
+        }
+        lines[lines.length - 1].push({ text: rest.slice(0, cut), bold: w.bold })
+        lines.push([])
+        used = 0
+        rest = rest.slice(cut)
+      }
+      w = { text: rest, bold: w.bold }
+      wWidth = widthOf(rest, size, w.bold)
+    }
     const space = used ? widthOf(' ', size, false) : 0
     if (used && used + space + wWidth > maxWidth) {
       lines.push([w])
@@ -452,6 +487,13 @@ export function pdfFile(sheet: HTMLElement, title: string): Uint8Array {
       }
       y -= 8
     }
+  }
+  if (pages.length > 1) {
+    // A paper of several pages says which page it is on, so a loose sheet can be put back in order.
+    pages.forEach((ops, i) => {
+      const label = `Page ${i + 1} of ${pages.length}`
+      ops.push(`BT /F1 9 Tf ${((W - widthOf(label, 9, false)) / 2).toFixed(2)} 30 Td ${pdfString(label)} Tj ET`)
+    })
   }
   const objs: string[] = []
   const add = (s: string) => objs.push(s) && objs.length

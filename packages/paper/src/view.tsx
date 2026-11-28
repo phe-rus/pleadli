@@ -4,7 +4,7 @@ import { Button } from '@pleadli/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@pleadli/ui/dropdown-menu'
 import { cn } from '@pleadli/ui/lib/utils'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { englishLabels, usePaperApp, type OfficeApps, type PaperStamp } from './context'
+import { englishLabels, usePaperApp, type OfficeApps, type PaperStamp, type PaperVia } from './context'
 import { nextPaint, printSheet, safeFileName, sheetWording } from './output'
 import { DOCX_MIME, docxFile, pdfFile } from './files'
 import { PaperSheet } from './sheet'
@@ -106,13 +106,13 @@ export function PaperView({
   }, [wording, unchanged, last, onWording])
   const shown = stamp ?? (unchanged ? last : null)
 
-  async function prepare() {
+  async function prepare(via: PaperVia) {
     if (!sheet.current) return null
     setBusy(true)
     setError(null)
     try {
       const body = sheetWording(sheet.current)
-      const s = await app.stamp({ entityType, entityId, reference: reference ?? null, title, body })
+      const s = await app.stamp({ entityType, entityId, reference: reference ?? null, title, body, via })
       setStamp(s)
       setLast({ ...s, body })
       onStamped?.(s)
@@ -129,23 +129,31 @@ export function PaperView({
 
   async function print() {
     if (mode !== 'preview' && edit !== undefined) setMode('preview')
-    const el = await prepare()
+    const el = await prepare('print')
     if (el) await printSheet(el)
   }
 
   async function openInOffice() {
-    const el = await prepare()
-    if (el && app.openFile) await app.openFile(`${safeFileName(title)}.docx`, docxFile(el, title))
+    const el = await prepare('opened')
+    if (el && app.openFile) await app.openFile(`${safeFileName(reference ? `${reference} ${title}` : title)}.docx`, docxFile(el, title))
   }
 
   async function word() {
-    const el = await prepare()
-    if (el) await app.saveFile(`${safeFileName(title)}.docx`, docxFile(el, title), DOCX_MIME, 'docx')
+    const el = await prepare('word')
+    if (el) {
+      const name = `${safeFileName(reference ? `${reference} ${title}` : title)}.docx`
+      const bytes = docxFile(el, title)
+      if (await app.saveFile(name, bytes, DOCX_MIME, 'docx')) void app.file?.(entityType, entityId, name, bytes).catch(() => {})
+    }
   }
 
   async function pdf() {
-    const el = await prepare()
-    if (el) await app.saveFile(`${safeFileName(title)}.pdf`, pdfFile(el, title), 'application/pdf', 'pdf')
+    const el = await prepare('pdf')
+    if (el) {
+      const name = `${safeFileName(reference ? `${reference} ${title}` : title)}.pdf`
+      const bytes = pdfFile(el, title)
+      if (await app.saveFile(name, bytes, 'application/pdf', 'pdf')) void app.file?.(entityType, entityId, name, bytes).catch(() => {})
+    }
   }
 
   return (
