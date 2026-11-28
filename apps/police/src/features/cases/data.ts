@@ -42,10 +42,10 @@ export type DocumentFormat = 'pdf' | 'docx'
  * bonds, evidence, charge sheets, referrals, for filing or handing to
  * DPP. See `people.exportPersonDocument` for the Tauri/dev-fallback
  * split; returns `false` only if the officer cancels the save dialog. */
-export async function exportCaseDocument(id: string, format: DocumentFormat) {
+export async function exportCaseDocument(id: string, format: DocumentFormat, reference?: string) {
   if (isTauri()) {
     const { downloadPath, saidSaved } = await import('@/lib/downloads')
-    const path = await downloadPath(`case-file.${format}`)
+    const path = await downloadPath(`${reference ? reference.replace(/[\\/:*?"<>|]+/g, "-") : "case-file"}.${format}`)
     await invoke('export_case_document', { id, format, destinationPath: path })
     saidSaved(path)
     return true

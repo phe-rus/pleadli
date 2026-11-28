@@ -1,7 +1,8 @@
 import * as m from '@/paraglide/messages'
 import { ApiError } from '@/lib/api'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@pleadli/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet } from '@pleadli/ui/content-sheet'
 import { Field, FieldGroup, FieldLabel } from '@pleadli/ui/field'
 import { Input } from '@pleadli/ui/input'
 import { Segmented } from '@pleadli/ui/segmented'
@@ -41,8 +42,7 @@ export function RuleEditor({ rule, open, onOpenChange }: { rule: Rule; open: boo
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+    <ContentSheet open={open} onOpenChange={onOpenChange} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
         <DialogHeader>
           <DialogTitle>{m["rules.edit_title"]()}</DialogTitle>
           <DialogDescription>{rule.title}. {m["rules.edit_hint"]()}</DialogDescription>
@@ -111,7 +111,6 @@ export function RuleEditor({ rule, open, onOpenChange }: { rule: Rule; open: boo
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{m["rules.edit_cancel"]()}</Button>
           <Button disabled={edit.isPending} onClick={() => void save()}>{m["rules.edit_save"]()}</Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }

@@ -57,6 +57,6 @@ export function useUpdateCase() {
   })
 }
 
-export function useExportCaseDocument(id: string) {
-  return useMutation({ mutationFn: (format: DocumentFormat) => exportCaseDocument(id, format) })
+export function useExportCaseDocument(id: string, reference?: string) {
+  return useMutation({ mutationFn: (format: DocumentFormat) => exportCaseDocument(id, format, reference) })
 }

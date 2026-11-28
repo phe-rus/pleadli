@@ -13,7 +13,7 @@ import {
   ComboboxList,
 } from '@pleadli/ui/combobox'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export type PersonPickerProps = {
   value: string | null
@@ -33,6 +33,11 @@ export function PersonPicker({ value, onValueChange, placeholder = m["pickers.pe
   for (const person of people ?? []) names.current.set(person.id, personFullName(person))
   const { data: chosen } = useQuery({ ...personProfileOptions(value ?? ''), enabled: !!value && !names.current.has(value) })
   if (chosen) names.current.set(chosen.person.id, personFullName(chosen.person))
+  // The input shows what was typed; when the chosen person changes (preselected, just added, cleared) it shows their name instead.
+  const label = value ? names.current.get(value) : undefined
+  useEffect(() => {
+    setQuery(value ? (label ?? '') : '')
+  }, [value, label])
 
   return (
     <div className="flex items-center gap-2">

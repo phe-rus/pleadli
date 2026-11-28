@@ -24,6 +24,9 @@ export type CustodyRecordFormProps = {
   record?: CustodyRecord
   onSuccess?: (record: CustodyRecord) => void
   onDirtyChange?: (dirty: boolean) => void
+  /** Opened from inside a case: the booking starts attached to it, for the person named if any. */
+  caseId?: string
+  personId?: string
 }
 
 function toDatetimeLocal(ms: number) {
@@ -32,7 +35,7 @@ function toDatetimeLocal(ms: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function CustodyRecordForm({ record, onSuccess, onDirtyChange }: CustodyRecordFormProps) {
+export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, personId }: CustodyRecordFormProps) {
   const createRecord = useCreateCustodyRecord()
   const updateRecord = useUpdateCustodyRecord()
   const { data: cases } = useSuspenseQuery(casesOptions(''))
@@ -40,9 +43,9 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange }: CustodyR
 
   const form = useAppForm({
     defaultValues: {
-      personId: record?.personId ?? '',
+      personId: record?.personId ?? personId ?? '',
       incidentId: record?.incidentId ?? (null as string | null),
-      caseId: record?.caseId ?? (null as string | null),
+      caseId: record?.caseId ?? caseId ?? (null as string | null),
       arrestedAt: record ? toDatetimeLocal(record.arrestedAt) : toDatetimeLocal(Date.now()),
       location: record?.location ?? '',
       crossJurisdictionTransfer: record?.crossJurisdictionTransfer ?? false,
@@ -97,6 +100,7 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange }: CustodyR
       className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
       onSubmit={(event) => {
         event.preventDefault()
+        event.stopPropagation()
         form.handleSubmit()
       }}
     >

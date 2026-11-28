@@ -5,7 +5,8 @@ import { api } from '@/lib/api'
 import { Camera01Icon, Cancel01Icon, CheckmarkCircle02Icon, MoreHorizontalIcon, SmartPhone01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@pleadli/ui/dialog'
+import { DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet } from '@pleadli/ui/content-sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@pleadli/ui/dropdown-menu'
 import { t } from '@pleadli/ui/goey-toaster'
 import { cn } from '@pleadli/ui/lib/utils'
@@ -197,8 +198,7 @@ export function IdentityCapture({ personId, open, onOpenChange, angles = ORDER }
   const next = () => (step + 1 < steps.length ? (setStill(null), setStep(step + 1)) : onOpenChange(false))
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="flex w-[94vw] max-w-lg flex-col gap-4 p-5 sm:max-w-lg">
+    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} className="w-[min(100%,34rem)] gap-4 overflow-y-auto p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col">
             <DialogTitle className="text-base">{phone ? m["identity.phone_title"]() : labelOf(angle)}</DialogTitle>
@@ -283,8 +283,7 @@ export function IdentityCapture({ personId, open, onOpenChange, angles = ORDER }
             if (picked) setStill(await readFile(picked))
           }}
         />
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }
 
@@ -358,8 +357,7 @@ export function IdentityPhotos({ personId, attachments }: { personId: string; at
       {capture && <IdentityCapture personId={personId} open onOpenChange={(o) => !o && setCapture(null)} angles={capture} />}
 
       {viewing && (
-        <Dialog open onOpenChange={(o) => !o && setViewing(null)}>
-          <DialogContent className="flex w-[94vw] max-w-md flex-col gap-3 p-4 sm:max-w-md">
+        <ContentSheet open onOpenChange={(o) => !o && setViewing(null)} className="w-[min(100%,34rem)] gap-4 overflow-y-auto p-5">
             <DialogTitle className="text-base">{labelOf(viewing)}</DialogTitle>
             <AngleImage attachment={byAngle.get(viewing)} angle={viewing} className="aspect-[3/4] w-full rounded-2xl" />
             <div className="flex justify-center gap-1.5">
@@ -369,8 +367,7 @@ export function IdentityPhotos({ personId, attachments }: { personId: string; at
                 </button>
               ))}
             </div>
-          </DialogContent>
-        </Dialog>
+        </ContentSheet>
       )}
     </section>
   )

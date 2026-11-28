@@ -32,7 +32,7 @@ pub(crate) fn humanize_key(key: &str) -> String {
 /// so this walks the document tree collecting each block's text runs.
 /// Returns `None` for anything that isn't actually that JSON shape, so
 /// callers fall back to the original string untouched.
-fn rich_text_to_plain(raw: &str) -> Option<String> {
+pub fn rich_text_to_plain(raw: &str) -> Option<String> {
     let value: Value = serde_json::from_str(raw).ok()?;
     if value.get("type").and_then(Value::as_str) != Some("doc") {
         return None;

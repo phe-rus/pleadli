@@ -114,7 +114,7 @@ export function BackupDispatchIndicator() {
         </Button>
       )}
 
-      <Dialog open={modalAlert != null} onOpenChange={(open) => !open && setModalAlertId(null)}>
+      <Dialog open={modalAlert != null} disablePointerDismissal onOpenChange={(open) => !open && setModalAlertId(null)}>
         <DialogContent>
           {modalAlert && (
             <>

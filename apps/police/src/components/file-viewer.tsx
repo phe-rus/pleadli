@@ -2,7 +2,7 @@ import * as m from '@/paraglide/messages'
 import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, LinkSquare02Icon, PrinterIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet, ContentSheetTitle } from '@pleadli/ui/content-sheet'
 import { cn } from '@pleadli/ui/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useState, type ReactNode } from 'react'
@@ -174,15 +174,16 @@ export function FileViewer({
 }) {
   const [full, setFull] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-print-viewer
-        showCloseButton={false}
-        className={cn('flex flex-col gap-3 p-3 transition-all print:static print:h-auto print:w-auto print:max-w-none print:p-0 print:shadow-none print:ring-0', full ? 'h-dvh max-h-dvh w-screen max-w-none rounded-none sm:max-w-none' : 'h-[88dvh] w-[92vw] max-w-5xl sm:max-w-5xl')}
-      >
+    <ContentSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      showCloseButton={false}
+      data-print-viewer
+      className={cn('gap-3 p-3 transition-all print:static print:h-auto print:w-auto print:max-w-none print:p-0 print:shadow-none', full ? 'w-full' : 'w-[min(100%,64rem)]')}
+    >
         <div className="flex items-center justify-between gap-2 px-1 print:hidden">
           <div className="flex min-w-0 flex-col">
-            <DialogTitle className="truncate text-base">{title}</DialogTitle>
+            <ContentSheetTitle className="truncate text-base font-medium">{title}</ContentSheetTitle>
             {detail && <span className="truncate text-[0.8125rem] text-muted-foreground">{detail}</span>}
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -204,7 +205,6 @@ export function FileViewer({
           </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }

@@ -118,7 +118,7 @@ function RouteComponent() {
                       {c.restricted && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{m["cases.restricted_tag"]()}</span>}
                     </span>
                   }
-                  detail={c.canView ? [c.summary, c.incidentSummary].filter(Boolean).join(' · ') : m["cases.restricted_hidden"]()}
+                  detail={c.canView ? [...new Set([c.summary, c.incidentSummary].filter(Boolean))].join(' · ') : m["cases.restricted_hidden"]()}
                   value={
                     <span className="flex flex-col items-end text-xs leading-tight">
                       <span>{format(c.createdAt, 'd MMM yyyy')}</span>

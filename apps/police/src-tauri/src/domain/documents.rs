@@ -1032,9 +1032,9 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
                                 "{} {}{}",
                                 p.person_first_name,
                                 p.person_last_name,
-                                p.person_other_names.as_deref().map(|n| format!(" ({n})")).unwrap_or_default()
+                                p.person_other_names.as_deref().filter(|n| !n.trim().is_empty()).map(|n| format!(" ({n})")).unwrap_or_default()
                             ),
-                            p.role.clone(),
+                            p.role.replace('_', " "),
                         ]
                     })
                     .collect(),
@@ -1042,16 +1042,157 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
         }
     };
 
-    let sections = vec![
-        overview,
-        people_section,
-        doc_table_section("Statements", &workspace.statements),
-        doc_table_section("Custody records", &workspace.custody_records),
-        doc_table_section("Bonds", &workspace.bonds),
-        doc_table_section("Evidence", &workspace.exhibits),
-        doc_table_section("Charge sheets", &workspace.charge_sheets),
-        doc_table_section("Referrals", &workspace.referrals),
-    ];
+    let full_name = |first: &str, last: &str, other: Option<&str>| -> String {
+        format!("{first} {last}{}", other.filter(|n| !n.trim().is_empty()).map(|n| format!(" ({n})")).unwrap_or_default())
+    };
+    let dash = || "\u{b7}".to_string();
+    // Words someone wrote are stored as rich-text JSON; a paper shows the words, not the JSON.
+    let plain = |raw: &str| markdown::rich_text_to_plain(raw).unwrap_or_else(|| raw.to_string());
+    let when = |ms: Option<i64>| ms.map(format_timestamp).unwrap_or_else(dash);
+    let table = |heading: &str, headers: &[&str], rows: Vec<Vec<String>>| DocSection {
+        heading: heading.to_string(),
+        fields: Vec::new(),
+        notes: None,
+        tables: vec![DocTable { headers: headers.iter().map(|h| h.to_string()).collect(), rows }],
+    };
+
+    let mut sections = vec![overview, people_section];
+
+    // Each statement is its own page-worth: who, when, taken by, then the words themselves.
+    for st in &workspace.statements {
+        sections.push(DocSection {
+            heading: format!("Statement of {}", full_name(&st.person_first_name, &st.person_last_name, st.person_other_names.as_deref())),
+            fields: vec![
+                ("Given".to_string(), format_timestamp(st.given_at)),
+                ("Taken by".to_string(), st.officer_name.clone().unwrap_or_else(dash)),
+            ],
+            notes: Some(plain(&st.content)),
+            tables: Vec::new(),
+        });
+    }
+
+    if !workspace.medical_exams.is_empty() {
+        sections.push(table(
+            "Medical examinations",
+            &["Person", "Kind", "Facility", "Examined", "Status", "Findings"],
+            workspace
+                .medical_exams
+                .iter()
+                .map(|e| {
+                    vec![
+                        full_name(&e.person_first_name, &e.person_last_name, e.person_other_names.as_deref()),
+                        e.kind.replace('_', " "),
+                        e.facility.clone().unwrap_or_else(dash),
+                        when(e.examined_at),
+                        e.status.replace('_', " "),
+                        e.findings.as_deref().map(&plain).unwrap_or_else(dash),
+                    ]
+                })
+                .collect(),
+        ));
+    }
+
+    if !workspace.exhibits.is_empty() {
+        sections.push(table(
+            "Exhibits",
+            &["Mark", "Description", "Recovered", "From", "Kept at", "Status"],
+            workspace
+                .exhibits
+                .iter()
+                .map(|x| {
+                    vec![
+                        x.identification_mark.clone().unwrap_or_else(dash),
+                        plain(&x.description),
+                        format_timestamp(x.recovered_at),
+                        x.recovered_from_location.clone().unwrap_or_else(dash),
+                        x.storage_location.clone().unwrap_or_else(dash),
+                        x.status.replace('_', " "),
+                    ]
+                })
+                .collect(),
+        ));
+    }
+
+    if !workspace.custody_records.is_empty() {
+        sections.push(table(
+            "Custody",
+            &["Person", "Arrested", "Held at", "Status", "Released", "Lawyer"],
+            workspace
+                .custody_records
+                .iter()
+                .map(|c| {
+                    vec![
+                        full_name(&c.person_first_name, &c.person_last_name, c.person_other_names.as_deref()),
+                        format_timestamp(c.arrested_at),
+                        c.location.clone().unwrap_or_else(dash),
+                        c.status.replace('_', " "),
+                        when(c.released_at),
+                        c.legal_name.clone().unwrap_or_else(dash),
+                    ]
+                })
+                .collect(),
+        ));
+    }
+
+    if !workspace.bonds.is_empty() {
+        sections.push(table(
+            "Bonds",
+            &["Person", "Granted", "Surety", "Reporting", "Status"],
+            workspace
+                .bonds
+                .iter()
+                .map(|b| {
+                    vec![
+                        full_name(&b.person_first_name, &b.person_last_name, b.person_other_names.as_deref()),
+                        format_timestamp(b.granted_at),
+                        if b.with_surety { b.surety_name.clone().unwrap_or_else(dash) } else { "None".to_string() },
+                        b.reporting_schedule.clone().unwrap_or_else(dash),
+                        b.status.replace('_', " "),
+                    ]
+                })
+                .collect(),
+        ));
+    }
+
+    for c in &workspace.charge_sheets {
+        sections.push(DocSection {
+            heading: format!("Charge: {}", c.offence),
+            fields: vec![
+                (
+                    "Accused".to_string(),
+                    match (&c.accused_first_name, &c.accused_last_name) {
+                        (Some(first), Some(last)) => full_name(first, last, c.accused_other_names.as_deref()),
+                        _ => dash(),
+                    },
+                ),
+                ("Section".to_string(), c.statutory_section.clone()),
+                ("Charged".to_string(), format_timestamp(c.charged_at)),
+                ("Officer".to_string(), c.officer_name.clone().unwrap_or_else(dash)),
+            ],
+            notes: Some(plain(&c.particulars)),
+            tables: Vec::new(),
+        });
+    }
+
+    if !workspace.referrals.is_empty() {
+        sections.push(table(
+            "Referrals",
+            &["Sent to", "Kind", "Referred", "Status", "Notes"],
+            workspace
+                .referrals
+                .iter()
+                .map(|r| {
+                    vec![
+                        r.destination_name.clone().unwrap_or_else(dash),
+                        r.destination_type.replace('_', " "),
+                        format_timestamp(r.referred_at),
+                        r.status.replace('_', " "),
+                        r.notes.clone().unwrap_or_else(dash),
+                    ]
+                })
+                .collect(),
+        ));
+    }
 
     Ok(Some(Doc {
         title: case.reference.clone(),

@@ -18,22 +18,14 @@ import { BulkFileIntake, ExportPanel, ImportWizard } from '@/features/data-io'
 import { BackupsPane, LicencePane } from '@/features/orchestra'
 import { remoteAccessLogOptions, useRemoteAccessLog } from '@/features/officers'
 import {
-  cloudflareConfigOptions,
   localNetworkInfoOptions,
   remoteAccessStatusOptions,
-  useCloudflareConfig,
-  useCloudflareTunnelState,
   useLocalNetworkInfo,
   useLocalPairingQr,
   useRemoteAccessStatus,
-  useSaveCloudflareConfig,
   useSetRemoteAccessEnabled,
 } from '@/features/network'
-import { useAppForm } from '@pleadli/forms-tables/forms'
-import { Badge } from '@pleadli/ui/badge'
 import { Button, buttonVariants } from '@pleadli/ui/button'
-import { FieldDescription, FieldGroup } from '@pleadli/ui/field'
-import { t } from '@pleadli/ui/goey-toaster'
 import { Switch } from '@pleadli/ui/switch'
 import { ConnectionSettings } from '@/features/command-link'
 import { ListenerCard } from '@/features/command'
@@ -58,7 +50,6 @@ export const Route = createFileRoute('/_public/settings/')({
     await Promise.all([
       context.queryClient.query({ ...remoteAccessStatusOptions(), staleTime: 'static' }),
       context.queryClient.query({ ...localNetworkInfoOptions(), staleTime: 'static' }),
-      context.queryClient.query({ ...cloudflareConfigOptions(), staleTime: 'static' }),
       context.queryClient.query({ ...remoteAccessLogOptions(), staleTime: 'static' }),
     ])
   },
@@ -99,69 +90,9 @@ function logoCardLabels(): LogoCardLabels {
   }
 }
 
-function CloudflareForm() {
-  const { data: config } = useCloudflareConfig()
-  const saveConfig = useSaveCloudflareConfig()
-
-  const form = useAppForm({
-    defaultValues: {
-      apiToken: '',
-      accountId: config?.accountId ?? '',
-      domain: config?.domain ?? '',
-      stationName: config?.stationName ?? '',
-    },
-    onSubmit: async ({ value }) => {
-      try {
-        await saveConfig.mutateAsync(value)
-        t.success(m["settings.cf_saved"]())
-      } catch {
-        t.error(m["settings.cf_save_failed"](), { description: m["common.try_again"]() })
-      }
-    },
-  })
-
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        form.handleSubmit()
-      }}
-    >
-      <FieldGroup>
-        <form.AppField name="apiToken">
-          {(f) => (
-            <f.input
-              type="password"
-              label={m["settings.api_token"]()}
-              placeholder={config ? m["settings.keep_token"]() : undefined}
-            />
-          )}
-        </form.AppField>
-        <div className="grid grid-cols-2 gap-3">
-          <form.AppField name="accountId">{(f) => <f.input label={m["settings.account_id"]()} />}</form.AppField>
-          <form.AppField name="domain">{(f) => <f.input label={m["settings.domain"]()} placeholder={m["settings.domain_placeholder"]()} />}</form.AppField>
-        </div>
-        <form.AppField name="stationName">{(f) => <f.input label={m["command.station_name"]()} placeholder={m["settings.cf_station_placeholder"]()} />}</form.AppField>
-
-        <form.Subscribe selector={(state) => [state.values.stationName, state.values.domain] as const}>
-          {([stationName, domain]) => (
-            <FieldDescription>{m["settings.becomes"]({ host: `${stationName || 'station-name'}.${domain || 'pleadli.com'}` })}</FieldDescription>
-          )}
-        </form.Subscribe>
-      </FieldGroup>
-
-      <form.AppForm>
-        <form.submit label={m["settings.cf_submit"]()} />
-      </form.AppForm>
-    </form>
-  )
-}
-
 function NetworkTab() {
   const { data: status } = useRemoteAccessStatus()
   const { data: info } = useLocalNetworkInfo()
-  const { data: tunnel } = useCloudflareTunnelState()
   const { data: log } = useRemoteAccessLog()
   const setEnabled = useSetRemoteAccessEnabled()
   const [showQr, setShowQr] = useState(false)
@@ -172,11 +103,7 @@ function NetworkTab() {
       key: 'remote-access',
       label: m["nav.remote_access"](),
       description: status.enabled
-        ? status.hostname
-          ? m["settings.remote_live"]({ host: status.hostname })
-          : setEnabled.data?.tunnelError
-            ? m["settings.remote_tunnel_failed"]({ reason: setEnabled.data.tunnelError })
-            : m["settings.remote_local"]()
+        ? m["settings.remote_local"]()
         : m["settings.remote_off"](),
       control: (
         <Switch
@@ -207,22 +134,6 @@ function NetworkTab() {
   return (
     <div className="flex flex-col gap-6">
       <SettingsTable rows={rows} />
-
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">{m["settings.tunnel"]()}</h2>
-          {tunnel && <Badge variant="secondary">{m["settings.tunnel_active"]({ host: tunnel.hostname })}</Badge>}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {m["settings.tunnel_desc"]()}
-        </p>
-        <details className="group">
-          <summary className="cursor-pointer text-xs font-medium text-muted-foreground">{m["settings.own_cloudflare"]()}</summary>
-          <div className="mt-3">
-            <CloudflareForm />
-          </div>
-        </details>
-      </div>
 
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">{m["settings.remote_logged"]({ count: log.length })}</p>

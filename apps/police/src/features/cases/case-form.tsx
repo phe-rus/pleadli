@@ -117,6 +117,7 @@ export function CaseForm({ case: existingCase, start, onSuccess, onDirtyChange }
       className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
       onSubmit={(event) => {
         event.preventDefault()
+        event.stopPropagation()
         form.handleSubmit()
       }}
     >

@@ -6,7 +6,7 @@ import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { PaperPage, type PaperDetail, type PaperEvent, type PaperLink, type PaperMode } from '@pleadli/paper'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet, ContentSheetTitle } from '@pleadli/ui/content-sheet'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 
@@ -79,16 +79,14 @@ export function RecordPaper({
  * over Finder: large, scrolling, closed with Escape. */
 export function PaperWindow({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; children: ReactNode }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-print-viewer showCloseButton={false} className="flex h-[92dvh] w-[94vw] max-w-5xl flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl print:h-auto print:overflow-visible">
+    <ContentSheet open={open} onOpenChange={onOpenChange} showCloseButton={false} data-print-viewer className="w-[min(100%,64rem)] print:h-auto print:overflow-visible">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-4 py-2.5 print:hidden">
-          <DialogTitle className="truncate text-base">{title}</DialogTitle>
+          <ContentSheetTitle className="truncate text-base font-medium">{title}</ContentSheetTitle>
           <Button size="icon-sm" variant="ghost" onClick={() => onOpenChange(false)} aria-label={m["viewer.close"]()} title={m["viewer.close"]()}>
             <HugeiconsIcon icon={Cancel01Icon} />
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto bg-foreground/[0.025] p-4 sm:p-6 print:overflow-visible print:bg-transparent print:p-0">{children}</div>
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }

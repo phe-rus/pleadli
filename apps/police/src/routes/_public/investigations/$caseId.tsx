@@ -4,6 +4,8 @@ import { Createpanel } from '@/components/create-panel'
 import { ExhibitForm } from '@/features/evidence'
 import { MedicalForm } from '@/features/medical'
 import { ChargeSheetForm } from '@/features/legal-forms'
+import { CustodyRecordForm } from '@/features/custody'
+import { custodyLimits } from '@/features/custody/schema'
 import { ReferralForm } from '@/features/referrals'
 import { StatementForm } from '@/features/statements'
 import { CopyButton } from '@/components/copy-button'
@@ -17,6 +19,8 @@ import {
   caseWorkspaceOptions,
   casePersonName,
   CaseForm,
+  AddCasePerson,
+  type CasePerson,
   useCaseWorkspace,
   useExportCaseDocument,
 } from '@/features/cases'
@@ -60,7 +64,8 @@ export const Route = createFileRoute('/_public/investigations/$caseId')({
   component: RouteComponent,
 })
 
-function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+function Section({ title, count, children, hideEmpty }: { title: string; count: number; children: React.ReactNode; hideEmpty?: boolean }) {
+  if (hideEmpty && count === 0) return null
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-medium text-muted-foreground">
@@ -130,11 +135,85 @@ function AddPapers({ caseId, withArrest }: { caseId: string; withArrest?: boolea
         {({ close, setDirty }) => <ReferralForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
       </PanelButton>
       {withArrest && (
-        <Link to="/search/custody" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
-          {m["investigation.next_arrest"]()}
-        </Link>
+        <PanelButton label={m["investigation.next_arrest"]()} title={m["investigation.next_arrest"]()} description={m["custody_page.new_desc"](custodyLimits())}>
+          {({ close, setDirty }) => <CustodyRecordForm caseId={caseId} onSuccess={close} onDirtyChange={setDirty} />}
+        </PanelButton>
       )}
     </div>
+  )
+}
+
+/** Where the case stands, from what is already recorded: the papers gathered so far,
+ * who in the case has not yet given a statement, and the papers an officer can add next. */
+function Glance({
+  caseId,
+  people,
+  statements,
+  held,
+  counts,
+  withArrest,
+}: {
+  caseId: string
+  people: CasePerson[]
+  statements: { personId: string }[]
+  /** People of this case with a custody record already. */
+  held: Set<string>
+  counts: [string, number][]
+  withArrest: boolean
+}) {
+  const given = new Set(statements.map((s) => s.personId))
+  const toBook = people.filter((p) => (p.role === 'suspect' || p.role === 'accused') && !held.has(p.personId))
+  const waiting = people.filter((p) => !given.has(p.personId))
+  return (
+    <section className="flex flex-col gap-4 rounded-lg border bg-muted/30 p-4 md:col-span-2" aria-label={m["investigation.glance_title"]()}>
+      <h2 className="text-sm font-medium">{m["investigation.glance_title"]()}</h2>
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
+        {counts.map(([label, n]) => (
+          <div key={label} className="flex items-baseline gap-2">
+            <dd className={cn('text-lg font-medium tabular-nums', n === 0 && 'text-muted-foreground')}>{n}</dd>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+          </div>
+        ))}
+      </dl>
+      {waiting.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">{m["investigation.glance_waiting"]()}</p>
+          <div className="flex flex-wrap gap-2">
+            {waiting.map((p) => (
+              <PanelButton
+                key={p.id}
+                label={m["investigation.glance_take_from"]({ name: `${p.personFirstName} ${p.personLastName}`.trim(), role: caseRoleLabel(p.role).toLowerCase() })}
+                title={m["statements_page.new"]()}
+                description={m["statements_page.add_desc"]()}
+              >
+                {({ close, setDirty }) => <StatementForm caseId={caseId} personId={p.personId} onSuccess={close} onDirtyChange={setDirty} />}
+              </PanelButton>
+            ))}
+          </div>
+        </div>
+      )}
+      {toBook.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs text-muted-foreground">{m["investigation.glance_not_booked"]()}</p>
+          <div className="flex flex-wrap gap-2">
+            {toBook.map((p) => (
+              <PanelButton
+                key={p.id}
+                label={m["investigation.glance_book_in"]({ name: `${p.personFirstName} ${p.personLastName}`.trim() })}
+                title={m["investigation.next_arrest"]()}
+                description={m["custody_page.new_desc"](custodyLimits())}
+              >
+                {({ close, setDirty }) => <CustodyRecordForm caseId={caseId} personId={p.personId} onSuccess={close} onDirtyChange={setDirty} />}
+              </PanelButton>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted-foreground">{m["investigation.glance_add"]()}</p>
+        <AddPapers caseId={caseId} withArrest={withArrest} />
+      </div>
+    </section>
   )
 }
 
@@ -145,7 +224,7 @@ function RouteComponent() {
   const [editDirty, setEditDirty] = useState(false)
   const [tab, setTab] = useState('overview')
   const { data: workspace } = useCaseWorkspace(caseId)
-  const exportDocument = useExportCaseDocument(caseId)
+  const exportDocument = useExportCaseDocument(caseId, workspace?.case.reference)
 
   if (!workspace) return null
   const { case: kase, people, statements, custodyRecords, bonds, exhibits, chargeSheets, referrals, medicalExams } = workspace
@@ -226,14 +305,21 @@ function RouteComponent() {
         content={{
           overview: (
             <div className="grid grid-cols-1 gap-8 p-4 md:grid-cols-2">
-              {custodyRecords.length + bonds.length + referrals.length + people.length === 0 && (
-                <aside className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-4 md:col-span-2">
-                  <h2 className="text-sm font-medium">{m["investigation.next_title"]()}</h2>
-                  <p className="text-xs text-muted-foreground">{m["investigation.next_hint"]()}</p>
-                  <AddPapers caseId={caseId} withArrest />
-                </aside>
-              )}
-        <Section title={m["common.custody"]()} count={custodyRecords.length}>
+              <Glance
+                caseId={caseId}
+                people={people}
+                statements={statements}
+                held={new Set(custodyRecords.map((r) => r.personId))}
+                counts={[
+                  [m["investigation.glance_statements"](), statements.length],
+                  [m["investigation.glance_exhibits"](), exhibits.length],
+                  [m["investigation.glance_medical"](), medicalExams.length],
+                  [m["investigation.glance_charges"](), chargeSheets.length],
+                  [m["investigation.glance_referrals"](), referrals.length],
+                ]}
+                withArrest={custodyRecords.length === 0}
+              />
+        <Section title={m["common.custody"]()} count={custodyRecords.length} hideEmpty>
           {custodyRecords.map((record) => {
             const compliance = record.status === 'in_custody' ? custodyCompliance(record) : null
             return (
@@ -259,7 +345,7 @@ function RouteComponent() {
           })}
         </Section>
 
-        <Section title={m["investigation.bonds_sureties"]()} count={bonds.length}>
+        <Section title={m["investigation.bonds_sureties"]()} count={bonds.length} hideEmpty>
           {bonds.map((bond) => (
             <Row
               key={bond.id}
@@ -277,7 +363,8 @@ function RouteComponent() {
             </div>
           ),
           people: (
-            <div className="p-4 md:max-w-xl">
+            <div className="flex flex-col gap-4 p-4 md:max-w-xl">
+              <AddCasePerson kase={kase} people={people} />
         <Section title={m["cases.people_involved"]()} count={people.length}>
           {people.map((p) => (
             <Link

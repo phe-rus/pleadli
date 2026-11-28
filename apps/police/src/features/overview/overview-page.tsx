@@ -53,6 +53,11 @@ export function OverviewPage() {
     .map((record) => ({ record, compliance: custodyCompliance(record) }))
     .filter(({ compliance }) => compliance.hoursRemaining <= LISTED_WITHIN_HOURS)
     .sort((a, b) => a.compliance.deadline - b.compliance.deadline)
+  // Everyone held, soonest limit first: the figure a station watches all day, shown even when no one is near it.
+  const held = custody
+    .filter((r) => r.status === 'in_custody')
+    .map((record) => ({ record, compliance: custodyCompliance(record) }))
+    .sort((a, b) => a.compliance.deadline - b.compliance.deadline)
   const liveBackup = backup.filter((a) => a.endedAt == null)
 
   const pendingReferrals = referrals.filter((r) => r.status === 'pending')
@@ -116,6 +121,29 @@ export function OverviewPage() {
             <Stat key={f.id} label={f.label} value={f.value} onClick={() => void navigate(parseSearchRoute(f.to) as never)} />
           ))}
         </div>
+      )}
+
+      {held.length > 0 && (
+        <Group title={m["today.in_cells_now"]()}>
+          {held.map(({ record, compliance }) => (
+            <GroupRow
+              key={record.id}
+              label={custodyPersonName(record)}
+              detail={[record.caseReference, record.location].filter(Boolean).join(' · ') || undefined}
+              value={
+                <span className={compliance.isOverdue ? 'text-xs font-medium text-destructive' : compliance.hoursRemaining <= LISTED_WITHIN_HOURS ? 'text-xs font-medium text-warning-foreground' : 'text-xs text-success'}>
+                  {compliance.isOverdue ? m["today.limit_over_short"]({ time: hoursPhrase(compliance.hoursRemaining) }) : m["today.limit_left_short"]({ time: hoursPhrase(compliance.hoursRemaining) })}
+                </span>
+              }
+              chevron
+              render={({ className, children }) => (
+                <Link to="/search/custody" className={className}>
+                  {children}
+                </Link>
+              )}
+            />
+          ))}
+        </Group>
       )}
 
       {pendingReferrals.length > 0 && (

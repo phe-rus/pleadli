@@ -1,6 +1,7 @@
 import * as m from '@/paraglide/messages'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@pleadli/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet } from '@pleadli/ui/content-sheet'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Input } from '@pleadli/ui/input'
 import { useState } from 'react'
@@ -36,8 +37,7 @@ export function CheckInDialog({ open, onOpenChange }: CheckInDialogProps) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <ContentSheet open={open} onOpenChange={onOpenChange} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
         <DialogHeader>
           <DialogTitle>{m["shift_log.check_in"]()}</DialogTitle>
           <DialogDescription>
@@ -67,7 +67,6 @@ export function CheckInDialog({ open, onOpenChange }: CheckInDialogProps) {
             {m["common.close"]()}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }

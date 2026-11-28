@@ -1,7 +1,12 @@
 import * as m from '@/paraglide/messages'
 import { api } from '@/lib/api'
+import { AlertCircleIcon, CheckmarkCircle02Icon, Download04Icon, Mic01Icon, StopIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { Button } from '@pleadli/ui/button'
-import { Field, FieldLabel } from '@pleadli/ui/field'
+import { Field } from '@pleadli/ui/field'
+import { cn } from '@pleadli/ui/lib/utils'
+import { Progress } from '@pleadli/ui/progress'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@pleadli/ui/select'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSpeechRecorder } from './use-speech-recorder'
@@ -15,6 +20,23 @@ const languages = () => [
   { value: 'auto', label: m['statements.spoken_auto']() },
 ]
 
+/** One small coloured state, so the officer can tell at a glance whether this can write words yet,
+ * is listening, or is finishing. Colour is never the only signal: each carries words and a mark. */
+function StateChip({ tone, children }: { tone: 'ready' | 'needs' | 'recording' | 'working'; children: string }) {
+  const tones = {
+    ready: 'bg-success/10 text-success ring-success/25',
+    needs: 'bg-warning/15 text-warning-foreground ring-warning/30',
+    recording: 'bg-destructive/10 text-destructive ring-destructive/25',
+    working: 'bg-info/10 text-info ring-info/25',
+  }
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ring-1', tones[tone])}>
+      <span className="size-1.5 rounded-full bg-current" aria-hidden />
+      {children}
+    </span>
+  )
+}
+
 /**
  * Takes a statement by voice: records, writes the words as they are said (on this computer), and
  * hands both up. The words are a draft for the officer to read against the recording and correct.
@@ -26,6 +48,8 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
   const rec = useSpeechRecorder(language)
   const words = rec.lines.map((l) => l.text).join(' ')
   const recording = rec.state === 'recording'
+  const finishing = rec.state === 'finishing'
+  const percent = status?.installing && status.totalBytes > 0 ? Math.round((status.downloadedBytes / status.totalBytes) * 100) : 0
 
   async function toggle() {
     if (recording) {
@@ -44,49 +68,93 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
     if (!hasText && words) onWords(words)
   }
 
+  const chip = recording ? (
+    <StateChip tone="recording">{m['statements.spoken_state_recording']()}</StateChip>
+  ) : finishing ? (
+    <StateChip tone="working">{m['statements.spoken_working']()}</StateChip>
+  ) : status && !status.available ? (
+    <StateChip tone="needs">{status.installing ? m['statements.spoken_downloading']() : m['statements.spoken_state_needs']()}</StateChip>
+  ) : status ? (
+    <StateChip tone="ready">{m['statements.spoken_state_ready']()}</StateChip>
+  ) : null
+
+  const items = languages()
+
   return (
-    <Field className="rounded-lg border p-3">
-      <FieldLabel>{m['statements.spoken_title']()}</FieldLabel>
-      <p className="text-sm text-muted-foreground">{m['statements.spoken_help']()}</p>
-      {status && !status.available && <p className="text-sm text-muted-foreground">{status.reason || m['statements.spoken_unavailable']()}</p>}
+    <Field className="gap-3 rounded-lg border bg-card p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <HugeiconsIcon icon={Mic01Icon} className="size-4" />
+          </span>
+          <span className="text-sm font-medium">{m['statements.spoken_title']()}</span>
+        </div>
+        {chip}
+      </div>
+      <p className="text-xs text-muted-foreground">{m['statements.spoken_help']()}</p>
+
       {status && !status.available && (
-        <div className="flex flex-col gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={status.installing}
-            onClick={async () => {
-              await api('/transcription/install', { method: 'POST' })
-              queryClient.invalidateQueries({ queryKey: ['transcription-status'] })
-            }}
-          >
-            {status.installing ? `${m['statements.spoken_downloading']()} ${Math.round((status.downloadedBytes / status.totalBytes) * 100)}%` : m['statements.spoken_download']()}
-          </Button>
-          {status.installError && <p className="text-sm text-destructive">{status.installError}</p>}
-          <p className="text-xs text-muted-foreground">{m['statements.spoken_download_note']()}</p>
+        <div className="flex flex-col gap-2 rounded-md bg-warning/10 p-3 ring-1 ring-warning/25">
+          <p className="text-xs">{m['statements.spoken_unavailable']()}</p>
+          {status.installing ? (
+            <Progress value={percent} className="gap-1.5">
+              <span className="text-xs text-muted-foreground">{m['statements.spoken_downloading']()} {percent}%</span>
+            </Progress>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={async () => {
+                  await api('/transcription/install', { method: 'POST' })
+                  queryClient.invalidateQueries({ queryKey: ['transcription-status'] })
+                }}
+              >
+                <HugeiconsIcon icon={Download04Icon} />
+                {m['statements.spoken_download']()}
+              </Button>
+              <span className="text-xs text-muted-foreground">{m['statements.spoken_download_note']()}</span>
+            </div>
+          )}
+          {status.installError && (
+            <p className="flex items-start gap-1.5 text-xs text-destructive">
+              <HugeiconsIcon icon={AlertCircleIcon} className="mt-px size-3.5 shrink-0" />
+              {status.installError}
+            </p>
+          )}
         </div>
       )}
+
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label={m['statements.spoken_language']()}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
-          value={language}
-          disabled={rec.state !== 'idle'}
-          onChange={(e) => setLanguage(e.target.value)}
-        >
-          {languages().map((l) => (
-            <option key={l.value} value={l.value}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-        <Button type="button" variant={recording ? 'destructive' : 'default'} disabled={rec.state === 'finishing'} onClick={toggle}>
+        <Select items={items} value={language} disabled={rec.state !== 'idle'} onValueChange={(v) => setLanguage(v as string)}>
+          <SelectTrigger size="sm" className="min-w-32" aria-label={m['statements.spoken_language']()}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {items.map((l) => (
+                <SelectItem key={l.value} value={l.value}>
+                  {l.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <Button type="button" size="sm" variant={recording ? 'destructive' : 'default'} disabled={finishing} onClick={toggle}>
+          <HugeiconsIcon icon={recording ? StopIcon : Mic01Icon} />
           {recording ? m['statements.spoken_stop']() : m['statements.spoken_record']()}
         </Button>
+        {recording && <span className="text-xs text-muted-foreground">{m['statements.spoken_recording']()}</span>}
       </div>
-      {recording && <p className="text-sm">{m['statements.spoken_recording']()}</p>}
-      {rec.state === 'finishing' && <p className="text-sm">{m['statements.spoken_working']()}</p>}
-      {rec.error && <p className="text-sm text-destructive">{rec.error}</p>}
+
+      {rec.error && (
+        <p className="flex items-start gap-1.5 rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+          <HugeiconsIcon icon={AlertCircleIcon} className="mt-px size-3.5 shrink-0" />
+          {rec.error}
+        </p>
+      )}
+
       {(recording || rec.lines.length > 0) && (
         <div className="flex flex-col gap-2">
           <p className="max-h-40 overflow-y-auto rounded-md bg-muted p-2 text-sm" aria-live="polite">
@@ -95,9 +163,12 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
           {rec.audio && (
             <>
               <audio controls src={URL.createObjectURL(rec.audio)} className="w-full" />
-              <p className="text-sm text-muted-foreground">{m['statements.spoken_kept']()}</p>
+              <p className="flex items-center gap-1.5 text-xs text-success">
+                <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0" />
+                {m['statements.spoken_kept']()}
+              </p>
               {words && (
-                <Button type="button" variant="outline" onClick={() => onWords(words)}>
+                <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => onWords(words)}>
                   {m['statements.spoken_use']()}
                 </Button>
               )}

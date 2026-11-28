@@ -7,7 +7,8 @@ import { AddCircleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { DataTable, selectColumn, type DataTableColumnDef } from '@pleadli/forms-tables'
 import { Button } from '@pleadli/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@pleadli/ui/dialog'
+import { DialogDescription, DialogTitle } from '@pleadli/ui/dialog'
+import { ContentSheet } from '@pleadli/ui/content-sheet'
 import { t } from '@pleadli/ui/goey-toaster'
 import { cn } from '@pleadli/ui/lib/utils'
 import { format } from '@/lib/date'
@@ -174,15 +175,13 @@ export function StationsPage() {
 
       <DataTable aria-label={m["common.stations"]()} data={stations} columns={columns} getRowId={(row) => row.id} emptyMessage={m["command.empty_table"]()} searchPlaceholder={m["command.search_stations"]()} />
 
-      <Dialog open={code !== null} onOpenChange={(open) => !open && setCode(null)}>
-        <DialogContent>
+      <ContentSheet open={code !== null} onOpenChange={(open) => !open && setCode(null)} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
           <DialogTitle>{m["command.code_title"]({ station: code?.station ?? '' })}</DialogTitle>
           <DialogDescription>
             {m["command.code_description"]({ expires: code ? format(code.expiresAt, 'PP p') : '' })}
           </DialogDescription>
           <p className="rounded-md bg-secondary px-4 py-3 text-center font-mono text-2xl tracking-widest">{code?.code}</p>
-        </DialogContent>
-      </Dialog>
+      </ContentSheet>
 
       <RosterDialog station={rosterOf} onClose={() => setRosterOf(null)} />
     </article>
@@ -192,8 +191,7 @@ export function StationsPage() {
 function RosterDialog({ station, onClose }: { station: StationView | null; onClose: () => void }) {
   const { data: roster } = useRoster(station?.id ?? null)
   return (
-    <Dialog open={station !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl">
+    <ContentSheet open={station !== null} onOpenChange={(open) => !open && onClose()} className="w-[min(100%,30rem)] gap-4 overflow-y-auto p-5">
         <DialogTitle>{m["command.roster_title"]({ station: station?.name ?? '' })}</DialogTitle>
         <DialogDescription>{m["command.roster_description"]({ when: station?.reportedAt ? `, ${formatDistanceToNowStrict(station.reportedAt, { addSuffix: true })}` : '' })}</DialogDescription>
         {!roster || roster.length === 0 ? (
@@ -214,7 +212,6 @@ function RosterDialog({ station, onClose }: { station: StationView | null; onClo
             ))}
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+    </ContentSheet>
   )
 }
