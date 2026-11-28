@@ -152,3 +152,35 @@ Shared: Library, Postbox, setup/restore, sign-in, document states and change rev
 - Which Police papers must be signed on paper to be valid (assumed: statement signed by maker; charge sheet by the charging officer) [U].
 - Assignment of cases to an officer and supervisor review: owner decision.
 - Whether the institution wants the folder on a shared network drive: depends on the station; unknown.
+
+## 10. Corrections made later on 2026-11-28 (code, seen in the real Tauri window)
+
+**Library (commit 2ef412f).** A plain file manager over the real folder. Removed: the second folder pane, the Recycle bin row, the review dialog and "changed outside" badges, lock icons, the page title that repeated the path bar, and the renamed top folders. Kept: path bar, gallery (default) or list, search, New folder, Add files, a menu per item, drag onto a folder, and one Recycle button that appears only when something is deleted. It no longer lists what an officer cannot open: the app's own `record.md` and generated `.md` copies, and settings records (rule packs, auth policy, audit log) whose folders hold only machine files. Seen in the window: Library, Cases, the case folder with Exhibits and Statements. A new test pins the rule (app Markdown hidden, a Markdown file a person added shown).
+
+**Finding, still open: the app writes statements and exhibits into the folder as `.md`.** That is database content rendered as Markdown, which the owner rejected as police paperwork. It is now hidden from Library, but the files are still written. The correct end state: the case folder holds issued paperwork in a real format (the shared `packages/paper` already produces `.docx` and `.pdf` from a sheet) plus whatever the officer adds. Gap: those files only go to Downloads. Next step is "file a copy in the case" when a paper is saved or printed: `PaperApp.file(entityType, entityId, name, bytes)` called from `packages/paper/src/view.tsx` after `word()`/`pdf()`, and a Police endpoint that finds the case folder for the entity (needs the entity-to-case lookup per paper type: statements and exhibits carry `case_id`; the other paper types must be checked) and uses `library_fs::add_file`. Then stop writing the `.md` copies. Not done; no officer has said which format a station files (Word or PDF), so both are written, which is not "both for everything": only on an explicit save.
+
+**Navigation (same commit).** The previous commit had put Statements, Exhibits, Charge sheets and Referrals back in the sidebar under "Cases", undoing the six places. Decision, from how work reaches each item:
+
+| Item | Why it exists | How an officer gets there | Where it belongs |
+|---|---|---|---|
+| Overview | what needs the station now | opens the app | primary |
+| Front desk | the diary and incidents; every complaint starts here | counter work | primary |
+| Cases | the working file; one case, its status, its papers | from an incident, from Overview | primary, placed straight after Front desk |
+| People, Cells | people and the 48-hour clock are looked up across all cases | counter, cell checks | primary |
+| Documents | paperwork across cases: prepare, print, send | from the case, or to find a paper | primary |
+| Library | the folder on disk, as files | looking for a scan, adding a file | primary, last of the working places |
+| Station | officers, roster, stores, statistics, DPP exchange | shift change, supervision | primary, at the foot |
+| Statements, Exhibits, Charge sheets, Referrals, Medical | papers a case gathers | the case's Papers tab, Documents search | not sidebar places (routes kept so every link lands) |
+
+Open question, not decided here: exhibits are also physical property in a store, and a station-wide "where is each exhibit now" view is real work. It may be a Station tab next to Impounded property rather than a case paper. No navigation item was added for it.
+
+**Seen:** sidebar in the window is now Overview, Front desk, Cases, People, Cells, Documents, Library, Station, one flat list (the unlabelled Station row no longer sits under a Cases heading).
+
+## 11. Still not done from the owner's brief (honest list)
+
+1. File issued papers into the case (above), then stop the `.md` mirror. Same for DPP and Prisons (`library_fs` is shared; their own sidebars were not reviewed this session).
+2. Institutional continuity: one station, several officers and computers. Not reviewed in code this session. The folder is the shared surface only if the station shares a folder (a network share or sync client); the app does not yet resolve two computers writing the same record. That needs a design with the owner before any code.
+3. Technical concepts still shown to officers (fingerprints, invitation files, recovery phrase entry, pairing QR). Plain DPP flow was built 2026-11-27; Prisons and Courts wording not audited.
+4. Paper-versus-digital: a received paper can be filed through Library (Add files) and sent digitally only if the other office is on Orchestra; not run as a case in the window.
+5. Research gaps in section 2 (Kenya Standing Orders, DRC ordonnance, Uganda PF form catalogue) are unchanged: those sources failed to fetch and were not substituted this session.
+6. No engineering checks beyond targeted ones: `tsc` for Police, `library_fs` Rust tests (7 pass). Full clippy/tests belong in CI at the end.
