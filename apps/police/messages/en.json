@@ -667,9 +667,10 @@
     "signature": "Signature of preferring officer",
     "before_me": "Before me:",
     "magistrate": "Magistrate (before plea)",
-    "enclosed_heading": "Statements and exhibits",
+    "enclosed_heading": "Statements, medical examinations and exhibits",
     "enclosed_statement": "Statement of {name}, {date}",
     "enclosed_exhibit": "Exhibit {mark}: {description}",
+    "enclosed_medical": "Medical examination of {name}, {date}",
     "enclosed_charge": "Charge sheet: {offence}",
     "force_ke": "Kenya Police Service",
     "force_cd": "Police Nationale Congolaise"
@@ -844,8 +845,8 @@
     "destination_label": "Destination",
     "no_charge_warning": "This case has no charge sheet yet, so the prosecutor will receive it with no proposed charge. Record the charge first, or refer it anyway and the prosecutor adds it.",
     "enclosed_title": "Goes with this referral",
-    "enclosed_heading": "Charge sheet, statements and exhibits",
-    "enclosed_none": "No charge sheet, statements or exhibits are recorded for this case yet.",
+    "enclosed_heading": "Charge sheet, statements, medical examinations and exhibits",
+    "enclosed_none": "No charge sheet, statements, medical examinations or exhibits are recorded for this case yet.",
     "enclosed_add": "Add the list to the notes",
     "enclosed_text": "Enclosed: {list}."
   },

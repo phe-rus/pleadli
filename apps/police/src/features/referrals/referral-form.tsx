@@ -205,7 +205,7 @@ function Enclosures({ caseId, onAdd }: { caseId: string; onAdd: (text: string) =
               <li key={i}>{line}</li>
             ))}
           </ul>
-          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => onAdd(m['referrals.enclosed_text']({ list: lines.join('; ') }))}>
+          <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => onAdd(m['referrals.enclosed_text']({ list: lines.join('; ').replace(/\.+$/, '') }))}>
             {m['referrals.enclosed_add']()}
           </Button>
         </>

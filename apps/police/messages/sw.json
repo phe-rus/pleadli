@@ -667,9 +667,10 @@
     "signature": "Sahihi ya afisa aliyefungua shtaka",
     "before_me": "Mbele yangu:",
     "magistrate": "Hakimu (kabla ya kujibu shtaka)",
-    "enclosed_heading": "Taarifa na vielelezo",
+    "enclosed_heading": "Taarifa, uchunguzi wa kimatibabu na vielelezo",
     "enclosed_statement": "Taarifa ya {name}, {date}",
     "enclosed_exhibit": "Kielelezo {mark}: {description}",
+    "enclosed_medical": "Uchunguzi wa kimatibabu wa {name}, {date}",
     "enclosed_charge": "Hati ya mashtaka: {offence}",
     "force_ke": "Huduma ya Polisi ya Kenya",
     "force_cd": "Police Nationale Congolaise"
@@ -844,7 +845,7 @@
     "destination_label": "Mahali pa kupeleka",
     "no_charge_warning": "Kesi hii bado haina hati ya mashtaka, kwa hiyo mwendesha mashtaka ataipokea bila shtaka lililopendekezwa. Rekodi shtaka kwanza, au iwasilishe hivyo na mwendesha mashtaka ataliongeza.",
     "enclosed_title": "Vinavyoambatana na rufaa hii",
-    "enclosed_heading": "Hati ya mashtaka, taarifa na vielelezo",
+    "enclosed_heading": "Hati ya mashtaka, taarifa, uchunguzi wa kimatibabu na vielelezo",
     "enclosed_none": "Hakuna hati ya mashtaka, taarifa wala vielelezo vilivyorekodiwa kwa kesi hii bado.",
     "enclosed_add": "Ongeza orodha kwenye maelezo",
     "enclosed_text": "Vimeambatanishwa: {list}."
