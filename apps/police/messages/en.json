@@ -336,7 +336,7 @@
       "all": "No case has been opened yet."
     },
     "restricted_label": "Restricted case",
-    "restricted_hint": "Only an administrator and the officer who restricts it can open it. Use it for child victims, sexual offences and informants. It stays out of the station feed.",
+    "restricted_hint": "The officer commanding the station, the officer who restricts the case and officers on its access list can open it. Technical administration alone gives no access. Use it for child victims, sexual offences and informants. It stays out of the station feed.",
     "restricted_tag": "Restricted",
     "restricted_hidden": "Restricted. Only an administrator or the officer who restricted it can open this case.",
     "restricted_title": "This case is restricted",

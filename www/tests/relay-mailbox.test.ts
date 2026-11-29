@@ -97,6 +97,16 @@ test('mail goes to the address a computer really collects at, offices of one ins
   const wrong = await post('pc-court', 'ug.police.gulu', 'custody_order', 7)
   expect([wrong.status, wrong.body.error]).toEqual([403, 'not_permitted'])
   expect((await call('pc-a', 'POST', 'connections', { body: JSON.stringify({ to: 'ug.dpp.hoima.annex' }) })).body.error).toBe('not_permitted')
+
+  // A retained office from a previous institution must never expose its mailbox.
+  unit('foreign-office', 'police', 'ug.police.gulu.foreign')
+  sqlite.run('UPDATE computer SET unit_id = ? WHERE id = ?', ['foreign-office', 'pc-a'])
+  expect((await call('pc-a', 'GET', 'whoami')).status).toBe(401)
+  expect((await call('pc-a', 'GET', 'inbox')).status).toBe(401)
+  expect((await call('pc-b', 'GET', 'whoami')).body.address).toBe('ug.dpp.hoima.annex')
+  sqlite.run('UPDATE computer SET unit_id = ?, licence_id = ? WHERE id = ?', ['dpp-a', 'l-police', 'pc-a'])
+  expect((await call('pc-a', 'GET', 'whoami')).body.licensed).toBe(false)
+  expect((await post('pc-a', 'ug.courts.gulu', 'case_filing', 8)).status).toBe(403)
 })
 
 test('belonging to the same institution does not excuse a message from authorization', async () => {

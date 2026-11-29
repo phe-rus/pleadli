@@ -59,7 +59,7 @@
     },
     "apps/dpp": {
       "name": "dpp",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@hugeicons/core-free-icons": "^4.3.0",
         "@hugeicons/react": "^1.1.10",
@@ -155,7 +155,7 @@
     },
     "apps/police": {
       "name": "police",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@hugeicons/core-free-icons": "^4.3.0",
         "@hugeicons/react": "^1.1.10",
@@ -201,7 +201,7 @@
     },
     "apps/prisons": {
       "name": "prisons",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@hugeicons/core-free-icons": "^4.3.0",
         "@hugeicons/react": "^1.1.10",

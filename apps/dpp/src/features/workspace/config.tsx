@@ -18,6 +18,7 @@ import { CreateFrame, QuickFileForm } from './quick-add'
 import { useRecordTitle } from './record-title'
 import { AssistHeader, AssistSidePanel, HeaderEnd, LicenceBar, StatusBar } from './slots'
 import { TabAccessory } from './tab-accessory'
+import { usePostboxReading } from '@/features/postbox/reading'
 import { resolveIdentity, tabIcon, tabTitle } from './tab-identity'
 
 /** DPP words for the shell, from DPP's own translations. */
@@ -81,10 +82,11 @@ const useNav = (): NavModel => {
 
 /** Open work is counted; what is closed is not, as a Mac counts unread mail and not the archive. */
 const useCounts = () => {
+  const { unread } = usePostboxReading()
   const { data: workload } = useQuery(workloadOptions())
   const { data: matters } = useQuery(matterSummaryOptions())
   const { data: proceedings } = useQuery(prosecutionsOptions())
-  const out: Record<string, { value: number }> = {}
+  const out: Record<string, { value: number }> = { '/postbox': { value: unread } }
   if (!workload) return out
   for (const item of dppNav) {
     if (!item.count) continue

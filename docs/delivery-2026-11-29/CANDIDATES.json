@@ -1,0 +1,39 @@
+{
+  "status": "preparation",
+  "checkedAt": "2026-11-29T04:40:18.931Z",
+  "applications": [
+    {
+      "application": "Pleadli Police",
+      "applicationId": "com.pleadli.police",
+      "version": "0.1.6",
+      "publishedVersion": "0.1.5",
+      "target": "windows-x86_64",
+      "installerStatus": "not_built",
+      "installerUrl": null,
+      "sha256": null,
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/police-latest/latest.json"
+    },
+    {
+      "application": "Pleadli DPP",
+      "applicationId": "com.pleadli.dpp",
+      "version": "0.1.6",
+      "publishedVersion": "0.1.5",
+      "target": "windows-x86_64",
+      "installerStatus": "not_built",
+      "installerUrl": null,
+      "sha256": null,
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-latest/latest.json"
+    },
+    {
+      "application": "Pleadli Prisons",
+      "applicationId": "com.pleadli.prisons",
+      "version": "0.1.6",
+      "publishedVersion": "0.1.5",
+      "target": "windows-x86_64",
+      "installerStatus": "not_built",
+      "installerUrl": null,
+      "sha256": null,
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-latest/latest.json"
+    }
+  ]
+}

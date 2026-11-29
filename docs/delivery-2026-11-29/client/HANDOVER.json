@@ -1,0 +1,125 @@
+{
+  "version": "0.1.6",
+  "status": "local-candidate-awaiting-publication-approval",
+  "preparedAt": "2026-11-29T09:35:21.613Z",
+  "applications": [
+    "Police",
+    "DPP",
+    "Prisons"
+  ],
+  "data": "Fictional institutional development records only",
+  "validation": {
+    "rust": "All three cargo checks and current debug binaries completed",
+    "desktop": "Real Tauri windows; API-assisted setup and institutional actions; retained existing data",
+    "policeDpp": "Referral received, inquiry returned, supplementary evidence resubmitted and accepted into original file; one attachment each, zero failed",
+    "postbox": "Per-officer reading persisted; independent officer remained unread; reading did not register referral",
+    "prisons": "Existing prisoner received signed fictional court order; court verified returned custody receipt and clarification report using sealed files",
+    "frontend": "Police, DPP, Prisons and www production builds passed; all four type checks passed",
+    "tests": "27 website tests, 1176 assertions; 22 release and shell tests, 59 assertions",
+    "paperwork": "New DPP inquiry sheet rendered to PDF and visually reviewed; retained sample PDFs rendered for review",
+    "notVerified": [
+      "Windows installers not yet built",
+      "Windows installation and upgrade",
+      "Physical printing",
+      "Microsoft Word rendering"
+    ]
+  },
+  "release": {
+    "target": "windows-x86_64",
+    "installers": "not_built",
+    "publication": "requires owner approval; existing CI publishes and advances updater feeds",
+    "website": "updated locally, not deployed"
+  },
+  "artifacts": [
+    {
+      "path": "samples/DPP-prosecution-bundle.pdf",
+      "bytes": 3832,
+      "sha256": "7f4cc3ba1176808dd8bf64b558c65973d0fa194771b5a227281721efe4f1ba66"
+    },
+    {
+      "path": "samples/README.md",
+      "bytes": 1601,
+      "sha256": "cea06902ae71618b6bf23655ef75c8519301086d16f887fc99931c9c96226b8b"
+    },
+    {
+      "path": "samples/Fictional-CRB016-further-inquiry-letter.pdf",
+      "bytes": 287760,
+      "sha256": "442843b6f57fe109f19a519b549360dbb30ce73dc0e25d04e61dd87ae1418877"
+    },
+    {
+      "path": "samples/Fictional-CRB016-further-inquiry-letter.md",
+      "bytes": 1337,
+      "sha256": "784b370f36da8eea5c8b08640e67de7cb1a1c82959790c90390d54f95b0fb24c"
+    },
+    {
+      "path": "samples/Police-investigation-file.pdf",
+      "bytes": 40672,
+      "sha256": "16505f7da656ae85a8bdf267698d4cc9cc2fbe3d385d8259b862ef02595028ec"
+    },
+    {
+      "path": "samples/Prisons-prisoner-record.pdf",
+      "bytes": 10149,
+      "sha256": "697a12adf7a447f20b3ee438aff7c80a1bc22088e393648f532027980491f309"
+    },
+    {
+      "path": "START-HERE.md",
+      "bytes": 11476,
+      "sha256": "a48a0956ae35f01bb2b2e272234b125d59c3661b4d014638b849bb7e1fbcef07"
+    },
+    {
+      "path": "02-police-referral-sent.png",
+      "bytes": 255792,
+      "sha256": "4c5f79e9f169c9915f4551a6ffc19df37cfcc7574793e49762327db25fe6e658"
+    },
+    {
+      "path": "03-dpp-referral-received.png",
+      "bytes": 251750,
+      "sha256": "d1fd1bacc2de6a56cb89615fb22fca1791d494a482512d56c2a7d385310c9d97"
+    },
+    {
+      "path": "04-dpp-further-inquiries.png",
+      "bytes": 421417,
+      "sha256": "7a86f9db754b578ed4ffe03f197955fad3ca624f6affbde822a3aa8f9b259c64"
+    },
+    {
+      "path": "05-police-instructions-received.png",
+      "bytes": 420702,
+      "sha256": "43361d92d6e2f69ee98814624a2adc8772ba6ffcd2712bbbaab87e12f0808006"
+    },
+    {
+      "path": "06-police-resubmission-sent.png",
+      "bytes": 274581,
+      "sha256": "a0d743c0217065d1b189213075887354bbc22509df391e0250088463d6b36d32"
+    },
+    {
+      "path": "07-dpp-resubmission-reviewed.png",
+      "bytes": 436371,
+      "sha256": "3b62b903d5084c0ae98a8554688e9e3a152245895abece34626149b76a2a939d"
+    },
+    {
+      "path": "08-dpp-issued-inquiry-letter.png",
+      "bytes": 345735,
+      "sha256": "9502dc70603cfb97c4625c9df84b6489609df0b86a454bcf491cfc05ddb1665e"
+    },
+    {
+      "path": "09-prisons-working-records.png",
+      "bytes": 300046,
+      "sha256": "b66510598b89c98bb9eed703b2dcc2297e06aad1f9191b56f80ff757e4e55f39"
+    },
+    {
+      "path": "11-prisons-court-communication.png",
+      "bytes": 363368,
+      "sha256": "83d911e67bbbfa9e22aabc174244ae212a7afaa0b8bf2bc528e42a8f0083fe9e"
+    },
+    {
+      "path": "communication-evidence.json",
+      "bytes": 1822,
+      "sha256": "b3a9114ffa18d94bff40df0c82d462ded2ac69ee952bf16630ea34718849bf08"
+    },
+    {
+      "path": "prisons-communication-evidence.json",
+      "bytes": 859,
+      "sha256": "16edb1823379a1a5b716c243decaf9bc1bca5cccd1aa0c7401f82fb33f8007db"
+    }
+  ]
+}

@@ -60,6 +60,19 @@ pub fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+/// Personal reading state, kept in the encrypted institutional database. This
+/// never changes the carrier's receipt or an application's registration state.
+pub async fn read_ids(pool: &SqlitePool, officer: &str) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT message_id FROM postbox_reads WHERE officer_id = ?")
+        .bind(officer).fetch_all(pool).await
+}
+
+pub async fn mark_read(pool: &SqlitePool, officer: &str, message: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT OR IGNORE INTO postbox_reads (officer_id, message_id, read_at) VALUES (?, ?, ?)")
+        .bind(officer).bind(message).bind(now()).execute(pool).await?;
+    Ok(())
+}
+
 #[derive(Debug)]
 pub enum PostboxError {
     /// No answer: offline, a timeout, or the relay down. Always worth retrying.

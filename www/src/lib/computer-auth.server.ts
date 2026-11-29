@@ -39,14 +39,17 @@ export async function identify(request: Request): Promise<Caller | null> {
   if (!org?.address) return null
   let address = org.address
   if (row.unitId) {
-    const [unit] = await db.select({ address: organizationUnit.address }).from(organizationUnit).where(eq(organizationUnit.id, row.unitId))
+    const [unit] = await db.select({ address: organizationUnit.address, organizationId: organizationUnit.organizationId }).from(organizationUnit).where(eq(organizationUnit.id, row.unitId))
+    // Refuse inconsistent historical assignments rather than collecting
+    // correspondence belonging to a different institution.
+    if (!unit || unit.organizationId !== row.organizationId) return null
     if (unit?.address) address = unit.address
   }
 
   let licensed = false
   if (row.licenceId && org.status === 'active') {
-    const [found] = await db.select({ status: licence.status, expiresAt: licence.expiresAt }).from(licence).where(eq(licence.id, row.licenceId))
-    licensed = !!found && found.status === 'active' && found.expiresAt > new Date()
+    const [found] = await db.select({ status: licence.status, expiresAt: licence.expiresAt, organizationId: licence.organizationId, application: licence.application }).from(licence).where(eq(licence.id, row.licenceId))
+    licensed = !!found && found.organizationId === row.organizationId && found.application === row.application && found.status === 'active' && found.expiresAt > new Date()
   }
   return { computerId: row.id, organizationId: row.organizationId, address, licensed }
 }

@@ -5,7 +5,7 @@ name: CI
 #
 #   :test      typecheck, shell tests, cargo test for every app. Nothing else.
 #   :lint      clippy and its ratchet for every app. Nothing else.
-#   :release   build, sign and publish the Windows installers of all five apps.
+#   :release   build, sign and publish the Windows installers of the three delivery apps.
 #   :all       test, then lint, then release, one after the other (stops at the first failure).
 #
 # Runs are queued one after another (one CI at a time, nothing is cancelled). Stages and apps also go one at a time.
@@ -149,7 +149,7 @@ jobs:
           done
           if [ -n "$failed" ]; then echo "clippy failed for:$failed"; exit 1; fi
 
-  # Windows installers for all five apps, signed for the updater, published to the
+  # Windows installers for the three client delivery apps, signed for the updater, published to the
   # public phe-rus/pleadli-releases. Each app's version in tauri.conf.json must be
   # above its published feed (docs/RELEASING.md). Courts' first release is allowed
   # to create its own feed.
@@ -164,7 +164,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        app: [dpp, lawyers, prisons, police, courts]
+        app: [police, dpp, prisons]
     env:
       RELEASES_REPO: phe-rus/pleadli-releases
       RELEASE_APP: ${{ matrix.app }}

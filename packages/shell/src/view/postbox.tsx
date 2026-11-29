@@ -33,6 +33,10 @@ export type PostboxMessage = {
   attachments?: { name: string; size?: string }[]
   /** A small state beside the date: Delivered, Waiting, Opened. */
   state?: string
+  /** The actual sending and receiving offices, independent of the selected folder. */
+  from?: string
+  to?: string
+  actions?: ReactNode
 }
 
 const day = (at: number) => {
@@ -48,7 +52,7 @@ const day = (at: number) => {
  * narrow window it is one pane at a time. Props only: no router, no Tauri, no
  * relay code. An app with nothing to show passes no messages.
  */
-export function PostboxView({ labels, messages = [], actions, header }: { labels: PostboxLabels; messages?: PostboxMessage[]; actions?: ReactNode; header?: ReactNode }) {
+export function PostboxView({ labels, messages = [], actions, header, onRead }: { labels: PostboxLabels; messages?: PostboxMessage[]; actions?: ReactNode; header?: ReactNode; onRead?: (id: string) => void }) {
   const [box, setBox] = useState<PostboxBox>('inbox')
   const [openId, setOpenId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -70,6 +74,10 @@ export function PostboxView({ labels, messages = [], actions, header }: { labels
 
   return (
     <div data-postbox className="flex h-[calc(100dvh-7.5rem)] min-h-[28rem] w-full flex-col bg-background">
+      <header className="border-b border-border/60 px-4 py-3">
+        <h1 className="text-lg font-semibold tracking-tight">{labels.title}</h1>
+        <p className="text-xs text-muted-foreground">{labels.intro}</p>
+      </header>
       {header}
       <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4">
         <div role="tablist" aria-label={labels.title} className="flex gap-5">
@@ -120,7 +128,7 @@ export function PostboxView({ labels, messages = [], actions, header }: { labels
                 <li key={m.id}>
                   <button
                     type="button"
-                    onClick={() => setOpenId(m.id)}
+                    onClick={() => { setOpenId(m.id); if (m.unread) onRead?.(m.id) }}
                     aria-current={openId === m.id ? 'true' : undefined}
                     className={cn('relative flex w-full cursor-pointer flex-col gap-0.5 py-2.5 pr-3 pl-6 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', openId === m.id ? 'bg-primary text-primary-foreground' : 'hover:bg-foreground/[0.04]')}
                   >
@@ -144,11 +152,12 @@ export function PostboxView({ labels, messages = [], actions, header }: { labels
               <button type="button" onClick={() => setOpenId(null)} className="w-fit cursor-pointer text-[0.8125rem] text-primary md:hidden">
                 {current?.label}
               </button>
-              <header className="flex flex-col gap-1 border-b border-border/60 pb-3">
+              <header className="flex flex-col gap-2 border-b border-border/60 pb-3">
                 <h2 className="tracking-tight">{open.subject}</h2>
                 <p className="flex flex-wrap items-baseline justify-between gap-2 text-[0.8125rem] text-muted-foreground">
                   <span>
-                    {open.box === 'inbox' ? (labels.from ?? 'From') : (labels.to ?? 'To')} <span className="text-foreground">{open.party}</span>
+                    {open.from || open.box === 'inbox' ? <>{labels.from ?? 'From'} <span className="text-foreground">{open.from ?? open.party}</span></> : <>{labels.to ?? 'To'} <span className="text-foreground">{open.to ?? open.party}</span></>}
+                    {open.to && (open.from || open.box === 'inbox') && <> · {labels.to ?? 'To'} <span className="text-foreground">{open.to}</span></>}
                   </span>
                   <span>
                     {new Date(open.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
@@ -156,6 +165,7 @@ export function PostboxView({ labels, messages = [], actions, header }: { labels
                   </span>
                 </p>
               </header>
+              {open.actions && <div className="flex flex-wrap gap-2">{open.actions}</div>}
               <div className="text-[0.9375rem] leading-relaxed">{open.body}</div>
               {open.attachments && open.attachments.length > 0 && (
                 <div className="flex flex-col gap-2 border-t border-border/60 pt-3">

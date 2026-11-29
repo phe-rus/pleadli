@@ -17,6 +17,20 @@ use crate::domain::relay::{Relay, Status};
 
 type Shared = Extension<Arc<Relay>>;
 
+async fn read_ids(State(s): State<AppState>) -> Result<Json<Vec<String>>, ApiError> {
+    let a = s.security.actor().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to read correspondence.".into()))?;
+    Ok(Json(pleadli_node_core::postbox::read_ids(&s.pool, &a.id).await?))
+}
+
+async fn read_message(State(s): State<AppState>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let a = s.security.actor().ok_or_else(|| ApiError(StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to read correspondence.".into()))?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM incoming_packages WHERE id = ? UNION ALL SELECT 1 FROM postbox_inbox WHERE id = ?)")
+        .bind(&id).bind(&id).fetch_one(&s.pool).await?;
+    if !exists { return Err(ApiError(StatusCode::NOT_FOUND, "NOT_FOUND", "Message not found.".into())); }
+    pleadli_node_core::postbox::mark_read(&s.pool, &a.id, &id).await?;
+    Ok(Json(json!({"ok": true})))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AnswerInput {
@@ -136,6 +150,8 @@ async fn connections(Extension(r): Shared) -> Result<Json<Value>, ApiError> {
 pub fn routes(relay: Arc<Relay>) -> Router<AppState> {
     Router::new()
         .route("/", get(status))
+        .route("/read", get(read_ids))
+        .route("/inbox/{id}/read", post(read_message))
         .route("/check", post(check))
         .route("/retry", post(retry))
         .route("/connections", get(connections))

@@ -29,8 +29,7 @@ function List({ items }: { items: string[] }) {
   )
 }
 
-/** The Postbox is a design, not a feature: this page says so first and
- * describes it in the future tense (docs/platform/RELAY-DESIGN.md). */
+/** Describe implemented exchange separately from the office connectivity still to deliver. */
 function RouteComponent() {
   return (
     <div className="flex flex-col gap-8">

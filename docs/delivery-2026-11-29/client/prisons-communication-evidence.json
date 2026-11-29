@@ -1,0 +1,19 @@
+{
+  "orderId": "0b060580-07e1-4228-96bd-ba7cbc69a913",
+  "receivedId": "81b5aedb-18aa-404d-bef5-e21122a5b519",
+  "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+  "reports": [
+    {
+      "id": "dd187868-48d1-46f5-9dd5-675fb68634a1",
+      "caseId": "0c9b4a9f-fa91-4c10-ad76-ee79a666c809",
+      "prisonName": "Test Remand and Convict Prison (fictional)",
+      "courtNumber": "DEMO-PRISONS/016/2026",
+      "accused": "Agnes Nabirye",
+      "event": "other",
+      "occurredAt": 1795944663968,
+      "note": "FICTIONAL DEVELOPMENT EXERCISE: Registry received the electronic order and associated it with Agnes Nabirye’s existing file. Please clarify it against the previously incomplete remand papers. No physical movement, discharge or outcome is asserted.",
+      "reportedBy": "Nakato Grace (Records)",
+      "receivedAt": 1795944664041
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import { PostboxView, ReceivingAddress, type PostboxLabels, type PostboxMessage 
 import { Button, buttonVariants } from '@pleadli/ui/button'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
+import { usePostboxReading } from '@/features/postbox/reading'
 
 export const Route = createFileRoute('/_public/postbox/')({ component: RouteComponent })
 
@@ -32,7 +33,23 @@ function parse(payload: string): Record<string, string | undefined> {
   }
 }
 
+function ReceivedContent({ incoming }: { incoming: Incoming }) {
+  const body = parse(incoming.payload)
+  let directions: { instruction: string; personName?: string }[] = []
+  try { directions = JSON.parse(incoming.payload).directions ?? [] } catch { /* Retained older correspondence may have no body. */ }
+  const code = body.outcome ?? body.decisionType
+  const key = body.outcome ? `exchange.outcome.${code}` : `exchange.decision_type.${code}`
+  const label = key in m ? (m as unknown as Record<string, () => string>)[key]() : code
+  return <div className="flex flex-col gap-3">
+    <p>{field(body, 'policeReference', 'dppReference')}</p>
+    {label && <p className="font-medium">{label}</p>}
+    <p className="whitespace-pre-wrap">{field(body, 'reason', 'reasons')}</p>
+    {directions.map((direction, index) => <p key={index} className="whitespace-pre-wrap">{[direction.personName, direction.instruction].filter(Boolean).join(': ')}</p>)}
+  </div>
+}
+
 function RouteComponent() {
+  const reading = usePostboxReading()
   const labels = useLabels()
   const [incoming, setIncoming] = useState<Incoming[]>([])
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
@@ -50,12 +67,14 @@ function RouteComponent() {
       ...incoming.map((i) => {
         const body = parse(i.payload)
         const subject = i.kind === 'receipt' ? m['exchange.receipt']() : m['exchange.decision']()
-        return { id: i.id, box: 'inbox' as const, unread: true, party: i.officeName, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: field(body, 'outcome', 'decisionType', 'dppReference', 'reason'), body: <p className="whitespace-pre-wrap">{field(body, 'policeReference', 'outcome', 'decisionType', 'dppReference', 'reason')}</p> }
+        return { id: i.id, box: 'inbox' as const, unread: !reading.readIds.has(i.id), party: i.officeName, from: i.officeName, to: relay?.name ?? undefined, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: field(body, 'outcome', 'decisionType', 'dppReference', 'reason', 'reasons'), body: <ReceivedContent incoming={i} />, actions: i.caseId ? <Link to="/investigations/$caseId" params={{ caseId: i.caseId }} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['referrals_page.open_case']()}</Link> : undefined }
       }),
       ...outgoing.map((o) => ({
         id: o.id,
         box: (o.route === 'postbox' && (!o.exportedAt || ['queued', 'attention'].includes(stage(o.id)?.stage ?? '')) ? 'outbox' : 'sent') as 'outbox' | 'sent',
         party: o.officeName,
+        from: relay?.name ?? undefined,
+        to: o.officeName,
         at: o.exportedAt ?? o.preparedAt,
         subject: m['postbox.referral_subject']({ reference: o.policeReference ?? '' }),
         preview: o.route === 'postbox' ? m['postbox.by_postbox']() : m['postbox.by_file'](),
@@ -63,8 +82,8 @@ function RouteComponent() {
         state: o.route === 'postbox' ? (stage(o.id) ? m[`relay.stage_${stage(o.id)!.stage}`]() : m['postbox.by_postbox']()) : m['postbox.by_file'](),
       })),
     ],
-    [incoming, outgoing, relay],
+    [incoming, outgoing, relay, reading.readIds],
   )
 
-  return <PostboxView header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />} labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }} messages={messages} actions={<><Button size="sm" variant="secondary" onClick={() => checkRelay().then(setRelay).then(() => listIncoming().then(setIncoming)).then(() => listOutgoing().then(setOutgoing)).catch(() => {})}>{m['relay.check_now']()}</Button><Link to="/exchange" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['exchange.title']()}</Link></>} />
+  return <PostboxView header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />} labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }} messages={messages} onRead={reading.markRead} actions={<><Button size="sm" variant="secondary" onClick={() => checkRelay().then(setRelay).then(() => listIncoming().then(setIncoming)).then(() => listOutgoing().then(setOutgoing)).catch(() => {})}>{m['relay.check_now']()}</Button><Link to="/exchange" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['exchange.title']()}</Link></>} />
 }

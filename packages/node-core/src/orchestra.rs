@@ -610,6 +610,11 @@ impl Orchestra {
         let answer: Answer = serde_json::from_value(self.post("activate", json!({ "key": key }), None, Some(&seal)).await?).map_err(|e| OrchestraError::Offline(e.to_string()))?;
         if let Some(token) = &answer.token {
             self.set("token", token).await?;
+            // The new token can name a different institution or office. Never
+            // advertise the previous activation's cached receiving address.
+            for key in ["relay_address", "relay_address_name", "relay_address_at"] {
+                self.unset(key).await?;
+            }
         }
         self.keep_answer(&answer).await?;
         if ROOT_PUBLIC_KEY.is_none() && cfg!(debug_assertions) {

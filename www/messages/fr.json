@@ -239,7 +239,7 @@
     "postbox": {
       "lead": "La boîte postale est la façon dont un bureau enverra un dossier à un autre par pleadli.com, comme une lettre verrouillée par la poste. La poste la transporte et ne peut pas la lire.",
       "limits": {
-        "design": "Aucune date n'est promise. La conception est rédigée et en cours de relecture ; la feuille de route indique ce qui est construit.",
+        "design": "Une connexion échange les envois autorisés. Elle ne partage pas la base du bureau et ne donne pas accès à tous les dossiers. Les trois applications livrées ne forment pas encore un réseau intégré.",
         "down": "Si pleadli.com est injoignable, l'application garde le fichier et réessaie. Rien n'est perdu, et la clé USB et le courriel restent en secours.",
         "location": "La première version tourne sur pleadli.com, dont le stockage est hors d'Ouganda. Les institutions publiques devraient utiliser un relais dans le pays, que la conception permet mais qui n'existe pas encore.",
         "metadata": "Pleadli verra qui a écrit à qui, quand, et la taille du fichier. Elle ne verra pas le contenu."
@@ -252,8 +252,8 @@
         "strangers": "Pas de courrier non sollicité. Un bureau ne reçoit que d'un bureau qu'il a approuvé, et c'est un administrateur nommé qui prend cette décision."
       },
       "rules_title": "Les règles qu'elle respectera",
-      "status_body": "Cette page décrit ce que fait la boîte postale et les règles qu'elle respecte. Pleadli Police peut y envoyer des renvois à Pleadli DPP. Cela a été testé avec deux installations séparées sur un seul ordinateur, et pas encore entre deux machines. Courts, Lawyers et Prisons ne l'utilisent pas encore : leurs fichiers passent par export et import (clé USB ou e-mail).",
-      "status_title": "Fonctionne entre Police et DPP",
+      "status_body": "Police et DPP disposent d’échanges signés et chiffrés, de reçus, de files d’attente et de nouvelles tentatives. Le relais vérifie la boîte réellement relevée. La connexion exige encore un administrateur et une confirmation d’invitation ; la découverte automatique et le partage entre ordinateurs ne sont pas livrés. Prisons échange avec les tribunaux et établissements, sans trajet Postbox direct Police ou DPP.",
+      "status_title": "Échange construit, avec des limites à vérifier",
       "steps": {
         "collect": {
           "body": "L'application du bureau destinataire vérifie le courrier toutes les dix à quinze minutes, le relève, le vérifie et l'ouvre. Une personne décide de l'accepter ou non.",
@@ -325,7 +325,7 @@
           "title": "Une clé dans le trousseau du système"
         },
         "vault": {
-          "body": "Pièces jointes et documents émis sont adressés par leur contenu et scellés, pas stockés en fichiers épars sur le disque.",
+          "body": "Les pièces sont chiffrées dans le coffre local. Les droits des agents contrôlent l’accès ; l’administration technique ne donne pas en soi d’autorité opérationnelle.",
           "title": "Un coffre documentaire scellé"
         }
       },
@@ -358,7 +358,7 @@
     "early_note": "Versions préliminaires, encore en développement et en test. Les connexions entre institutions et certaines fonctions restent à terminer.",
     "explore": "Découvrir {name}",
     "install_help": "Obtenir de l’aide pour l’installation",
-    "lead": "Trouvez l’application qui accompagne votre journée. Utilisez-la seul, hors ligne, ou avec les membres de votre institution.",
+    "lead": "Téléchargez un installateur Windows x64 publié. La version 0.1.6 de Police, DPP et Prisons est en préparation ; les liens restent associés aux versions publiées vérifiées jusqu’à la disponibilité des nouveaux installateurs.",
     "lookup_failed": "Impossible de vérifier le téléchargement. Réessayez plus tard ou consultez les versions publiées.",
     "metadata": "Windows 64 bits · v{version} · {size} Mo · {date}",
     "missing": "Le téléchargement Windows n’est pas encore disponible ici.",
@@ -796,7 +796,7 @@
     "guide_start": "Choisissez votre application, installez-la et faites vos premiers pas.",
     "guide_title": "Quelques repères. Un bon départ.",
     "guide_work": "Comprenez le travail individuel, en équipe et avec les services en ligne.",
-    "intro_lead": "Vos affaires, vos documents et votre journée de travail, réunis. Des applications dédiées à la police, au parquet, aux tribunaux, aux avocats et aux prisons. Travaillez seul, hors ligne ou avec votre institution.",
+    "intro_lead": "Le travail quotidien des policiers, procureurs et agents pénitentiaires. Conservez les dossiers, préparez les documents et travaillez hors ligne sur l’ordinateur du bureau. Courts et Lawyers sont distincts de la livraison client 0.1.6.",
     "intro_title": "Pleadli",
     "ownership": "Nous concevons autour du travail local et d’un accès attentif aux dossiers. Les connexions doivent soutenir les responsabilités de l’institution.",
     "ownership_title": "Vos dossiers comptent.",
@@ -825,7 +825,8 @@
     "stages": "Étapes de l’affaire",
     "register": "Registre pénal",
     "remand": "Affaire et suivi de la détention",
-    "real_note": "Découvrez une version en développement avec des dossiers fictifs. Les versions disponibles peuvent différer."
+    "real_note": "Découvrez une version en développement avec des dossiers fictifs. Les versions disponibles peuvent différer.",
+    "desktop_note": "Véritables fenêtres des applications pendant les essais de novembre, avec des dossiers fictifs. Ces captures de développement peuvent différer des versions publiées. Sélectionnez une image pour l’agrandir."
   },
   "pricing": {
     "download": "Télécharger et essayer",

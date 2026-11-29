@@ -336,7 +336,7 @@
       "all": "Aucune affaire n'a encore été ouverte."
     },
     "restricted_label": "Affaire à accès restreint",
-    "restricted_hint": "Seuls un administrateur et l'agent qui la restreint peuvent l'ouvrir. À utiliser pour les victimes mineures, les infractions sexuelles et les informateurs. Elle n'apparaît pas dans le fil du poste.",
+    "restricted_hint": "Le chef de poste, l’agent qui restreint l’affaire et les agents autorisés sur sa liste peuvent l’ouvrir. L’administration technique seule ne donne aucun accès. À utiliser pour les victimes mineures, les infractions sexuelles et les informateurs. Elle reste hors du fil du poste.",
     "restricted_tag": "Restreinte",
     "restricted_hidden": "Accès restreint. Seuls un administrateur ou l'agent qui l'a restreinte peuvent ouvrir cette affaire.",
     "restricted_title": "Cette affaire est à accès restreint",

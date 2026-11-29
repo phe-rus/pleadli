@@ -8,7 +8,7 @@ import { cn } from '@pleadli/ui/lib/utils'
 import { Progress } from '@pleadli/ui/progress'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@pleadli/ui/select'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSpeechRecorder } from './use-speech-recorder'
 
 type Status = { available: boolean; reason: string; installing: boolean; downloadedBytes: number; totalBytes: number; installError: string | null }
@@ -61,12 +61,14 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
   }
 
   // Once recording has finished, give the recording up to the form and fill an empty statement.
-  const [handed, setHanded] = useState<Blob | null>(null)
-  if (rec.audio && rec.audio !== handed) {
-    setHanded(rec.audio)
-    onAudio(rec.audio)
-    if (!hasText && words) onWords(words)
-  }
+  const handed = useRef<Blob | null>(null)
+  useEffect(() => {
+    if (rec.audio && rec.audio !== handed.current) {
+      handed.current = rec.audio
+      onAudio(rec.audio)
+      if (!hasText && words) onWords(words)
+    }
+  }, [rec.audio, hasText, words, onAudio, onWords])
 
   const chip = recording ? (
     <StateChip tone="recording">{m['statements.spoken_state_recording']()}</StateChip>

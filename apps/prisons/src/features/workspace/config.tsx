@@ -17,6 +17,7 @@ import { setMoreOpen, TOGGLE_ASSISTANT_EVENT } from './panel-state'
 import { useRecordTitle } from './record-title'
 import { HeaderEnd, LicenceBar, RightPanelContent, RightPanelHeader, StatusBar } from './slots'
 import { identityForPath, resolveIdentity, tabIcon, tabLabel } from './tab-identity'
+import { usePostboxReading } from '@/features/postbox/reading'
 
 const useLabels = (): ShellLabels => ({
   sidebar: m.shell_sidebar(),
@@ -80,7 +81,7 @@ const groups = {
   facility: [] as { id: string; label: () => string; paths: string[] }[],
   hq: [
     { id: 'work', label: () => m.hq_section_service(), paths: ['/facilities'] },
-    { id: 'prison', label: () => m.hq_section_headquarters(), paths: ['/reports', '/postbox', '/officers'] },
+    { id: 'prison', label: () => m.hq_section_headquarters(), paths: ['/reports', '/officers'] },
   ],
 }
 
@@ -101,7 +102,7 @@ function useNav(): NavModel {
   const row = (to: string, label: string, icon: NavRow['icon'], id = to, match?: NavRow['match']): NavRow => ({ id, to, label, icon, match: match ?? (({ pathname }) => isAt(pathname, to)) })
 
   if (isHeadOffice) {
-    sections.push({ id: 'main', rows: [row('/inbox', m.nav_inbox(), Notification01Icon)] })
+    sections.push({ id: 'main', rows: [row('/postbox', m.nav_postbox(), Mail01Icon), row('/inbox', m.nav_inbox(), Notification01Icon)] })
     for (const group of groups.hq) {
       const rows = group.paths.flatMap((to) => (areas.has(to) ? [areas.get(to)!] : [])).map((item): NavRow => row(item.to!, sidebarName(item.to!, item.label, true), item.icon))
       if (rows.length > 0) sections.push({ id: group.id, label: group.label(), rows })
@@ -109,7 +110,7 @@ function useNav(): NavModel {
   } else {
     // A prison's sidebar follows its responsibilities: the Station, then the custodial work, the services that keep
     // people well and occupied, and the administration behind them.
-    sections.push({ id: 'station', rows: [row('/inbox', m.nav_correspondence(), Mail01Icon, '/inbox', ({ pathname }) => isAt(pathname, '/inbox') || isAt(pathname, '/postbox'))] })
+    sections.push({ id: 'station', rows: [row('/postbox', m.nav_postbox(), Mail01Icon), row('/inbox', m.nav_inbox(), Notification01Icon)] })
     const custodial: NavRow[] = []
     if (open('custody.admit')) custodial.push(row('/procedures/reception', m.nav_reception(), Login02Icon, '/procedures/reception', ({ pathname }) => isAt(pathname, '/procedures')))
     if (canSeePrisonersNow(isHeadOffice, session, can)) custodial.push(row('/prisoners', m.nav_prisoners(), PrisonerIcon))
@@ -130,12 +131,13 @@ function useNav(): NavModel {
 }
 
 function useCounts() {
+  const postbox = usePostboxReading()
   const { data: hqConfig } = useHqConfig()
   const { can, session } = usePermissions()
   const enabled = canSeePrisonersNow(hqConfig?.isHeadOffice ?? false, session, can)
   const { data: unread = 0 } = useUnreadCount()
   const { data: prisoners = [] } = useQuery({ ...prisonersOptions(''), enabled })
-  const out: Record<string, { value: number; urgent?: boolean }> = { '/inbox': { value: unread } }
+  const out: Record<string, { value: number; urgent?: boolean }> = { '/inbox': { value: unread }, '/postbox': { value: postbox.unread } }
   if (enabled) out['/prisoners'] = { value: prisoners.filter((p) => prisonerFolder('held').match(p, new Set())).length }
   return out
 }

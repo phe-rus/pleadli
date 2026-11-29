@@ -1,17 +1,12 @@
 import { m } from '@/paraglide/messages'
 import { getRelay, checkRelay, reopenReceived } from '@/features/relay/data'
 import { RelayPostbox, type RelayLabels, type RelayStatus } from '@pleadli/shell'
-import { CorrespondenceTabs } from '@/features/services'
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
+import { usePostboxReading } from '@/features/postbox/reading'
 
 export const Route = createFileRoute('/_public/postbox/')({
-  component: () => (
-    <>
-      <CorrespondenceTabs active="postbox" />
-      <RouteComponent />
-    </>
-  ),
+  component: RouteComponent,
 })
 
 /** This app's own words for the shared postbox. */
@@ -50,6 +45,7 @@ const useKinds = (): Record<string, string> => ({
 })
 
 function RouteComponent() {
+  const reading = usePostboxReading()
   const [relay, setRelay] = useState<RelayStatus | null>(null)
   const labels = useLabels()
   const kinds = useKinds()
@@ -57,5 +53,5 @@ function RouteComponent() {
   useEffect(() => {
     refresh()
   }, [refresh])
-  return <RelayPostbox labels={labels} relay={relay} kindLabels={kinds} onCheck={() => checkRelay().then(setRelay)} onReopen={(id) => reopenReceived(id).then(setRelay)} />
+  return <RelayPostbox labels={labels} relay={relay} readIds={reading.readIds} onRead={reading.markRead} kindLabels={kinds} onCheck={() => checkRelay().then(setRelay)} onReopen={(id) => reopenReceived(id).then(setRelay)} />
 }

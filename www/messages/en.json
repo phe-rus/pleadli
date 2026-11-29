@@ -239,7 +239,7 @@
     "postbox": {
       "lead": "The Postbox is how one office will send a case file to another through pleadli.com, like a locked letter through a post office. The post office carries it and cannot read it.",
       "limits": {
-        "design": "No date is promised. The design is written and is being reviewed; see the Roadmap for what is built.",
+        "design": "A connection exchanges permitted packages. It does not share an office database or make every institution’s records visible. The three delivered apps do not yet provide a single integrated communication network.",
         "down": "If pleadli.com is unreachable, the app keeps the file and tries again. Nothing is lost, and USB and e-mail remain as a fallback.",
         "location": "The first version runs on pleadli.com, whose storage is outside Uganda. Public institutions should use an in-country relay, which the design allows but which does not exist yet.",
         "metadata": "Pleadli will see who wrote to whom, when, and how large the file was. It will not see the contents."
@@ -252,8 +252,8 @@
         "strangers": "No unsolicited mail. An office can only receive from an office it has approved, and a named administrator makes that decision."
       },
       "rules_title": "The rules it will keep",
-      "status_body": "This page describes what the Postbox does and the rules it keeps. Pleadli Police can send referrals to Pleadli DPP through it. That has been tested with two separate installations on one computer, and has not yet been run between two machines. Courts, Lawyers and Prisons do not use it yet: their files move by export and import (a USB stick or e-mail).",
-      "status_title": "Working between Police and DPP",
+      "status_body": "Police and DPP have signed, encrypted exchange, delivery acknowledgements, queues and retries. The relay checks the actual receiving mailbox and rejects addresses nobody collects. Connecting still includes an administrator and an invitation confirmation; fully automatic office discovery and shared records across computers are not delivered. Prisons has court and facility exchange, with no direct Police or DPP Postbox path.",
+      "status_title": "Built exchange, with limits to verify",
       "steps": {
         "collect": {
           "body": "The receiving office's app checks for mail every ten to fifteen minutes, collects it, verifies it and opens it. A person decides whether to accept it.",
@@ -325,7 +325,7 @@
           "title": "An OS-keystore key"
         },
         "vault": {
-          "body": "Attachments and issued documents are content-addressed and sealed, not stored as loose files on disk.",
+          "body": "Attachments are encrypted in the local vault. Officer permissions control access to institutional records; technical administration does not itself grant operational authority.",
           "title": "A sealed document vault"
         }
       },
@@ -358,7 +358,7 @@
     "early_note": "Early releases, still being developed and tested. Institutional connections and some features are not finished.",
     "explore": "Explore {name}",
     "install_help": "Get help with installation",
-    "lead": "Find the app that feels at home in your working day. Use it on your own, offline, or with the people in your institution.",
+    "lead": "Download a published Windows x64 installer. Police, DPP and Prisons 0.1.6 are being prepared; the links below remain tied to verified published releases until new installers exist.",
     "lookup_failed": "We could not check the download details. Try again later or view the published releases.",
     "metadata": "Windows 64-bit · v{version} · {size} MB · {date}",
     "missing": "A Windows download is not available here yet.",
@@ -796,7 +796,7 @@
     "guide_start": "Choose your app, install it and take the first steps in your workspace.",
     "guide_title": "A little guidance. A good start.",
     "guide_work": "Understand working on your own, with colleagues and with online services.",
-    "intro_lead": "Your cases, papers and working day, brought together. Dedicated apps for police, prosecutors, courts, lawyers and prisons. Work on your own, offline, or with your institution.",
+    "intro_lead": "Daily work for police, prosecutors and prison officers. Keep institutional records, prepare papers and work offline on the office computer. Courts and Lawyers are separate applications outside the 0.1.6 client delivery.",
     "intro_title": "Pleadli",
     "ownership": "We design around local work and careful access to records. Connections should support an institution’s responsibilities, not take them away.",
     "ownership_title": "Your records matter.",
@@ -825,7 +825,8 @@
     "stages": "Case stages",
     "register": "Criminal register",
     "remand": "Case and remand tracker",
-    "real_note": "Explore a development version with fictional records. Available downloads may differ."
+    "real_note": "Explore a development version with fictional records. Available downloads may differ.",
+    "desktop_note": "Actual desktop windows from the November acceptance runs, using fictional records. These development captures may differ from published installers. Select an image to view it at full size."
   },
   "pricing": {
     "download": "Download and try",

@@ -19,6 +19,7 @@ import { CreateFrame, QuickCaseForm } from './quick-add'
 import { useRecordTitle } from './record-title'
 import { HeaderEnd, LicenceBar, StatusBar } from './slots'
 import { useStationCounts } from './station-counts'
+import { usePostboxReading } from '@/features/postbox/reading'
 import { resolveIdentity, tabIcon, tabLabel } from './tab-identity'
 
 /** Police words for the shell, from Police's own translations. */
@@ -101,11 +102,13 @@ const useNav = (): NavModel => {
 /** The count a place carries: work waiting, never a register's size. Custody
  * shows who is due first (in red), and only when nobody is, who is in. */
 const useCounts = () => {
+  const { unread } = usePostboxReading()
   const counts = useStationCounts()
   const items = navFor(useInstallation().data?.mode)
-  if (!counts) return {}
+  if (!counts) return { '/postbox': { value: unread } }
   const out: Record<string, { value: number; urgent?: boolean }> = {
     cases: { value: counts.investigating + counts.withDpp },
+    '/postbox': { value: unread },
   }
   for (const item of items) {
     if (item.count === 'inCells') out[item.to] = counts.custodyDue > 0 ? { value: counts.custodyDue, urgent: true } : { value: counts.inCells }

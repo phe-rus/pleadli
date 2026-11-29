@@ -111,7 +111,7 @@ export const policeNav: readonly NavItem[] = [
     get title() { return m["nav.officers"]() },
     icon: Building06Icon,
     to: '/station/officers',
-    also: ['/station/supervision', '/roster', '/stores', '/reports', '/exchange', '/postbox'],
+    also: ['/station/supervision', '/roster', '/stores', '/reports'],
     section: 'station',
   },
   { get label() { return m["station.supervision"]() }, icon: ShieldKeyIcon, to: '/station/supervision' },
@@ -119,7 +119,7 @@ export const policeNav: readonly NavItem[] = [
   { get label() { return m["nav.armory"]() }, icon: GunIcon, to: '/stores/armory' },
   { get label() { return m["nav.property"]() }, icon: ArchiveIcon, to: '/stores/impounded' },
   { get label() { return m["nav.statistics"]() }, icon: BarChartIcon, to: '/reports' },
-  { get label() { return m["nav.postbox"]() }, icon: Mail01Icon, to: '/postbox' },
+  { get label() { return m["nav.postbox"]() }, icon: Mail01Icon, to: '/postbox', also: ['/exchange'], section: 'main' },
   { get label() { return m["nav.exchange"]() }, icon: Mail01Icon, to: '/exchange' },
 
   { get label() { return m["nav.search"]() }, icon: Search01Icon, to: '/search', exact: true },

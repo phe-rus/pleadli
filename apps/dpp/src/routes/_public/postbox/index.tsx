@@ -1,3 +1,4 @@
+import { usePostboxReading } from '@/features/postbox/reading'
 import * as m from '@/paraglide/messages'
 import { listIncoming, listOutgoing, outgoingKindLabels, type Outgoing } from '@/features/interchange'
 import { PostboxView, ReceivingAddress, type PostboxLabels, type PostboxMessage } from '@pleadli/shell'
@@ -25,6 +26,7 @@ const useLabels = (): PostboxLabels => ({
 type Row = Awaited<ReturnType<typeof listIncoming>>[number]
 
 function RouteComponent() {
+  const reading = usePostboxReading()
   const labels = useLabels()
   const [incoming, setIncoming] = useState<Row[]>([])
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
@@ -45,7 +47,9 @@ function RouteComponent() {
       ...incoming.map((i) => ({
         id: i.id,
         box: 'inbox' as const,
-        unread: i.status === 'received',
+        unread: !reading.readIds.has(i.id),
+        from: i.stationName ?? '',
+        to: relay?.name ?? undefined,
         party: i.stationName ?? '',
         at: i.receivedAt,
         subject: m['postbox.referral_subject']({ reference: i.policeReference ?? '' }),
@@ -64,6 +68,8 @@ function RouteComponent() {
         id: o.id,
         box: (o.exportedAt && !['queued', 'attention'].includes(sent(o.relayPackageId)?.stage ?? '') ? 'sent' : 'outbox') as 'sent' | 'outbox',
         state: sent(o.relayPackageId) ? m[`relay.stage_${sent(o.relayPackageId)!.stage}`]() : undefined,
+        from: relay?.name ?? undefined,
+        to: o.stationName ?? undefined,
         party: o.stationName ?? '',
         at: o.exportedAt ?? o.preparedAt,
         subject: `${outgoingKindLabels[o.kind] ?? o.kind}${o.policeReference ? `: ${o.policeReference}` : ''}`,
@@ -71,7 +77,7 @@ function RouteComponent() {
         body: <p className="whitespace-pre-wrap">{o.summary}</p>,
       })),
     ],
-    [incoming, outgoing, relay],
+    [incoming, outgoing, relay, reading.readIds],
   )
   const all = useMemo<PostboxMessage[]>(
     () => [
@@ -107,7 +113,8 @@ function RouteComponent() {
     <PostboxView
       header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />}
       labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }}
-      messages={all}
+      messages={all.map((message) => message.box === 'inbox' ? { ...message, unread: !reading.readIds.has(message.id) } : message)}
+      onRead={reading.markRead}
       actions={
         <Button size="sm" variant="secondary" onClick={() => checkRelay().then(setRelay).then(() => listIncoming().then(setIncoming)).then(() => listOutgoing().then(setOutgoing)).catch(() => {})}>
           {m['relay.check_now']()}

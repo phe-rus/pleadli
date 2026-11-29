@@ -185,7 +185,10 @@ const handlers: Record<string, { method: 'GET' | 'POST'; run: (request: Request,
           throw new ApiError(409, 'seats_full', `All ${found.l.seats} computers on this licence are in use. Your administrator can free one on pleadli.com/orchestra.`)
       }
       const token = newToken()
-      await db.update(computer).set({ licenceId: found.l.id, organizationId: found.l.organizationId, tokenHash: await tokenHash(token) }).where(eq(computer.id, row.id))
+      const [assignedOffice] = row.unitId ? await db.select({ organizationId: organizationUnit.organizationId }).from(organizationUnit).where(eq(organizationUnit.id, row.unitId)) : []
+      // An office assignment belongs to its institution. Moving a computer to
+      // another institution must never retain the former institution's mailbox.
+      await db.update(computer).set({ licenceId: found.l.id, organizationId: found.l.organizationId, unitId: assignedOffice?.organizationId === found.l.organizationId ? row.unitId : null, tokenHash: await tokenHash(token) }).where(eq(computer.id, row.id))
       await keepSealKey(row, input.sealKey)
       const updated = (await findComputer(input.device, input.application))!
       return { ...(await state(updated, true)), token }

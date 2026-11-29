@@ -239,7 +239,7 @@
     "postbox": {
       "lead": "Sanduku la posta ni njia ambayo ofisi moja itatuma jalada kwa nyingine kupitia pleadli.com, kama barua iliyofungwa kupitia posta. Posta inaibeba na haiwezi kuisoma.",
       "limits": {
-        "design": "Hakuna tarehe iliyoahidiwa. Muundo umeandikwa na unakaguliwa; angalia Ramani ya njia kuona kilichojengwa.",
+        "design": "Muunganisho hubadilishana vifurushi vinavyoruhusiwa. Haushiriki hifadhidata ya ofisi wala kufungua kumbukumbu za kila taasisi. Programu hizi tatu bado hazitoi mtandao mmoja jumuishi wa mawasiliano.",
         "down": "Ikiwa pleadli.com haipatikani, programu inalishikilia jalada na kujaribu tena. Hakuna kinachopotea, na USB na barua pepe hubaki kama njia mbadala.",
         "location": "Toleo la kwanza linaendeshwa kwenye pleadli.com, ambayo hifadhi yake iko nje ya Uganda. Taasisi za umma zinapaswa kutumia kituo cha ndani ya nchi, ambacho muundo unaruhusu lakini bado hakipo.",
         "metadata": "Pleadli itaona nani alimwandikia nani, lini, na ukubwa wa jalada. Haitaona yaliyomo."
@@ -252,8 +252,8 @@
         "strangers": "Hakuna barua zisizoombwa. Ofisi inaweza kupokea tu kutoka ofisi iliyoikubali, na msimamizi aliyetajwa ndiye anayefanya uamuzi huo."
       },
       "rules_title": "Kanuni litakazofuata",
-      "status_body": "Ukurasa huu unaeleza sanduku la posta linachofanya na kanuni linazozifuata. Pleadli Police inaweza kutuma rufaa kwa Pleadli DPP kupitia hilo. Limejaribiwa kwa usakinishaji miwili tofauti kwenye kompyuta moja, bado si kati ya mashine mbili. Courts, Lawyers na Prisons hazilitumii bado: mafaili yao husafirishwa kwa kusafirisha na kuingiza (kifimbo cha USB au barua pepe).",
-      "status_title": "Linafanya kazi kati ya Police na DPP",
+      "status_body": "Polisi na DPP zina mawasiliano yaliyotiwa saini na kusimbwa, stakabadhi, foleni na majaribio ya kurudia. Relay huhakiki kisanduku kinachopokelewa kweli. Muunganisho bado unahitaji msimamizi na uthibitisho wa mwaliko; ugunduzi wa ofisi kiotomatiki na ushiriki wa kompyuta nyingi havijatolewa. Magereza yana mawasiliano ya mahakama na vituo, bila njia ya moja kwa moja ya Polisi au DPP.",
+      "status_title": "Mawasiliano yamejengwa, yenye mipaka ya kuthibitisha",
       "steps": {
         "collect": {
           "body": "Programu ya ofisi inayopokea hukagua barua kila baada ya dakika kumi hadi kumi na tano, inazichukua, inazihakiki na kuzifungua. Mtu ndiye anayeamua kukubali au la.",
@@ -325,7 +325,7 @@
           "title": "Ufunguo katika hifadhi ya mfumo"
         },
         "vault": {
-          "body": "Viambatisho na nyaraka zilizotolewa hutambuliwa kwa maudhui yake na kufungwa, si kuhifadhiwa kama faili zilizolegea kwenye diski.",
+          "body": "Viambatisho husimbwa katika hifadhi ya ndani. Ruhusa za maafisa hudhibiti kumbukumbu; usimamizi wa kiufundi pekee hautoi mamlaka ya kazi za taasisi.",
           "title": "Hazina ya nyaraka iliyofungwa"
         }
       },
@@ -358,7 +358,7 @@
     "early_note": "Matoleo ya mapema, bado yanatengenezwa na kujaribiwa. Miunganiko kati ya taasisi na baadhi ya vipengele bado haijakamilika.",
     "explore": "Fahamu {name}",
     "install_help": "Pata msaada wa usakinishaji",
-    "lead": "Pata programu inayofaa siku yako ya kazi. Itumie peke yako bila intaneti, au pamoja na watu wa taasisi yako.",
+    "lead": "Pakua kisakinishi cha Windows x64 kilichochapishwa. Police, DPP na Prisons 0.1.6 zinaandaliwa; viungo hubaki kwa matoleo yaliyochapishwa na kuhakikiwa hadi visakinishi vipya vitakapopatikana.",
     "lookup_failed": "Hatukuweza kuhakiki maelezo ya kipakuzi. Jaribu baadaye au tazama matoleo yaliyochapishwa.",
     "metadata": "Windows biti 64 · v{version} · {size} MB · {date}",
     "missing": "Kipakuzi cha Windows bado hakipatikani hapa.",
@@ -796,7 +796,7 @@
     "guide_start": "Chagua programu yako, isakinishe na anza katika eneo lako la kazi.",
     "guide_title": "Mwongozo kidogo. Mwanzo mzuri.",
     "guide_work": "Elewa kufanya kazi peke yako, na wenzako na huduma za mtandaoni.",
-    "intro_lead": "Mashauri, nyaraka na shughuli zako za kila siku, pamoja. Programu maalumu kwa polisi, waendesha mashtaka, mahakama, mawakili na magereza. Fanya kazi peke yako, bila intaneti, au na taasisi yako.",
+    "intro_lead": "Kazi za kila siku za polisi, waendesha mashtaka na maafisa wa magereza. Hifadhi kumbukumbu, andaa nyaraka na fanya kazi bila mtandao kwenye kompyuta ya ofisi. Courts na Lawyers ni programu tofauti nje ya utoaji wa mteja wa 0.1.6.",
     "intro_title": "Pleadli",
     "ownership": "Tunaunda kwa kuzingatia kazi za ndani na ufikiaji makini wa kumbukumbu. Miunganiko inapaswa kusaidia majukumu ya taasisi.",
     "ownership_title": "Kumbukumbu zako ni muhimu.",
@@ -825,7 +825,8 @@
     "stages": "Hatua za shauri",
     "register": "Rejista ya jinai",
     "remand": "Shauri na ufuatiliaji wa mahabusu",
-    "real_note": "Angalia toleo linalotengenezwa lenye kumbukumbu za mfano. Matoleo yanayopatikana yanaweza kutofautiana."
+    "real_note": "Angalia toleo linalotengenezwa lenye kumbukumbu za mfano. Matoleo yanayopatikana yanaweza kutofautiana.",
+    "desktop_note": "Madirisha halisi ya programu katika majaribio ya Novemba yenye kumbukumbu za kubuni. Picha hizi za maendeleo zinaweza kutofautiana na visakinishi vilivyochapishwa. Chagua picha kuiona kwa ukubwa kamili."
   },
   "pricing": {
     "download": "Pakua ujaribu",

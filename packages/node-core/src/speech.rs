@@ -62,6 +62,10 @@ impl Transcriber {
     /// Transcribes 16 kHz mono samples. Blocking: run it on a worker thread.
     /// `language` is a two-letter code ("en", "sw", "fr"), or None to detect it.
     pub fn transcribe(&self, model: &Path, samples: &[f32], language: Option<&str>) -> Result<Vec<Segment>, SpeechError> {
+        // whisper.cpp's default stderr logger can include the recognised words.
+        // No logging backend is enabled: keep witness audio and text out of logs.
+        // Failures still reach the caller through SpeechError below.
+        whisper_rs::install_logging_hooks();
         let mut loaded = self.loaded.lock().map_err(|_| SpeechError::Engine("interrupted".into()))?;
         if loaded.as_ref().map(|(path, _)| path.as_path()) != Some(model) {
             let context = WhisperContext::new_with_params(model.to_string_lossy().as_ref(), WhisperContextParameters::default())

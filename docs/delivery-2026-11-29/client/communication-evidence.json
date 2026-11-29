@@ -1,0 +1,41 @@
+{
+  "fileId": "b24651a7-29f5-4106-95ea-204a1b6fedd2",
+  "original": "71ecd7df-13e7-4a35-8297-5b174a259b55",
+  "decision": "e019b810-a816-41e0-afa7-21e536d00c6e",
+  "resubmission": "13cdaab3-a065-4a8c-8cce-33d04fb76d45",
+  "accepted": {
+    "attached": 1,
+    "attachmentsFailed": 0,
+    "fileId": "b24651a7-29f5-4106-95ea-204a1b6fedd2"
+  },
+  "directions": [
+    {
+      "decisionId": "09ba65b3-a87e-45ad-99ca-afbeb1c61f81",
+      "createdAt": 1795944237450,
+      "response": "not_met",
+      "personId": null,
+      "id": "737759b9-0f24-4009-a53b-b9a460893695",
+      "responseNote": "Ownership documents remain unavailable. The officer has not claimed verification. Further inquiry stays outstanding.",
+      "instruction": "Obtain and verify the ownership and registration documents for the motorcycle reported missing by Daniel Kato. Record their source and any discrepancies.",
+      "dueAt": 1796549037444,
+      "kind": "missing_material",
+      "sortOrder": 0,
+      "respondedAt": 1795944335523,
+      "prosecutionFileId": "b24651a7-29f5-4106-95ea-204a1b6fedd2"
+    },
+    {
+      "decisionId": "09ba65b3-a87e-45ad-99ca-afbeb1c61f81",
+      "createdAt": 1795944237450,
+      "response": "met",
+      "personId": null,
+      "id": "fbf708f0-810c-4847-9e02-a876f072a78e",
+      "responseNote": "Supplementary account received. Time is an estimate from stall closing; no identification is claimed.",
+      "instruction": "Take a supplementary account from Mariam Namukasa clarifying the estimated 8:15 PM sighting, lighting and distance. Do not suggest identification of a rider or motorcycle she could not identify.",
+      "dueAt": 1796549037444,
+      "kind": "clarification",
+      "sortOrder": 1,
+      "respondedAt": 1795944335530,
+      "prosecutionFileId": "b24651a7-29f5-4106-95ea-204a1b6fedd2"
+    }
+  ]
+}

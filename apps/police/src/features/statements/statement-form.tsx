@@ -18,7 +18,7 @@ import { useCreateStatement, useUpdateStatement } from './queries'
 import { SpokenStatement } from './spoken-statement'
 import { blobToBase64 } from './use-speech-recorder'
 import { api } from '@/lib/api'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 export type StatementFormProps = {
   statement?: Statement
@@ -44,6 +44,7 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
   const { data: me } = useMe()
   // The recording of a spoken statement, sealed with the statement once it exists.
   const recording = useRef<Blob | null>(null)
+  const [transcriptRevision, setTranscriptRevision] = useState(0)
   const form = useAppForm({
     defaultValues: {
       content: statement?.content ?? '',
@@ -71,9 +72,11 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
           : await createStatement.mutateAsync(input)
         if (recording.current) {
           try {
+            const mime = recording.current.type.toLowerCase()
+            const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
             await api('/attachments/bytes', {
               method: 'POST',
-              body: JSON.stringify({ entityType: entityTypes.statement, entityId: result.id, fileName: `${m["statements.spoken_audio_name"]()}.webm`, dataBase64: await blobToBase64(recording.current) }),
+              body: JSON.stringify({ entityType: entityTypes.statement, entityId: result.id, fileName: `${m["statements.spoken_audio_name"]()}.${extension}`, dataBase64: await blobToBase64(recording.current) }),
             })
           } catch {
             t.error(m["statements.spoken_audio_failed"]())
@@ -116,7 +119,10 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
           {(content) => (
             <SpokenStatement
               hasText={content.trim() !== ''}
-              onWords={(text) => form.setFieldValue('content', text)}
+              onWords={(text) => {
+                form.setFieldValue('content', text)
+                setTranscriptRevision((revision) => revision + 1)
+              }}
               onAudio={(audio) => (recording.current = audio)}
             />
           )}
@@ -126,7 +132,7 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
           {(f) => (
             <Field data-invalid={f.state.meta.isTouched && !f.state.meta.isValid}>
               <FieldLabel>{m["statements.statement"]()}</FieldLabel>
-              <RichTextInput value={f.state.value} onChange={f.handleChange} placeholder={m["statements.placeholder"]()} />
+              <RichTextInput key={transcriptRevision} value={f.state.value} onChange={f.handleChange} placeholder={m["statements.placeholder"]()} />
             </Field>
           )}
         </form.AppField>

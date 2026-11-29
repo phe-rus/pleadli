@@ -18,6 +18,18 @@ use crate::domain::sessions::Actor;
 
 type Shared = Extension<Arc<Relay>>;
 
+async fn read_ids(State(s): State<AppState>, Extension(a): Extension<Actor>) -> Result<Json<Vec<String>>, ApiError> {
+    Ok(Json(pleadli_node_core::postbox::read_ids(&s.pool, &a.officer_id).await.map_err(super::internal_error)?))
+}
+
+async fn read_message(State(s): State<AppState>, Extension(a): Extension<Actor>, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM exchange_incoming WHERE id = ? UNION ALL SELECT 1 FROM postbox_inbox WHERE id = ?)")
+        .bind(&id).bind(&id).fetch_one(&s.pool).await.map_err(super::internal_error)?;
+    if !exists { return Err((StatusCode::NOT_FOUND, "Message not found.".into())); }
+    pleadli_node_core::postbox::mark_read(&s.pool, &a.officer_id, &id).await.map_err(super::internal_error)?;
+    Ok(Json(json!({"ok": true})))
+}
+
 fn admin(actor: &Actor) -> Result<(), ApiError> {
     if actor.is_admin() {
         Ok(())
@@ -146,6 +158,8 @@ async fn reopen(
 pub fn routes(state: AppState, relay: Arc<Relay>) -> Router {
     Router::new()
         .route("/api/relay", get(status))
+        .route("/api/relay/read", get(read_ids))
+        .route("/api/relay/inbox/{id}/read", post(read_message))
         .route("/api/relay/check", post(check))
         .route("/api/relay/retry", post(retry))
         .route("/api/relay/invitations/{id}/answer", post(answer))

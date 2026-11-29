@@ -2,7 +2,7 @@
 //! permission; changing who the facility writes to, checking now, or retrying needs the node-management one.
 
 use axum::extract::{Path, State};
-use axum::Json;
+use axum::{Extension, Json};
 use pleadli_node_core::hub::{Dispatched, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::error::ApiError;
 use super::guard::{Need, RouteTable};
 use crate::domain::authz::perm;
+use crate::domain::authz::Actor;
 use crate::domain::error::DomainError;
 use crate::domain::relay::COURTS;
 use crate::node::NodeRef;
@@ -20,6 +21,8 @@ pub fn routes(node: NodeRef) -> RouteTable {
     use perm::*;
     RouteTable::new(node)
         .get("/api/prisons/relay", Need::Perm(COURT_MANAGE), status)
+        .get("/api/prisons/relay/read", Need::Perm(COURT_MANAGE), read_ids)
+        .post("/api/prisons/relay/inbox/{id}/read", Need::Perm(COURT_MANAGE), read_message)
         .post("/api/prisons/relay/check", Need::Perm(NODE_MANAGE), check)
         .post("/api/prisons/relay/retry", Need::Perm(NODE_MANAGE), retry)
         .post(
@@ -32,6 +35,19 @@ pub fn routes(node: NodeRef) -> RouteTable {
             Need::Perm(NODE_MANAGE),
             connections,
         )
+}
+
+async fn read_ids(State(node): State<NodeRef>, Extension(a): Extension<Actor>) -> Api<Vec<String>> {
+    let officer = a.officer_id.as_deref().ok_or_else(ApiError::unauthenticated)?;
+    Ok(Json(pleadli_node_core::postbox::read_ids(&node.pool, officer).await?))
+}
+
+async fn read_message(State(node): State<NodeRef>, Extension(a): Extension<Actor>, Path(id): Path<String>) -> Api<Value> {
+    let officer = a.officer_id.as_deref().ok_or_else(ApiError::unauthenticated)?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM postbox_inbox WHERE id = ?)").bind(&id).fetch_one(&node.pool).await?;
+    if !exists { return Err(ApiError::not_found("Message")); }
+    pleadli_node_core::postbox::mark_read(&node.pool, officer, &id).await?;
+    Ok(Json(json!({"ok": true})))
 }
 
 fn no_licence() -> ApiError {

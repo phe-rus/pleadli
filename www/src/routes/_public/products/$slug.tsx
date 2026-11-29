@@ -1,4 +1,5 @@
 import { seo } from '@/lib/seo'
+import { ProductScreenshots } from '@/components/product-screenshots'
 import { Badge } from '@pleadli/ui/badge'
 import { Button } from '@pleadli/ui/button'
 import { Card } from '@pleadli/ui/card'
@@ -128,6 +129,7 @@ function RouteComponent() {
         <h2 className="text-3xl! font-bold tracking-tight md:text-4xl!">{m['preview.details']()}</h2>
       </section>
       <div className="flex flex-col divide-y divide-border/60">
+      <ProductScreenshots slug={product.slug} />
       <section className="flex flex-col gap-3 py-10">
         <h2 className="text-xl!">{m["product.problem"]()}</h2>
         <p className="md:max-w-2xl">{product.problem}</p>

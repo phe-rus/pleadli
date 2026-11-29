@@ -41,6 +41,8 @@ export function RelayPostbox({
   onAnswer,
   onDecline,
   extra,
+  readIds,
+  onRead,
 }: {
   labels: RelayLabels
   relay: RelayStatus | null
@@ -51,6 +53,8 @@ export function RelayPostbox({
   onAnswer?: (id: string) => Promise<unknown>
   onDecline?: (id: string) => Promise<unknown>
   extra?: ReactNode
+  readIds?: ReadonlySet<string>
+  onRead?: (id: string) => void
 }) {
   const [busy, setBusy] = useState(false)
   const run = async (f?: () => Promise<unknown>) => {
@@ -131,9 +135,9 @@ export function RelayPostbox({
       }
       return { id: r.id, box: 'inbox' as const, unread: r.status === 'new', party: r.from, at: r.arrivedAt, subject: kind(r.kind), preview: labels.taken, body: <p>{labels.taken}</p> }
     })
-    return [...received, ...sent].sort((a, b) => b.at - a.at)
+    return [...received.map((m) => ({ ...m, unread: readIds ? !readIds.has(m.id) : m.unread })), ...sent].sort((a, b) => b.at - a.at)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [relay, busy, labels, kindLabels])
+  }, [relay, busy, labels, kindLabels, readIds])
 
   const status = relay === null ? labels.checking : relay.ready ? labels.connected(relay.address ?? '') : (relay.whyNot ?? labels.postbox.status)
   return (
@@ -141,6 +145,7 @@ export function RelayPostbox({
       header={<ReceivingAddress labels={labels.address} address={relay?.ready ? relay.address : null} name={relay?.name} />}
       labels={{ ...labels.postbox, status: relay?.last.error ? `${status} ${labels.lastError(relay.last.error)}` : status, sent: labels.postbox.sent ?? { label: labels.stage.sent, empty: '' } }}
       messages={messages}
+      onRead={onRead}
       actions={
         <div className="flex items-center gap-2">
           {extra}

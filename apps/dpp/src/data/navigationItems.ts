@@ -79,7 +79,7 @@ export const dppNav: readonly NavItem[] = [
   { label: m["nav.item.courts"], icon: NetworkIcon, to: '/courts' },
   { label: m["nav.item.workload"], icon: Analytics01Icon, to: '/capacity' },
   { label: m["nav.item.statistics"], icon: ChartBarLineIcon, to: '/reports' },
-  { label: m["nav.item.postbox"], icon: Mail01Icon, to: '/postbox' },
+  { label: m["nav.item.postbox"], icon: Mail01Icon, to: '/postbox', section: 'work' },
   { label: m["nav.item.recent"], icon: Clock01Icon, to: '/recent' },
   { label: m["nav.item.tasks"], icon: Task01Icon, to: '/board' },
   { label: m["nav.item.cases"], icon: KanbanIcon, to: '/cases' },
