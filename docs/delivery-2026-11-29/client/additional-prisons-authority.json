@@ -1,0 +1,120 @@
+{
+  "fictional": true,
+  "method": "Authenticated API probes inside actual Tauri desktop, followed by role-specific desktop views",
+  "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+  "checks": [
+    {
+      "actor": "IT administrator Byaruhanga Eric",
+      "path": "/prisons/prisoners/ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+      "method": "GET",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You do not have permission to do that (prisoner.read).\",\"ok\":false}"
+    },
+    {
+      "actor": "Gate Mugisha Peter",
+      "path": "/prisons/court/orders",
+      "method": "GET",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You do not have permission to do that (court.manage).\",\"ok\":false}"
+    },
+    {
+      "actor": "Gate Mugisha Peter",
+      "path": "/prisons/discharge-orders",
+      "method": "POST",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You do not have permission to do that (discharge.authorise).\",\"ok\":false}"
+    },
+    {
+      "actor": "Gate Mugisha Peter",
+      "action": "Read existing Agnes custody record",
+      "status": 200
+    },
+    {
+      "actor": "Health Dr Atim Joyce",
+      "path": "/prisons/court/orders",
+      "method": "GET",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You do not have permission to do that (court.manage).\",\"ok\":false}"
+    },
+    {
+      "actor": "Health Dr Atim Joyce",
+      "path": "/prisons/discharge-orders",
+      "method": "POST",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You do not have permission to do that (discharge.authorise).\",\"ok\":false}"
+    },
+    {
+      "actor": "Records Nakato Grace",
+      "action": "Read court orders",
+      "status": 200,
+      "orders": [
+        {
+          "id": "81b5aedb-18aa-404d-bef5-e21122a5b519",
+          "status": "recorded"
+        }
+      ]
+    },
+    {
+      "actor": "OIC Okello Moses",
+      "action": "Verify actual signed-in permissions",
+      "permissions": [
+        "accounts.manage",
+        "audit.read",
+        "authorise.exception",
+        "court.authorise",
+        "court.manage",
+        "custody.admit",
+        "custody.edit",
+        "devices.manage",
+        "discharge.authorise",
+        "discharge.execute",
+        "document.read",
+        "document.void",
+        "document.write",
+        "gate.manage",
+        "health.manage",
+        "health.read",
+        "node.manage",
+        "prisoner.read",
+        "programme.manage",
+        "property.manage",
+        "report.attest",
+        "report.generate",
+        "report.read",
+        "request.manage",
+        "request.read",
+        "security.manage",
+        "security.review",
+        "transfer.manage",
+        "visit.manage"
+      ]
+    }
+  ],
+  "record": {
+    "admissionInstrumentType": "remand_warrant",
+    "highCourtOnlyOffence": true,
+    "createdAt": 1795874675758,
+    "nationalId": null,
+    "notes": null,
+    "admissionAuthority": "Chief Magistrate Testville",
+    "nationality": null,
+    "lastName": "Nabirye",
+    "pendingDocumentType": "remand_warrant",
+    "admittedAt": 1795874640000,
+    "id": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+    "status": "unconvicted",
+    "prisonerNumber": "0002/2026",
+    "currentStatus": "in_custody",
+    "otherNames": null,
+    "dateOfBirth": 636325200000,
+    "documentsPending": true,
+    "offence": "Murder (fictional)",
+    "episodeId": "79771da97767460cb4d7570c8fdec36b",
+    "currentLocation": "Women ward",
+    "educationLevel": null,
+    "reference": null,
+    "firstName": "Agnes",
+    "sex": "female"
+  },
+  "physicalMovement": false
+}

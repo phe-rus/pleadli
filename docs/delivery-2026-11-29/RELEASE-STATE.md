@@ -1,3 +1,5 @@
+> Historical checkpoint below. The completed 0.1.6 release and deployment are recorded in FINAL-CHECKS.md, CANDIDATES.json and ACCEPTANCE.md.
+
 # Release state for Police, DPP and Prisons, 2026-11-29
 
 Engineering record, not the client handover. Only things checked in this session are marked verified.

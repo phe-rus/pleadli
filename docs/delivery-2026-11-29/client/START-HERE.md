@@ -1,8 +1,10 @@
+> **Client installation hold:** 0.1.6 was published, but subsequent production-renderer testing found a startup blocker caused by duplicate router contexts. Do not treat 0.1.6 as client-ready. Correction 0.1.7 is prepared in commit 6e9e47f; publication needs separate owner approval. See DESKTOP-WORK.md for actual case work and verification.
+
 # Pleadli office guide
 
-Police, DPP and Prisons, candidate 0.1.6, prepared 29 November 2026.
+Police, DPP and Prisons, version 0.1.6, prepared 29 November 2026.
 
-**Delivery status:** the guide is ready for review, but the 0.1.6 Windows installers have not yet been produced or accepted. It must accompany verified installer downloads before it is issued as the final client handover. Published downloads currently remain at 0.1.5.
+**Delivery status:** Windows x64 MSI and NSIS installers for all three applications have been published as 0.1.6. Downloaded installer SHA256 checksums, release metadata and the exact published updater feeds were verified. Native Windows installation and upgrade acceptance remain to be performed on the receiving equipment.
 
 ## Choose your application
 
@@ -16,7 +18,7 @@ Each application keeps the institution’s records on its office computer. Sever
 
 ## Install and start
 
-1. Use [Pleadli Downloads](https://pleadli.com/downloads). The page offers a versioned Windows x64 MSI only when a published release and its download information agree. Check that the version offered is the version your office has approved. The candidate does not have a working 0.1.6 download yet.
+1. Use [Pleadli Downloads](https://pleadli.com/downloads). The page offers a versioned Windows x64 MSI only when a published release and its download information agree. Check that the version offered is the version your office has approved. Versioned installer links and hashes are included in INSTALLERS.json and the accompanying checksum files.
 2. Ask your office IT administrator to review the installer’s publisher and integrity information. Pleadli uses its own publisher certificate. This can produce a Windows trust warning on an unmanaged computer; consult IT before proceeding.
 3. Install the application for your institution. Open it and read the licence agreement.
 4. Select your country and language. Enter the actual station, prosecution office or prison particulars, then choose the sign in protection your institution requires.
@@ -101,8 +103,16 @@ The local trial is 30 days from its original commencement. Reinstalling does not
 
 For support, contact [pleadli@pleadli.com](mailto:pleadli@pleadli.com) or +256 772 591 289. Give the application name, version and a plain description of the problem. Keep confidential case material and sign in secrets out of ordinary support messages. Use the application’s existing diagnostic and support controls where appropriate.
 
-The [release notes](../../releases/0.1.6.md) describe the candidate and its current limitations.
+The [release notes](RELEASE-NOTES-0.1.6.md) record the published release, installation hold and current limitations. See RELEASE-NOTES-0.1.7.md for the prepared correction.
 
 ## Included demonstration
 
 CRB 016/2026 and DEMO/016/2026 show the Police to DPP referral, inquiry and resubmission. The inquiry letter and screen captures are included. Ownership verification remains outstanding; the witness does not identify the rider. The Prisons example concerns Agnes Nabirye in the existing fictional prison. See communication-evidence.json and prisons-communication-evidence.json for the application identifiers and recorded outcomes. All sample people, offices and proceedings are fictional.
+
+## Verified 0.1.6 downloads
+
+* [Pleadli Police Windows MSI](https://github.com/phe-rus/pleadli-releases/releases/download/police-v0.1.6/Pleadli.Police_0.1.6_x64_en-US.msi) — SHA256: 5acf948e921bd9f24b755d56c1b3dd98882fff5840f1e7bbd7b6bfa9b6e49c23
+* [Pleadli DPP Windows MSI](https://github.com/phe-rus/pleadli-releases/releases/download/dpp-v0.1.6/Pleadli.DPP_0.1.6_x64_en-US.msi) — SHA256: 2a50edfd08e28c86423dbd1f5b3eaf81b9a2e893505ef5d5014bdb06d58793fa
+* [Pleadli Prisons Windows MSI](https://github.com/phe-rus/pleadli-releases/releases/download/prisons-v0.1.6/Pleadli.Prisons_0.1.6_x64_en-US.msi) — SHA256: bc1a85fba4ef0f7890a347e122529f4c1c9620f4880a563dc6079c857782fce7
+
+NSIS alternatives, exact filenames and sizes are in INSTALLERS.json. Verify the selected installer against the supplied checksum before installation. These hashes establish integrity against the published release; they do not establish successful installation on your computer.

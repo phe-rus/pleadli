@@ -1,0 +1,86 @@
+{
+  "sourceCommit": "6e9e47f",
+  "scope": "Production frontend bundles running in the existing native debug hosts against preserved fictional databases; Windows installers not executed",
+  "production": {
+    "police": {
+      "builtRenderer": true,
+      "caseOpened": true,
+      "peopleOnlySave": true,
+      "pickerFalseEmptyAbsent": true,
+      "people": [
+        {
+          "personFirstName": "Moses",
+          "personLastName": "Lule",
+          "role": "witness",
+          "personId": "fdbe7d5d-8068-4bf8-814d-f245fd23d586",
+          "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+          "id": "09124dde-80b5-4ac5-b0eb-6b777f30d732",
+          "personOtherNames": ""
+        },
+        {
+          "personFirstName": "Grace",
+          "personLastName": "Nansubuga",
+          "role": "complainant",
+          "personId": "79e29ef7-9ec2-46bd-a7f6-ab681c1de829",
+          "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+          "id": "79abf2fc-016f-43e5-a2aa-bc1f35c7d9dc",
+          "personOtherNames": ""
+        }
+      ]
+    },
+    "dpp": {
+      "builtRenderer": true,
+      "fileId": "90646e11-6854-49b4-9cf8-cd095ed2abd0",
+      "caseOpened": true,
+      "chargingReviews": [
+        {
+          "reopensDecisionId": null,
+          "concludedAt": null,
+          "thresholdOutcome": null,
+          "evidentialOutcome": null,
+          "id": "41abbbb2-d5cf-4654-947b-ad51a57bff21",
+          "assessments": [
+            {
+              "note": "Complainant alleges forearm assault during rent dispute.",
+              "reviewId": "41abbbb2-d5cf-4654-947b-ad51a57bff21",
+              "test": "evidential",
+              "criterion": "relevance",
+              "finding": "favours",
+              "updatedAt": 1795980612690,
+              "id": "706b5144-dc2e-4afa-9429-c1041b4ff301"
+            },
+            {
+              "note": "Moses arrived after the crash and did not see first contact; test both accounts.",
+              "reviewId": "41abbbb2-d5cf-4654-947b-ad51a57bff21",
+              "test": "evidential",
+              "criterion": "reliability",
+              "finding": "unresolved",
+              "updatedAt": 1795980612711,
+              "id": "37352776-fdc6-4ff7-bba1-e96b0f731903"
+            },
+            {
+              "note": "PF3 is requested only. No clinician findings, completed examination or stool exhibit has been supplied.",
+              "reviewId": "41abbbb2-d5cf-4654-947b-ad51a57bff21",
+              "test": "evidential",
+              "criterion": "availability",
+              "finding": "unresolved",
+              "updatedAt": 1795980612732,
+              "id": "82fe6289-09e1-494b-97ed-14efdabdfb29"
+            }
+          ],
+          "publicInterestOutcome": null,
+          "standard": "two_stage",
+          "reopenReason": null,
+          "prosecutionFileId": "90646e11-6854-49b4-9cf8-cd095ed2abd0",
+          "startedAt": 1795980612657,
+          "startedBy": "Ben Okware"
+        }
+      ]
+    },
+    "prisons": {
+      "builtRenderer": true,
+      "prisonerOpened": true,
+      "gateClinicalNotesRedacted": true
+    }
+  }
+}

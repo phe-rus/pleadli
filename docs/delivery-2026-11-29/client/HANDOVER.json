@@ -1,7 +1,7 @@
 {
   "version": "0.1.6",
-  "status": "local-candidate-awaiting-publication-approval",
-  "preparedAt": "2026-11-29T09:35:21.613Z",
+  "status": "installation-hold-production-startup-correction-prepared",
+  "preparedAt": "2026-11-29T19:41:17.134Z",
   "applications": [
     "Police",
     "DPP",
@@ -16,30 +16,25 @@
     "prisons": "Existing prisoner received signed fictional court order; court verified returned custody receipt and clarification report using sealed files",
     "frontend": "Police, DPP, Prisons and www production builds passed; all four type checks passed",
     "tests": "27 website tests, 1176 assertions; 22 release and shell tests, 59 assertions",
-    "paperwork": "New DPP inquiry sheet rendered to PDF and visually reviewed; retained sample PDFs rendered for review",
+    "paperwork": "Issued DPP inquiry letter and Prisons reception record rendered from actual desktop document sheets, visually checked; retained Police and DPP sample PDFs reviewed",
     "notVerified": [
-      "Windows installers not yet built",
       "Windows installation and upgrade",
       "Physical printing",
       "Microsoft Word rendering"
-    ]
+    ],
+    "subsequentFindings": "See DESKTOP-WORK.md; 0.1.6 is published but not client-ready"
   },
   "release": {
     "target": "windows-x86_64",
-    "installers": "not_built",
-    "publication": "requires owner approval; existing CI publishes and advances updater feeds",
-    "website": "updated locally, not deployed"
+    "installers": "published and SHA256 verified",
+    "publication": "owner approved; published by existing CI",
+    "website": "deployed and live verified"
   },
   "artifacts": [
     {
-      "path": "samples/DPP-prosecution-bundle.pdf",
-      "bytes": 3832,
-      "sha256": "7f4cc3ba1176808dd8bf64b558c65973d0fa194771b5a227281721efe4f1ba66"
-    },
-    {
       "path": "samples/README.md",
-      "bytes": 1601,
-      "sha256": "cea06902ae71618b6bf23655ef75c8519301086d16f887fc99931c9c96226b8b"
+      "bytes": 2316,
+      "sha256": "5b0d68033d0c4938f3213fc996b5cd4a6ec1b9ffc2dd23f0999ea349ca1a6bdf"
     },
     {
       "path": "samples/Fictional-CRB016-further-inquiry-letter.pdf",
@@ -52,19 +47,34 @@
       "sha256": "784b370f36da8eea5c8b08640e67de7cb1a1c82959790c90390d54f95b0fb24c"
     },
     {
-      "path": "samples/Police-investigation-file.pdf",
+      "path": "samples/Fictional-Prisons-reception-record.pdf",
+      "bytes": 39189,
+      "sha256": "80fecf06f86d9325d65544fe9540a5954217b8d049dd2263e434bc76ae8351ef"
+    },
+    {
+      "path": "samples/Fictional-Police-investigation-file.pdf",
       "bytes": 40672,
       "sha256": "16505f7da656ae85a8bdf267698d4cc9cc2fbe3d385d8259b862ef02595028ec"
     },
     {
-      "path": "samples/Prisons-prisoner-record.pdf",
-      "bytes": 10149,
-      "sha256": "697a12adf7a447f20b3ee438aff7c80a1bc22088e393648f532027980491f309"
+      "path": "samples/Fictional-DPP-prosecution-bundle.pdf",
+      "bytes": 3832,
+      "sha256": "7f4cc3ba1176808dd8bf64b558c65973d0fa194771b5a227281721efe4f1ba66"
+    },
+    {
+      "path": "samples/Fictional-CRB017-DPP-file-cover.pdf",
+      "bytes": 37023,
+      "sha256": "4cf93e315fd9c170a09ff8f53a6f1a6bdf8e33788920c1881528f7dfeed00588"
+    },
+    {
+      "path": "samples/Fictional-CRB017-Police-investigation-file.pdf",
+      "bytes": 38014,
+      "sha256": "a1a2573dc4f992ac8803ccc40029e7a30cc2fc96fa77e4d15745c9c16ab596d3"
     },
     {
       "path": "START-HERE.md",
-      "bytes": 11476,
-      "sha256": "a48a0956ae35f01bb2b2e272234b125d59c3661b4d014638b849bb7e1fbcef07"
+      "bytes": 12961,
+      "sha256": "f1fce5db1c9ca5dd472babcb92d76ebd4aa78c635ad06e6551e04b623eef3cf8"
     },
     {
       "path": "02-police-referral-sent.png",
@@ -120,6 +130,228 @@
       "path": "prisons-communication-evidence.json",
       "bytes": 859,
       "sha256": "16edb1823379a1a5b716c243decaf9bc1bca5cccd1aa0c7401f82fb33f8007db"
+    },
+    {
+      "path": "12-prisons-issued-reception-record.png",
+      "bytes": 267305,
+      "sha256": "24691b5394709dfaf19f2dd306a65ddb9053f06896e043e954872b8cb32f8369"
+    },
+    {
+      "path": "police-SHA256SUMS.txt",
+      "bytes": 490,
+      "sha256": "ca3662f6de67ebcd5d05b5e6e83ded5b05098b68447f568796833966b65e9bcd"
+    },
+    {
+      "path": "INSTALLERS.json",
+      "bytes": 4945,
+      "sha256": "356ed1e90799e7080b32eb3be37e1a3a7b5f903da07f1d76aeceb2f919f814ef"
+    },
+    {
+      "path": "dpp-SHA256SUMS.txt",
+      "bytes": 478,
+      "sha256": "76a401b65fb9596234257c39aac93bb7217474eee08a7973557f456638b92b8b"
+    },
+    {
+      "path": "prisons-SHA256SUMS.txt",
+      "bytes": 494,
+      "sha256": "af6c5a5d3253f84cda91557884c7788040b7a3deaf21580c6b571318e591d4ff"
+    },
+    {
+      "path": "13-police-officers-and-command.png",
+      "bytes": 241652,
+      "sha256": "24a37562b28f311dd010fad68248d7f847f343d550de39adb006dd09968e243a"
+    },
+    {
+      "path": "14-police-handler-restricts-case.png",
+      "bytes": 413317,
+      "sha256": "35084eb135607424d30e58dfa2138acb573c6b8854de25cc31a56f2476e28c16"
+    },
+    {
+      "path": "15-police-administrator-refused.png",
+      "bytes": 188693,
+      "sha256": "5a5f25565e162a5c730107337b5f6164818ea5ae6b429e6848584c6fae367615"
+    },
+    {
+      "path": "16-police-commander-authorised.png",
+      "bytes": 326448,
+      "sha256": "dce31f2db72dc81a529864dc894a53f925e2b137cee8924b60f4916bd7af6ea3"
+    },
+    {
+      "path": "17-police-person-picker-corrected.png",
+      "bytes": 463764,
+      "sha256": "07cb0443e58961ee79f6b678abdb7158eeadcde4809891de8b0b1a97f5f88db1"
+    },
+    {
+      "path": "18-police-assault-statements-saved.png",
+      "bytes": 346012,
+      "sha256": "e128550426fa8caea9ba2db5f5e823c55b1c595b1513aa695810d90ccf5219f5"
+    },
+    {
+      "path": "19-police-pf3-request-inputs.png",
+      "bytes": 466669,
+      "sha256": "3ced843232919604d571fd16daa77334f624faf9346b803799d38e3832166fed"
+    },
+    {
+      "path": "21-dpp-paper-registry-inputs.png",
+      "bytes": 387416,
+      "sha256": "e2bfee19667b8e7d53332bde35fe6b06a13db4b22d7c843d615c8e1e5ee3e9ab"
+    },
+    {
+      "path": "22-dpp-paper-file-registered.png",
+      "bytes": 369458,
+      "sha256": "d49018fcd2740a90ee77957c9b027209dbcfeffcf51c30d6c564bcabc2533dd1"
+    },
+    {
+      "path": "23-dpp-registry-no-prosecutor-actions.png",
+      "bytes": 374013,
+      "sha256": "fc463e835988fa4f7b6f60e2a73829cb655c4ac42558037ac0492866aea26511"
+    },
+    {
+      "path": "24-dpp-it-admin-no-casework-actions.png",
+      "bytes": 356892,
+      "sha256": "d38ae00da1e377fb4541f50e65134a81e4f6a9b9da3aaf19bba1136819f1829b"
+    },
+    {
+      "path": "25-dpp-prosecutor-evidence-review.png",
+      "bytes": 397706,
+      "sha256": "db274f1ca81d3eec5f56916c99dda2d562bcbdfa611209b9db6a023195730c30"
+    },
+    {
+      "path": "additional-dpp-authority.json",
+      "bytes": 1286,
+      "sha256": "b41aac2e2a447d36341ca4c52d5f7ed936763779057d4639ffb1918bbc5fa242"
+    },
+    {
+      "path": "26-prisons-gate-existing-custody.png",
+      "bytes": 373758,
+      "sha256": "abe44d26ae5f084b1639503d254a58670f7319477d72a1886f3544ebddb945c9"
+    },
+    {
+      "path": "27-prisons-health-record.png",
+      "bytes": 366012,
+      "sha256": "cb01413f249094dd0b3c5aee396dec858c8f889d1d1d175a7b62b821adb4e497"
+    },
+    {
+      "path": "28-prisons-records-court-authority.png",
+      "bytes": 365467,
+      "sha256": "f34b986d94d7ca358830f3fdccbf6ba95464222dbf1d5a31203ccacff2702a02"
+    },
+    {
+      "path": "29-prisons-oic-existing-authorities.png",
+      "bytes": 380988,
+      "sha256": "33ee1689325a54ec492079c5f39dba2c592cdca50594e4bd03e0dddc77c3da18"
+    },
+    {
+      "path": "additional-prisons-authority.json",
+      "bytes": 3656,
+      "sha256": "25e02c3d71ed8508f9b76105e6418b1ebb7bff624c3b899d74c89af0dd798131"
+    },
+    {
+      "path": "30-prisons-health-return-inputs.png",
+      "bytes": 212084,
+      "sha256": "82959f987b5677a33ee828f100c6630e901a313da6942d9e6bdb6cfe60680f09"
+    },
+    {
+      "path": "31-prisons-health-return-recorded.png",
+      "bytes": 423688,
+      "sha256": "b82794f28b299409b29262c6b9db3b36ca77c9bb8619cd220b0b1c14f041296a"
+    },
+    {
+      "path": "32-prisons-gate-clinical-notes-redacted.png",
+      "bytes": 344853,
+      "sha256": "b85c197149a7c8298943eb074ff8f28d28b223d13f6a60e773e36a585b17b263"
+    },
+    {
+      "path": "additional-prisons-health.json",
+      "bytes": 2176,
+      "sha256": "16e6e43bac1990ca95c5db2bef20c72af2bc3bab0f3f83e5fe01a0e7ff1a4565"
+    },
+    {
+      "path": "33-police-paper-referral-inputs.png",
+      "bytes": 326428,
+      "sha256": "0f1e52e32c0b30fc9c32fa51337511c08c38aa1246ba85bec40d6bb6c747e66b"
+    },
+    {
+      "path": "20-police-case-parties-recorded.png",
+      "bytes": 364394,
+      "sha256": "3a9727b87efa0bfa8c30ad238a0528fd4c493e0f1d2a67da7889637ba698c4a0"
+    },
+    {
+      "path": "additional-police-casework.json",
+      "bytes": 4872,
+      "sha256": "9b7f45c8cd306a69a576eef03dbb53a95fe5c84bcd2113021ece84fe724f8bac"
+    },
+    {
+      "path": "additional-police-authority.json",
+      "bytes": 323,
+      "sha256": "fd6f709f78133cb4962d02b88a38e62de31a60818bb38bddda3e396b3ce9bead"
+    },
+    {
+      "path": "34-dpp-production-renderer-case.png",
+      "bytes": 397706,
+      "sha256": "db274f1ca81d3eec5f56916c99dda2d562bcbdfa611209b9db6a023195730c30"
+    },
+    {
+      "path": "35-prisons-production-renderer-case.png",
+      "bytes": 344743,
+      "sha256": "ed94db7b0b5add3178f8b9ceb28e1e376134051f952ffc495012833cb427b100"
+    },
+    {
+      "path": "36-police-people-only-edit-save-enabled.png",
+      "bytes": 567689,
+      "sha256": "fa36e158ea8aef90bdab4e2bd148da4bff81649e6924aba3e1e3feb71e0e4637"
+    },
+    {
+      "path": "37-police-corrected-case-pdf-export.png",
+      "bytes": 364786,
+      "sha256": "2e90117aa4bd5279c7309b077453c1cde5558376c838072ffe2c5fb10fd191da"
+    },
+    {
+      "path": "38-police-genuine-empty-results.png",
+      "bytes": 358456,
+      "sha256": "cd628d6f03f2f88571ebd5006399b710914ca176d6c8ada692d5c57e3af6bfac"
+    },
+    {
+      "path": "39-police-matching-person-results.png",
+      "bytes": 353836,
+      "sha256": "6130fa9025d6af71da078a8d9a0971f7ce4c0151b8552748bdf87b1bd3107a21"
+    },
+    {
+      "path": "production-renderer-verification.json",
+      "bytes": 3110,
+      "sha256": "b31ebd55103646b700f24f18d0a89749b453942605c97978de15054aa3dceba9"
+    },
+    {
+      "path": "DESKTOP-WORK.md",
+      "bytes": 5930,
+      "sha256": "d1bb1b9064e32cb327c597de230e973f7b512e8ceb80abe62b0e165255dd9174"
+    },
+    {
+      "path": "RELEASE-NOTES-0.1.6.md",
+      "bytes": 4438,
+      "sha256": "d7c57816987ff5a29b28793df64416165db911273840968ad3b48083a6915607"
+    },
+    {
+      "path": "RELEASE-NOTES-0.1.7.md",
+      "bytes": 1209,
+      "sha256": "1e69d08e1a90263c7fb2b54af1832d4b59543f4e5ec66d2d963f7fe98268d5b0"
     }
-  ]
+  ],
+  "sourceCommit": "022dd14bc00a33680634194b1733d12a181555a2",
+  "workflow": "https://github.com/phe-rus/pleadli/actions/runs/46249278959",
+  "deployment": {
+    "verified": true,
+    "versionId": "7420189a-1f85-427b-ab24-3c751fa28a59",
+    "domain": "https://pleadli.com",
+    "checkedAt": "2026-11-29T19:11:16.096Z",
+    "products": "All three current desktop images present",
+    "downloads": "All three versioned 0.1.6 installer links present"
+  },
+  "correction": {
+    "version": "0.1.7",
+    "sourceCommit": "6e9e47f",
+    "publication": "pending explicit owner approval",
+    "localProductionRendererChecks": "passed for Police, DPP and Prisons",
+    "nativeWindowsExecution": "not verified"
+  }
 }

@@ -1,0 +1,5 @@
+aee7a868b7628ef3c9f511e8750f684dc8dc73050ca3a4ee06a3b887a24aebe3  Pleadli.Prisons_0.1.6_x64-setup.exe
+77792b996d06e75e81df044336849e8226404370d9c80cd8517052380e7c2b9f  Pleadli.Prisons_0.1.6_x64-setup.exe.sig
+bc1a85fba4ef0f7890a347e122529f4c1c9620f4880a563dc6079c857782fce7  Pleadli.Prisons_0.1.6_x64_en-US.msi
+51eb741325aa0e3b8428d5fd7dbbf2e209bd63af04b432031e3bbb32e5e845a2  Pleadli.Prisons_0.1.6_x64_en-US.msi.sig
+c2932384475237abae959a673acafacfeb9af1fb01dcc79d3a1679defd093494  latest.json

@@ -1,4 +1,4 @@
-# Consolidated publication approval for prepared 0.1.6
+# Publication approval and execution record for 0.1.6
 
 This file records the proposed release action. It is not permission to execute it.
 
@@ -23,3 +23,9 @@ There is no local Windows build toolchain or Windows acceptance machine in this 
 The resumed local run completed Police referral, DPP inquiry and linked resubmission, plus Prisons sealed court correspondence using existing fictional records. The client guide discloses that shared office computers, ordinary office discovery and direct Police/DPP to Prisons correspondence are outside 0.1.6. No additional feature implementation is proposed.
 
 Approval is still required because the existing workflow publishes installers and advances updater feeds automatically; it cannot be dispatched as a build-only action. See ACCEPTANCE.md and the client folder for the concrete candidate evidence.
+
+## Approved publication completed
+
+The owner approved push, Windows release publication, updater advancement and website deployment on 29 November 2026. Source 022dd14bc00a33680634194b1733d12a181555a2 was pushed without force. The initial broader CI run 46248366971 passed type checks and shell checks, then was cancelled during Rust tests to avoid rebuilding out-of-scope applications. The established release-only workflow https://github.com/phe-rus/pleadli/actions/runs/46249278959 produced the three 0.1.6 Windows releases. No success is claimed for the cancelled Rust or lint jobs.
+
+All three public release asset sets were downloaded, their supplied SHA256 checksums verified, and the existing artifact validator passed. Each public rolling feed matched the validated candidate byte for byte. CANDIDATES.json records actual installer URLs, sizes and hashes. The website deployment is 7420189a-1f85-427b-ab24-3c751fa28a59 and the live pages and downloads were checked. Windows installation, upgrade, physical printing and Word rendering remain unverified.

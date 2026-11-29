@@ -1,0 +1,15 @@
+{
+  "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+  "reference": "CRB 017/2026",
+  "handler": "Peter Ssemanda",
+  "restrictingOfficer": "Peter Ssemanda",
+  "administrator": {
+    "name": "Sarah Namuli",
+    "canView": false,
+    "summary": ""
+  },
+  "commander": {
+    "name": "Grace Nabirye",
+    "canView": true
+  }
+}

@@ -1,0 +1,5 @@
+c8e81616caa9dbce4533e5094bd5c1be232402ec625cdb17b6d04ed8605fea39  Pleadli.DPP_0.1.6_x64-setup.exe
+7f036215ca56fb864c38cf5f060e3d91909992206e487a79d66a669b525a8592  Pleadli.DPP_0.1.6_x64-setup.exe.sig
+2a50edfd08e28c86423dbd1f5b3eaf81b9a2e893505ef5d5014bdb06d58793fa  Pleadli.DPP_0.1.6_x64_en-US.msi
+c70bd80bb0947ff76adf84e9580f6e36ad54b7de4baaec002dd9f5487340fa0e  Pleadli.DPP_0.1.6_x64_en-US.msi.sig
+7200e562f806537989d0b269319c3c6e08fe64f85880ec1c5dc7a78663d8dee6  latest.json

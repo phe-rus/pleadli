@@ -1,0 +1,52 @@
+{
+  "fictional": true,
+  "method": "Actual desktop event form, persisted API check and Gate UI/API redaction check",
+  "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+  "health": [
+    {
+      "facilityName": "Mulago Hospital (fictional exercise)",
+      "createdAt": 1795980763400,
+      "notes": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"FICTIONAL DEVELOPMENT EXERCISE: simulated hospital return against the existing referral. No physical movement, clinical recovery or fitness opinion is asserted. Legal custody continues; this is not a discharge.\"}]}]}",
+      "occurredAt": 1795980720000,
+      "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+      "authorizedBy": "Dr Atim Joyce · UP-0004 (fictional)",
+      "id": "2c3c50dd-7ef4-453e-a211-d4137cddb49a",
+      "eventType": "hospital_return"
+    },
+    {
+      "facilityName": null,
+      "createdAt": 1795875707705,
+      "notes": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Fictional clinical note: routine intake review, no concerns. Confidential to health staff.\"}]}]}",
+      "occurredAt": 1795867200000,
+      "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+      "authorizedBy": null,
+      "id": "9b0b2c71-03b8-413e-b204-b0c212866aa3",
+      "eventType": "hospital_referral"
+    }
+  ],
+  "gateHealth": [
+    {
+      "facilityName": "Mulago Hospital (fictional exercise)",
+      "createdAt": 1795980763400,
+      "notes": null,
+      "occurredAt": 1795980720000,
+      "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+      "authorizedBy": "Dr Atim Joyce · UP-0004 (fictional)",
+      "id": "2c3c50dd-7ef4-453e-a211-d4137cddb49a",
+      "eventType": "hospital_return"
+    },
+    {
+      "facilityName": null,
+      "createdAt": 1795875707705,
+      "notes": null,
+      "occurredAt": 1795867200000,
+      "prisonerId": "ef1ca17d-23cf-4a2d-b995-5c8614c5d2f2",
+      "authorizedBy": null,
+      "id": "9b0b2c71-03b8-413e-b204-b0c212866aa3",
+      "eventType": "hospital_referral"
+    }
+  ],
+  "physicalMovement": false,
+  "clinicalOpinion": false,
+  "custodyUnchanged": true
+}

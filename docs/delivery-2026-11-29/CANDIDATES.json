@@ -1,39 +1,102 @@
 {
-  "status": "preparation",
-  "checkedAt": "2026-11-29T04:40:18.931Z",
+  "status": "published",
+  "checkedAt": "2026-11-29T19:09:13.768Z",
   "applications": [
     {
       "application": "Pleadli Police",
       "applicationId": "com.pleadli.police",
       "version": "0.1.6",
-      "publishedVersion": "0.1.5",
+      "publishedVersion": "0.1.6",
       "target": "windows-x86_64",
-      "installerStatus": "not_built",
-      "installerUrl": null,
-      "sha256": null,
-      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/police-latest/latest.json"
+      "installerStatus": "published",
+      "installerUrl": "https://github.com/phe-rus/pleadli-releases/releases/download/police-v0.1.6/Pleadli.Police_0.1.6_x64_en-US.msi",
+      "sha256": "5acf948e921bd9f24b755d56c1b3dd98882fff5840f1e7bbd7b6bfa9b6e49c23",
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/police-latest/latest.json",
+      "releaseUrl": "https://github.com/phe-rus/pleadli-releases/releases/tag/police-v0.1.6",
+      "publishedAt": "2026-11-29T10:14:17Z",
+      "installers": [
+        {
+          "name": "Pleadli.Police_0.1.6_x64-setup.exe",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/police-v0.1.6/Pleadli.Police_0.1.6_x64-setup.exe",
+          "bytes": 14083072,
+          "sha256": "33cf5d32e860a6d87b6decc3cf0f3094c435f8f631d7d354eecfca1f22c9718b"
+        },
+        {
+          "name": "Pleadli.Police_0.1.6_x64_en-US.msi",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/police-v0.1.6/Pleadli.Police_0.1.6_x64_en-US.msi",
+          "bytes": 19148800,
+          "sha256": "5acf948e921bd9f24b755d56c1b3dd98882fff5840f1e7bbd7b6bfa9b6e49c23"
+        }
+      ],
+      "updateFeedSha256": "25c6fb4e008b8feb37365ca29da44f5d835e4a9c408df5a8b429fe794779fd5e",
+      "windowsInstallationAcceptance": "not_run"
     },
     {
       "application": "Pleadli DPP",
       "applicationId": "com.pleadli.dpp",
       "version": "0.1.6",
-      "publishedVersion": "0.1.5",
+      "publishedVersion": "0.1.6",
       "target": "windows-x86_64",
-      "installerStatus": "not_built",
-      "installerUrl": null,
-      "sha256": null,
-      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-latest/latest.json"
+      "installerStatus": "published",
+      "installerUrl": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-v0.1.6/Pleadli.DPP_0.1.6_x64_en-US.msi",
+      "sha256": "2a50edfd08e28c86423dbd1f5b3eaf81b9a2e893505ef5d5014bdb06d58793fa",
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-latest/latest.json",
+      "releaseUrl": "https://github.com/phe-rus/pleadli-releases/releases/tag/dpp-v0.1.6",
+      "publishedAt": "2026-11-29T10:41:10Z",
+      "installers": [
+        {
+          "name": "Pleadli.DPP_0.1.6_x64-setup.exe",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-v0.1.6/Pleadli.DPP_0.1.6_x64-setup.exe",
+          "bytes": 9593024,
+          "sha256": "c8e81616caa9dbce4533e5094bd5c1be232402ec625cdb17b6d04ed8605fea39"
+        },
+        {
+          "name": "Pleadli.DPP_0.1.6_x64_en-US.msi",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/dpp-v0.1.6/Pleadli.DPP_0.1.6_x64_en-US.msi",
+          "bytes": 13197312,
+          "sha256": "2a50edfd08e28c86423dbd1f5b3eaf81b9a2e893505ef5d5014bdb06d58793fa"
+        }
+      ],
+      "updateFeedSha256": "7200e562f806537989d0b269319c3c6e08fe64f85880ec1c5dc7a78663d8dee6",
+      "windowsInstallationAcceptance": "not_run"
     },
     {
       "application": "Pleadli Prisons",
       "applicationId": "com.pleadli.prisons",
       "version": "0.1.6",
-      "publishedVersion": "0.1.5",
+      "publishedVersion": "0.1.6",
       "target": "windows-x86_64",
-      "installerStatus": "not_built",
-      "installerUrl": null,
-      "sha256": null,
-      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-latest/latest.json"
+      "installerStatus": "published",
+      "installerUrl": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-v0.1.6/Pleadli.Prisons_0.1.6_x64_en-US.msi",
+      "sha256": "bc1a85fba4ef0f7890a347e122529f4c1c9620f4880a563dc6079c857782fce7",
+      "updateFeed": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-latest/latest.json",
+      "releaseUrl": "https://github.com/phe-rus/pleadli-releases/releases/tag/prisons-v0.1.6",
+      "publishedAt": "2026-11-29T11:10:22Z",
+      "installers": [
+        {
+          "name": "Pleadli.Prisons_0.1.6_x64-setup.exe",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-v0.1.6/Pleadli.Prisons_0.1.6_x64-setup.exe",
+          "bytes": 29440464,
+          "sha256": "aee7a868b7628ef3c9f511e8750f684dc8dc73050ca3a4ee06a3b887a24aebe3"
+        },
+        {
+          "name": "Pleadli.Prisons_0.1.6_x64_en-US.msi",
+          "url": "https://github.com/phe-rus/pleadli-releases/releases/download/prisons-v0.1.6/Pleadli.Prisons_0.1.6_x64_en-US.msi",
+          "bytes": 40988672,
+          "sha256": "bc1a85fba4ef0f7890a347e122529f4c1c9620f4880a563dc6079c857782fce7"
+        }
+      ],
+      "updateFeedSha256": "c2932384475237abae959a673acafacfeb9af1fb01dcc79d3a1679defd093494",
+      "windowsInstallationAcceptance": "not_run"
     }
-  ]
+  ],
+  "sourceCommit": "022dd14bc00a33680634194b1733d12a181555a2",
+  "workflow": "https://github.com/phe-rus/pleadli/actions/runs/46249278959",
+  "knownIssue": {
+    "severity": "delivery-blocker",
+    "detail": "Subsequent production-renderer testing found duplicate TanStack Router contexts. Police failed to open; all three apps share the implicated bundling setup.",
+    "correctionVersion": "0.1.7",
+    "correctionCommit": "6e9e47f",
+    "correctionStatus": "local-production-renderers-verified-publication-pending"
+  }
 }

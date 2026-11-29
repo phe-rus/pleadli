@@ -1,0 +1,5 @@
+33cf5d32e860a6d87b6decc3cf0f3094c435f8f631d7d354eecfca1f22c9718b  Pleadli.Police_0.1.6_x64-setup.exe
+5764c91fced163157fc7f631859770aa5b5e6af0b0f112cfe37f4265a524bbd8  Pleadli.Police_0.1.6_x64-setup.exe.sig
+5acf948e921bd9f24b755d56c1b3dd98882fff5840f1e7bbd7b6bfa9b6e49c23  Pleadli.Police_0.1.6_x64_en-US.msi
+94e2217bc742c7fd51a1758c938ea71b1661a2fb88fa6f1e8fae5fe2f323b072  Pleadli.Police_0.1.6_x64_en-US.msi.sig
+25c6fb4e008b8feb37365ca29da44f5d835e4a9c408df5a8b429fe794779fd5e  latest.json

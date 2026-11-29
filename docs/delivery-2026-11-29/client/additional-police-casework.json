@@ -1,0 +1,98 @@
+{
+  "case": {
+    "status": "open",
+    "restrictedBy": "b7184ea5-09b3-4bdd-9bd2-eaf2f702a1fe",
+    "createdAt": 1795931563051,
+    "summary": "Assault at Kanyanya taxi stage, 24 November 2026, about 6:40 PM. Grace Nansubuga reports that Daniel Kato struck her left forearm with a wooden stool following a disagreement over unpaid stall rent. Bystander Moses Lule says he arrived after hearing a crash and cannot identify who struck first. Medical examination and independent accounts requested. Parties known to each other; allegation remains under investigation.",
+    "peopleCount": 2,
+    "canView": true,
+    "incidentSummary": null,
+    "restricted": true,
+    "reference": "CRB 017/2026",
+    "incidentId": null,
+    "id": "d803cce7-0845-445e-827d-c162ed1657b2"
+  },
+  "referral": {
+    "status": "pending",
+    "createdAt": 1795980973948,
+    "destinationName": "Resident State Attorney, Kampala Central (fictional paper route)",
+    "notes": "FICTIONAL PAPER-ROUTE EXERCISE. Refer CRB 017/2026 for perusal: complainant Grace Nansubuga alleges forearm assault; Moses Lule arrived after the crash and did not see first contact. Two accounts recorded; PF3 requested from Mulago, no completed clinical findings or stool exhibit. No arrest or charge is asserted. Physical delivery has not been performed.",
+    "caseReference": "CRB 017/2026",
+    "officerId": "b7184ea5-09b3-4bdd-9bd2-eaf2f702a1fe",
+    "referredAt": 1795980900000,
+    "officerName": "Peter Ssemanda",
+    "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+    "destinationType": "dpp",
+    "id": "05c55b34-67ef-482d-b7c1-9e6c288313e3"
+  },
+  "statements": [
+    {
+      "createdAt": 1795979904928,
+      "personId": "fdbe7d5d-8068-4bf8-814d-f245fd23d586",
+      "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+      "id": "fa527650-93e6-4828-b085-a4afa8850855",
+      "content": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Fictional demonstration statement. On 24 November 2026 around the evening taxi-stage closing time, I heard a crash and went towards Grace Nansubuga. I arrived after the noise. I did not see the first contact and cannot identify who struck first. My time is an estimate.\"}]}]}",
+      "personOtherNames": "",
+      "personFirstName": "Moses",
+      "personLastName": "Lule",
+      "caseReference": "CRB 017/2026",
+      "officerId": "b7184ea5-09b3-4bdd-9bd2-eaf2f702a1fe",
+      "givenAt": 1795979880000,
+      "officerName": "Peter Ssemanda"
+    },
+    {
+      "createdAt": 1795979897280,
+      "personId": "79e29ef7-9ec2-46bd-a7f6-ab681c1de829",
+      "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+      "id": "bc00e806-028d-41cf-bf83-ad202a5264c8",
+      "content": "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"text\",\"text\":\"Fictional demonstration statement. On 24 November 2026 at about 6:40 PM at Kanyanya taxi stage, Daniel Kato and I argued about unpaid stall rent. I say he struck my left forearm with a wooden stool. I request a medical examination. I cannot say what Moses Lule saw before he arrived.\"}]}]}",
+      "personOtherNames": "",
+      "personFirstName": "Grace",
+      "personLastName": "Nansubuga",
+      "caseReference": "CRB 017/2026",
+      "officerId": "b7184ea5-09b3-4bdd-9bd2-eaf2f702a1fe",
+      "givenAt": 1795979760000,
+      "officerName": "Peter Ssemanda"
+    }
+  ],
+  "medical": [
+    {
+      "createdAt": 1795979967000,
+      "findings": "",
+      "notes": "Fictional PF3 request for the allegation recorded under CRB 017/2026. The complainant reports injury to the left forearm. Await the examining clinician’s findings; no clinical opinion or completed examination is asserted.",
+      "examinerName": "",
+      "personId": "79e29ef7-9ec2-46bd-a7f6-ab681c1de829",
+      "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+      "examinedAt": null,
+      "id": "069d5169-27c2-407f-aa49-539df2405a61",
+      "personOtherNames": "",
+      "requestedAt": 1795979880000,
+      "status": "requested",
+      "personFirstName": "Grace",
+      "personLastName": "Nansubuga",
+      "kind": "pf3",
+      "caseReference": "CRB 017/2026",
+      "facility": "Mulago National Referral Hospital (fictional request)"
+    }
+  ],
+  "people": [
+    {
+      "personFirstName": "Moses",
+      "personLastName": "Lule",
+      "role": "witness",
+      "personId": "fdbe7d5d-8068-4bf8-814d-f245fd23d586",
+      "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+      "id": "09124dde-80b5-4ac5-b0eb-6b777f30d732",
+      "personOtherNames": ""
+    },
+    {
+      "personFirstName": "Grace",
+      "personLastName": "Nansubuga",
+      "role": "complainant",
+      "personId": "79e29ef7-9ec2-46bd-a7f6-ab681c1de829",
+      "caseId": "d803cce7-0845-445e-827d-c162ed1657b2",
+      "id": "79abf2fc-016f-43e5-a2aa-bc1f35c7d9dc",
+      "personOtherNames": ""
+    }
+  ]
+}

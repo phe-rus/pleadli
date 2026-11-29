@@ -1,0 +1,32 @@
+{
+  "fictional": true,
+  "method": "Actual desktop forms for intake/allocation; authenticated in-desktop API probes for authority and review entries",
+  "fileId": "90646e11-6854-49b4-9cf8-cd095ed2abd0",
+  "policeCase": "CRB 017/2026",
+  "checks": [
+    {
+      "actor": "Cat Namuli",
+      "path": "/charging-reviews",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You are not set up to review files and decide on them. An administrator can change who may, in Settings.\",\"ok\":false}"
+    },
+    {
+      "actor": "Ada Tech",
+      "path": "/charging-reviews",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You are not set up to review files and decide on them. An administrator can change who may, in Settings.\",\"ok\":false}"
+    },
+    {
+      "actor": "Ada Tech",
+      "path": "/prosecution-files",
+      "status": 403,
+      "error": "Error: {\"status\":403,\"error\":\"You are not set up to register files. An administrator can change who may, in Settings.\",\"ok\":false}"
+    },
+    {
+      "actor": "Ben Okware",
+      "action": "start charging review and record three evidence assessments",
+      "reviewId": "41abbbb2-d5cf-4654-947b-ad51a57bff21",
+      "outcome": "review open; no decision or charge issued"
+    }
+  ]
+}
