@@ -14,7 +14,7 @@ export const productsFr = {
     workflows: [
       { title: "De l'enregistrement à l'enquête", description: "Un incident devient une affaire numérotée au CRB, confiée à un enquêteur, sans retaper ce qui a été saisi à l'accueil." },
       { title: 'La garde à vue et les 48 heures', description: 'Chaque personne détenue est visible au regard du délai constitutionnel de présentation, pas suivie de mémoire ou sur un registre papier.' },
-      { title: 'Transmission au DPP', description: "L'affaire transmet son historique d'enquête, ses dépositions et ses preuves à Pleadli DPP comme référence, pas comme une copie dont le poste perd le contrôle." },
+      { title: 'Transmission au DPP', description: "Envoyez au DPP un instantané signé du dossier, avec les dépositions et les pièces. Consultez les instructions de complément d’enquête et transmettez les pièces supplémentaires dans le même dossier du parquet." },
     ],
     features: ["Accueil, main courante, incidents et registre criminel","Attribution des enquêtes, dépositions, notes et pièces","Arrestation, arrivée, admission, absence temporaire et caution de police","Commandement, services, relève et mouvements de biens","Pièces reçues, documents émis, export PDF et Word","Dépositions orales hors ligne avec un modèle Whisper facultatif"],
     notYetBuilt: ["Le partage des dossiers entre plusieurs ordinateurs du même bureau n’est pas disponible","Dossiers de circulation et validation de juridictions supplémentaires","Révision du français et du swahili par des locuteurs natifs"],

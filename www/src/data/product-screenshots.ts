@@ -1,12 +1,14 @@
 import { localized } from '@/lib/localized'
 
 const screenshots = {
-  police: ['police-postbox', 'police-investigation', 'police-supervision', 'police-documents'],
+  police: ['police-postbox', 'police-assault', 'police-investigation', 'police-supervision', 'police-documents'],
   dpp: ['dpp-inquiry', 'dpp-prosecutions', 'dpp-paper', 'dpp-complaints', 'dpp-postbox'],
-  prisons: ['prisons-court', 'prisons-sentences', 'prisons-reception', 'prisons-security'],
+  prisons: ['prisons-court', 'prisons-privacy', 'prisons-sentences', 'prisons-reception', 'prisons-security'],
 } as const
 
 const captions = {
+  'police-assault': 'Fictional CRB017: complainant and witness roles saved on the existing assault investigation',
+  'prisons-privacy': 'Gate sees operational hospital events while confidential clinical notes remain hidden',
   'police-postbox': 'Police receives DPP inquiry instructions on the existing investigation',
   'dpp-postbox': 'A Police referral and its linked resubmission received at DPP',
   'dpp-inquiry': 'An issued letter directing further inquiries on a fictional matter',
@@ -22,6 +24,8 @@ const captions = {
   'prisons-security': 'Station security and prisoner counts',
 }
 const fr = {
+  'police-assault': 'CRB017 fictif : rôles de plaignante et de témoin enregistrés dans l’enquête existante',
+  'prisons-privacy': 'Le poste de garde voit les mouvements hospitaliers, sans les notes cliniques confidentielles',
   'police-postbox': 'La police reçoit les instructions du parquet sur l’enquête existante',
   'dpp-postbox': 'Un dossier de police et son nouvel envoi reçus au parquet',
   'dpp-inquiry': 'Une lettre émise demandant un complément d’enquête dans une affaire fictive',
@@ -37,6 +41,8 @@ const fr = {
   'prisons-security': 'Sécurité de l’établissement et comptages',
 }
 const sw = {
+  'police-assault': 'CRB017 ya mfano: majukumu ya mlalamikaji na shahidi yamehifadhiwa katika uchunguzi uliopo',
+  'prisons-privacy': 'Lango linaona matukio ya hospitali huku maelezo ya kitabibu ya siri yakifichwa',
   'police-postbox': 'Polisi inapokea maelekezo ya uchunguzi kutoka kwa DPP katika jalada lililopo',
   'dpp-postbox': 'Rufaa ya polisi na uwasilishaji wake wa ziada zimepokelewa na DPP',
   'dpp-inquiry': 'Barua iliyotolewa kuagiza uchunguzi zaidi wa shauri la mfano',
@@ -55,5 +61,5 @@ const sw = {
 export function productScreenshots(slug: string) {
   const keys = screenshots[slug as keyof typeof screenshots] ?? []
   const text = localized(captions, { fr, sw })
-  return keys.map((key) => ({ src: `/images/delivery-016/${key}.webp`, alt: text[key] }))
+  return keys.map((key) => ({ src: `/images/${key === 'police-assault' || key === 'prisons-privacy' ? 'delivery-017' : 'delivery-016'}/${key}.webp`, alt: text[key] }))
 }

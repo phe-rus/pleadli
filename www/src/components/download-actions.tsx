@@ -5,9 +5,18 @@ import type { ReleaseAvailability } from '@/functions/releases.server'
 import { getLocale } from '@/paraglide/runtime'
 import * as m from '@/paraglide/messages'
 import { cn } from '@pleadli/ui/lib/utils'
+import { isCurrentDownload, MINIMUM_DESKTOP_RELEASE } from '@/lib/current-downloads'
 
-export function DownloadActions({ name, availability, align = 'center' }: { name: string; availability: ReleaseAvailability; align?: 'start' | 'center' }) {
+export function DownloadActions({ name, availability, align = 'center', requiredVersion = MINIMUM_DESKTOP_RELEASE }: { name: string; availability: ReleaseAvailability; align?: 'start' | 'center'; requiredVersion?: string }) {
   const start = align === 'start'
+  if (availability.status === 'available' && !isCurrentDownload(availability, requiredVersion)) {
+    return (
+      <div className={cn('flex flex-col gap-2', start ? 'items-start' : 'items-center')}>
+        <Button disabled className={cn(start && 'w-full')}>{m['downloads.awaiting_update']()}</Button>
+        <p className="text-sm text-muted-foreground">{m['downloads.pending_version']({ version: requiredVersion })}</p>
+      </div>
+    )
+  }
   if (availability.status !== 'available') {
     return (
       <div className={cn('flex flex-col gap-2', start ? 'items-start' : 'items-center')}>

@@ -89,7 +89,7 @@ const productsBase: Product[] = [
     workflows: [
       { title: 'Intake to investigation', description: 'An incident becomes a CRB-numbered case, assigned to an investigating officer, without retyping what was already recorded at the desk.' },
       { title: 'Custody and the 48-hour clock', description: 'Everyone currently held is visible against the constitutional production deadline, not tracked from memory or a paper register.' },
-      { title: 'Referral to DPP', description: "A case carries its investigation history, statements, and evidence forward to Pleadli DPP as a reference, not a copy the station loses control of." },
+      { title: 'Referral to DPP', description: "Send a signed referral snapshot with its statements and evidence to DPP. Read returned inquiry instructions and resubmit supplementary material into the same prosecution file." },
     ],
     features: ["Front desk, station diary, incidents and Crime Record Book","Investigation assignment, statements, notes and exhibits","Arrest, arrival, admission, temporary absence and police bond","Station command, duty roster, handover and property movements","Received files, issued papers, PDF and Word exports","Offline spoken statements with an optional Whisper model"],
     notYetBuilt: ["Several computers sharing one office’s records: not available in this release","Traffic-specific records and broader jurisdictional validation","Native-speaker review of French and Swahili translations"],

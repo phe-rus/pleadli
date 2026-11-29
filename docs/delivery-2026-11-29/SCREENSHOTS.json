@@ -154,5 +154,29 @@
     "data": "fictional",
     "captured": "2026-11-29",
     "transform": "Proportional resize and padding only; no UI or data alteration"
+  },
+  {
+    "source": "docs/delivery-2026-11-29/client/20-police-case-parties-recorded.png",
+    "destination": "www/public/images/delivery-017/police-assault.webp",
+    "width": 1600,
+    "height": 900,
+    "sourceSha256": "3a9727b87efa0bfa8c30ad238a0528fd4c493e0f1d2a67da7889637ba698c4a0",
+    "imageSha256": "c4c79809fd6db72a589f8e9bd2924a53fd46a741c33b236cacac6cada0a58556",
+    "kind": "actual Tauri desktop capture",
+    "data": "fictional",
+    "captured": "2026-11-29; see client/DESKTOP-WORK.md",
+    "transform": "Proportional resize to WebP only; no UI or data alteration"
+  },
+  {
+    "source": "docs/delivery-2026-11-29/client/32-prisons-gate-clinical-notes-redacted.png",
+    "destination": "www/public/images/delivery-017/prisons-privacy.webp",
+    "width": 1600,
+    "height": 900,
+    "sourceSha256": "b85c197149a7c8298943eb074ff8f28d28b223d13f6a60e773e36a585b17b263",
+    "imageSha256": "d77a179265dc9debe7f2e4e34302ed044e4d3b25967b99c13eec77fae9796c33",
+    "kind": "actual Tauri desktop capture",
+    "data": "fictional",
+    "captured": "2026-11-29; see client/DESKTOP-WORK.md",
+    "transform": "Proportional resize to WebP only; no UI or data alteration"
   }
 ]

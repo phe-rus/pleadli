@@ -14,7 +14,7 @@ export const productsSw = {
     workflows: [
       { title: 'Kutoka kupokelewa hadi upelelezi', description: 'Tukio huwa shauri lenye namba ya CRB, likipewa afisa mpelelezi, bila kuandika upya kilichorekodiwa mezani.' },
       { title: 'Kizuizini na saa 48', description: 'Kila aliyeshikiliwa anaonekana dhidi ya muda wa kikatiba wa kufikishwa mahakamani, si kwa kumbukumbu ya kichwa au daftari.' },
-      { title: 'Kupeleka kwa DPP', description: 'Shauri hubeba historia yake ya upelelezi, maelezo na vielelezo kwenda Pleadli DPP kama rejea, si nakala ambayo kituo kinapoteza udhibiti wake.' },
+      { title: 'Kupeleka kwa DPP', description: 'Tuma nakala iliyosainiwa ya jalada, maelezo na vielelezo kwa DPP. Soma maelekezo ya uchunguzi zaidi na wasilisha taarifa za ziada katika jalada lilelile la mashtaka.' },
     ],
     features: ["Mapokezi, shajara, matukio na rejista ya makosa","Ugawaji wa uchunguzi, maelezo, madokezo na vielelezo","Kukamatwa, kuwasili, kuingizwa selini, kutokuwepo kwa muda na dhamana ya polisi","Uongozi, ratiba ya zamu, makabidhiano na mali","Nyaraka zilizopokelewa na kutolewa, PDF na Word","Maelezo ya sauti bila mtandao kwa modeli ya Whisper ya hiari"],
     notYetBuilt: ["Kompyuta kadhaa kushiriki kumbukumbu za ofisi moja hakupatikani katika toleo hili","Kumbukumbu mahsusi za trafiki na uthibitisho wa maeneo mengine ya sheria","Mapitio ya Kifaransa na Kiswahili na wazungumzaji asilia"],
