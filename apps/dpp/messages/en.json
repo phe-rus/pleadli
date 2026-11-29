@@ -484,7 +484,9 @@
       "title_placeholder": "e.g. State vs. Okello, theft of motor vehicle",
       "title_required": "A short title for the file is required.",
       "update_failed": "Could not update file details",
-      "updated": "File details updated"
+      "updated": "File details updated",
+      "kind": "Kind of file",
+      "kind_hint": "An appeal or a revision is its own file. Link it to the trial afterwards."
     },
     "link": {
       "link_failed": "Could not link person",

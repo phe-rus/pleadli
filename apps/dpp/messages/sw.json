@@ -484,7 +484,9 @@
       "title_placeholder": "mf. Jamhuri dhidi ya Okello, wizi wa gari",
       "title_required": "Kichwa kifupi cha jalada kinahitajika.",
       "update_failed": "Imeshindikana kusasisha taarifa za jalada",
-      "updated": "Taarifa za jalada zimesasishwa"
+      "updated": "Taarifa za jalada zimesasishwa",
+      "kind": "Aina ya jalada",
+      "kind_hint": "Rufaa au mapitio ni jalada lake lenyewe. Liunganishe na kesi baadaye."
     },
     "link": {
       "link_failed": "Imeshindikana kumuunganisha mtu",

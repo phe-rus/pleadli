@@ -550,7 +550,8 @@ export function CourtRecord({ fileId }: { fileId: string }) {
             { id: 'happened', label: m["court.what_happened"](), count: timeline.length, content: timelineTab },
             ...(file?.kind === 'appeal' || file?.kind === 'revision' ? [{ id: 'appeal', label: file.kind === 'appeal' ? m["proc.tab_appeal"]() : m["proc.tab_revision"](), content: <AppealPanel fileId={fileId} kind={file.kind} /> }] : []),
             { id: 'decisions', label: m["proc.tab_outcomes"](), count: outcomes.length, content: <OutcomesPanel fileId={fileId} lastCourt={lastCourt} /> },
-            { id: 'plea', label: m["proc.tab_plea"](), count: pleas.length, content: <PleaPanel fileId={fileId} /> },
+            // Plea bargaining belongs to a trial, not to an appeal or a revision.
+            ...(file?.kind === 'appeal' || file?.kind === 'revision' ? [] : [{ id: 'plea', label: m["proc.tab_plea"](), count: pleas.length, content: <PleaPanel fileId={fileId} /> }]),
           ]}
         />
       </div>

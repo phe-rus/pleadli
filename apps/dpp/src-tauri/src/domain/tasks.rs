@@ -81,18 +81,22 @@ pub async fn get(pool: &SqlitePool, id: &str) -> Result<Task, DomainError> {
 pub async fn list(pool: &SqlitePool, file_id: Option<&str>) -> Result<Vec<Task>, sqlx::Error> {
     let cutoff = now() - 30 * 86_400_000;
     match file_id {
-        Some(id) => sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(format!(
+        Some(id) => {
+            sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(format!(
             "{SELECT} WHERE t.prosecution_file_id = ? ORDER BY t.status, t.position, t.created_at"
         )))
-        .bind(id)
-        .fetch_all(pool)
-        .await,
-        None => sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(format!(
+            .bind(id)
+            .fetch_all(pool)
+            .await
+        }
+        None => {
+            sqlx::query_as::<_, Task>(sqlx::AssertSqlSafe(format!(
             "{SELECT} WHERE t.status != 'done' OR t.done_at > ? ORDER BY t.position, t.created_at"
         )))
-        .bind(cutoff)
-        .fetch_all(pool)
-        .await,
+            .bind(cutoff)
+            .fetch_all(pool)
+            .await
+        }
     }
 }
 

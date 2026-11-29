@@ -4,7 +4,9 @@ import { RichTextInput } from '@pleadli/rich-text'
 import { useAppForm } from '@pleadli/forms-tables/forms'
 import { DrawerFooter } from '@pleadli/ui/drawer'
 import { Field, FieldDescription, FieldLabel } from '@pleadli/ui/field'
+import { ChoiceSelect } from '@/components/choice-select'
 import { Input } from '@pleadli/ui/input'
+import { useState } from 'react'
 import { t } from '@pleadli/ui/goey-toaster'
 import { useCreateProsecutionFile } from './queries'
 import { createProsecutionFileSchema, type ProsecutionFile } from './schema'
@@ -31,6 +33,7 @@ function toDatetimeLocal(ms: number) {
  */
 export function ProsecutionFileForm({ onSuccess, onDirtyChange }: ProsecutionFileFormProps) {
   const createFile = useCreateProsecutionFile()
+  const [kind, setKind] = useState<'perusal' | 'application' | 'appeal' | 'revision'>('perusal')
 
   const form = useAppForm({
     defaultValues: {
@@ -50,7 +53,7 @@ export function ProsecutionFileForm({ onSuccess, onDirtyChange }: ProsecutionFil
     },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const input = { ...value, receivedAt: new Date(value.receivedAt).getTime() }
+        const input = { ...value, receivedAt: new Date(value.receivedAt).getTime(), kind }
         const result = await createFile.mutateAsync(input)
         t.success(m["file.form.opened"]())
         formApi.reset()
@@ -71,6 +74,16 @@ export function ProsecutionFileForm({ onSuccess, onDirtyChange }: ProsecutionFil
         form.handleSubmit()
       }}
     >
+      <Field>
+        <FieldLabel>{m["file.form.kind"]()}</FieldLabel>
+        <ChoiceSelect value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <option value="perusal">{m["file.kind.perusal.label"]()}</option>
+          <option value="application">{m["file.kind.application.label"]()}</option>
+          <option value="appeal">{m["file.kind.appeal.label"]()}</option>
+          <option value="revision">{m["file.kind.revision.label"]()}</option>
+        </ChoiceSelect>
+        <FieldDescription>{m["file.form.kind_hint"]()}</FieldDescription>
+      </Field>
       <form.AppField name="title">
         {(f) => <f.input label={m["file.form.title"]()} placeholder={m["file.form.title_placeholder"]()} />}
       </form.AppField>

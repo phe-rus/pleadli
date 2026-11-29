@@ -130,6 +130,8 @@ export const createProsecutionFileSchema = z.object({
   receivedAt: z.number(),
   materialSummary: z.string(),
   notes: z.string(),
+  /** Perusal and trial unless the office says otherwise: an application, an appeal or a revision. */
+  kind: z.enum(['perusal', 'application', 'appeal', 'revision']).optional(),
 })
 
 export type CreateProsecutionFileInput = z.infer<typeof createProsecutionFileSchema>

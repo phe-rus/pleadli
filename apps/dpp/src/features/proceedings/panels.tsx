@@ -141,7 +141,7 @@ export function AppealPanel({ fileId, kind }: { fileId: string; kind: 'appeal' |
   const { data: details } = useAppeal(fileId, true)
   const { data: linked = [] } = useQuery({ queryKey: ['prosecution-files', 'links', fileId] as const, queryFn: () => listFileLinks(fileId) })
   // The decisions it can be against are those recorded on the trial file this one is linked to.
-  const trial = linked.find((l) => l.kind === 'perusal')
+  const trial = linked.find((l) => l.relation === 'trial') ?? linked.find((l) => l.kind === 'perusal')
   const { data: outcomes = [] } = useOutcomes(trial?.fileId ?? '')
   const row = (label: string, value: string | null | undefined) => <Fact label={label} value={value} />
   return (

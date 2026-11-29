@@ -484,7 +484,9 @@
       "title_placeholder": "p. ex. Ministère public c. Okello, vol de véhicule",
       "title_required": "Un court intitulé du dossier est requis.",
       "update_failed": "Impossible de mettre à jour le dossier",
-      "updated": "Informations du dossier mises à jour"
+      "updated": "Informations du dossier mises à jour",
+      "kind": "Sorte de dossier",
+      "kind_hint": "Un appel ou une révision est un dossier à part. Liez-le ensuite au procès."
     },
     "link": {
       "link_failed": "Impossible de lier la personne",

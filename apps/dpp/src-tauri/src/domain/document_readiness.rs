@@ -127,10 +127,11 @@ pub fn check(kind: &str, content: &DocumentContent) -> Vec<Gap> {
                             }
                         }
                     }
-                    Block::Paragraph { text } if text.starts_with("Particulars of offence:") => {
-                        if is_empty(&text["Particulars of offence:".len()..]) {
-                            gaps.push(gap("particulars", Some(count.max(1))));
-                        }
+                    Block::Paragraph { text }
+                        if text.starts_with("Particulars of offence:")
+                            && is_empty(&text["Particulars of offence:".len()..]) =>
+                    {
+                        gaps.push(gap("particulars", Some(count.max(1))));
                     }
                     _ => {}
                 }
