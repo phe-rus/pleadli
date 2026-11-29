@@ -1864,6 +1864,7 @@ async fn create_brief(
     State(s): State<AppState>,
     Json(r): Json<BriefRequest>,
 ) -> ApiResult<assist::Brief> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         assist::brief(
             &s.pool,
@@ -1880,6 +1881,7 @@ async fn latest_brief(
     State(s): State<AppState>,
     Query(q): Query<FileIdQuery>,
 ) -> ApiResult<Option<assist::Brief>> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(assist::latest_brief(&s.pool, &q.file_id).await?))
 }
 
@@ -1898,6 +1900,7 @@ async fn arrange_scans(
     State(s): State<AppState>,
     Json(r): Json<ArrangeRequest>,
 ) -> ApiResult<assist::Arranged> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         assist::arrange(
             &s.pool,
@@ -1913,6 +1916,7 @@ async fn arrange_scans(
 }
 
 async fn assist_log(State(s): State<AppState>) -> ApiResult<Vec<assist::LogEntry>> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(assist::recent_log(&s.pool, 50).await?))
 }
 
@@ -1963,6 +1967,7 @@ async fn assist_chat(
     State(s): State<AppState>,
     Json(input): Json<ChatInput>,
 ) -> ApiResult<ChatReply> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         pipeline::chat(&s.pool, input, actor_name(&s).as_deref()).await?,
     ))
@@ -1992,6 +1997,7 @@ async fn list_proposals(
     State(s): State<AppState>,
     Query(q): Query<FileIdQuery>,
 ) -> ApiResult<Vec<Proposal>> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(pipeline::latest(&s.pool, &q.file_id).await?))
 }
 
@@ -2008,6 +2014,7 @@ async fn create_proposal(
     State(s): State<AppState>,
     Json(r): Json<ProposeRequest>,
 ) -> ApiResult<Proposal> {
+    require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         pipeline::propose(
             &s.pool,
@@ -2025,13 +2032,7 @@ async fn answer_proposal(
     Path(id): Path<String>,
     Json(input): Json<AnswerInput>,
 ) -> ApiResult<Answered> {
-    let actor = s.security.actor().ok_or_else(|| {
-        ApiError(
-            StatusCode::FORBIDDEN,
-            "FORBIDDEN",
-            "Nobody is signed in.".to_string(),
-        )
-    })?;
+    let actor = require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         pipeline::answer(&s.pool, &s.vault_root, &id, input, &actor.name).await?,
     ))

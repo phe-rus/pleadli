@@ -3795,6 +3795,76 @@ async fn the_files_list_and_attention_describe_the_same_files() {
 
 // ---- A shared office: sign-in, powers kept apart, files visible to the right people ----
 
+#[tokio::test]
+async fn assist_keeps_prosecution_content_and_actions_behind_review_permission() {
+    let o = office().await;
+    for person in ["Ada", "Cat"] {
+        o.sign_in(person).await;
+        for (method, path, body) in [
+            (Method::GET, "/api/assist/brief?fileId=private-file", None),
+            (Method::GET, "/api/assist/log", None),
+            (
+                Method::POST,
+                "/api/assist/brief",
+                Some(json!({ "fileId": "private-file" })),
+            ),
+            (
+                Method::POST,
+                "/api/assist/arrange",
+                Some(json!({ "fileId": "private-file", "attachmentIds": [] })),
+            ),
+            (
+                Method::POST,
+                "/api/assist/chat",
+                Some(
+                    json!({ "fileId": "private-file", "messages": [{ "role": "user", "content": "Summarise this file" }] }),
+                ),
+            ),
+            (Method::GET, "/api/proposals?fileId=private-file", None),
+            (
+                Method::POST,
+                "/api/proposals",
+                Some(json!({ "fileId": "private-file" })),
+            ),
+            (
+                Method::POST,
+                "/api/proposals/private-proposal/answer",
+                Some(json!({ "answer": "accept" })),
+            ),
+        ] {
+            let (status, response) = call(&o.app, method, path, body).await;
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "{person}: {path}: {response}"
+            );
+        }
+    }
+    o.sign_in("Amy").await;
+    assert_eq!(
+        call(
+            &o.app,
+            Method::GET,
+            "/api/assist/brief?fileId=private-file",
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &o.app,
+            Method::GET,
+            "/api/proposals?fileId=private-file",
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+}
+
 struct Office {
     app: Router,
     pool: sqlx::SqlitePool,

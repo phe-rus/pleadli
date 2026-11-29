@@ -19,6 +19,8 @@ export const RELAY_PATHS: ReadonlyArray<readonly [InstitutionType, InstitutionTy
   ['police', 'dpp', 'referral'],
   ['dpp', 'police', 'receipt'],
   ['dpp', 'police', 'decision_notice'],
+  ['dpp', 'police', 'hearing_minute'],
+  ['police', 'dpp', 'service_report'],
   ['dpp', 'courts', 'case_filing'],
   ['dpp', 'courts', 'case_withdrawal'],
   ['courts', 'dpp', 'filing_receipt'],
