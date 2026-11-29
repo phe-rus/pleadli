@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
 use uuid::Uuid;
 
-use super::error::{check_timestamp, clean, invalid, DomainError};
 use super::audit::{self, Entry};
 use super::directions::{self, DirectionInput};
+use super::error::{check_timestamp, clean, invalid, DomainError};
 use super::{charging_reviews, prosecution_files, prosecutor_profile};
 
 /// The confirmed decision-type set (docs/dpp/PRODUCT.md, RESEARCH.md §4).
@@ -22,8 +22,8 @@ pub const DECISION_TYPES: &[&str] = &[
     "amend_charge",
 ];
 
-/// Not delegable: Constitution Art. 120(3)(d) and Trial on Indictments Act
-/// s.135 reserve these to the Director of Public Prosecutions personally.
+/// Not delegable: Constitution Art. 120(4)(b) says the power to discontinue (Art. 120(3)(d)) "shall be exercised by him or her exclusively",
+/// while (a) lets (3)(a) to (c) be exercised by authorised officers. A nolle prosequi is the High Court form (Trial on Indictments Act s.134).
 pub const DPP_ONLY: &[&str] = &["discontinue", "nolle_prosequi"];
 
 /// Append-only by convention (docs/dpp/PRODUCT.md §Decisions & Reviews): no
@@ -89,12 +89,18 @@ fn default_true() -> bool {
     true
 }
 
-pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> Result<Vec<Decision>, DomainError> {
+pub async fn create_decision(
+    pool: &SqlitePool,
+    input: CreateDecisionInput,
+) -> Result<Vec<Decision>, DomainError> {
     if !DECISION_TYPES.contains(&input.decision_type.as_str()) {
         return invalid("That is not a decision the office can record.");
     }
     check_timestamp(input.decided_at, "The date of the decision")?;
-    if prosecution_files::get_prosecution_file(pool, &input.prosecution_file_id).await?.is_none() {
+    if prosecution_files::get_prosecution_file(pool, &input.prosecution_file_id)
+        .await?
+        .is_none()
+    {
         return Err(DomainError::NotFound("File not found.".to_string()));
     }
     let reasons = clean(input.reasons);
@@ -108,8 +114,16 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
         return invalid("Only a return for further investigation carries directions.");
     }
 
+    if input.decision_type == "plea_bargain_accepted" {
+        let signed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plea_negotiations WHERE prosecution_file_id = ? AND status IN ('agreed', 'with_court', 'accepted')").bind(&input.prosecution_file_id).fetch_one(pool).await?;
+        if signed == 0 {
+            return invalid("Record the plea negotiation on the file first. A plea bargain is recorded as agreed only once the accused has signed an agreement that was explained to them.");
+        }
+    }
     let profile = prosecutor_profile::get_prosecutor_profile(pool).await?;
-    if DPP_ONLY.contains(&input.decision_type.as_str()) && !profile.as_ref().is_some_and(|p| p.is_dpp) {
+    if DPP_ONLY.contains(&input.decision_type.as_str())
+        && !profile.as_ref().is_some_and(|p| p.is_dpp)
+    {
         return Err(DomainError::Forbidden(
             "Only the head of the prosecution service may record this decision. In Settings > People, mark the person who holds that office if they are the one deciding."
                 .to_string(),
@@ -122,11 +136,13 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
     charge_ids.sort();
     charge_ids.dedup();
     for charge_id in &charge_ids {
-        let on_file: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM charges WHERE id = ? AND prosecution_file_id = ?")
-            .bind(charge_id)
-            .bind(&input.prosecution_file_id)
-            .fetch_one(pool)
-            .await?;
+        let on_file: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM charges WHERE id = ? AND prosecution_file_id = ?",
+        )
+        .bind(charge_id)
+        .bind(&input.prosecution_file_id)
+        .fetch_one(pool)
+        .await?;
         if on_file == 0 {
             return invalid("One of the counts is not on this file.");
         }
@@ -159,13 +175,16 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
     // A correction is a new decision that follows the one it corrects, says
     // why, and covers the same ground.
     if let Some(corrected_id) = &corrects {
-        let corrected: Option<(String, i64, Option<String>)> =
-            sqlx::query_as("SELECT prosecution_file_id, decided_at, charge_id FROM decisions WHERE id = ?")
-                .bind(corrected_id)
-                .fetch_optional(pool)
-                .await?;
+        let corrected: Option<(String, i64, Option<String>)> = sqlx::query_as(
+            "SELECT prosecution_file_id, decided_at, charge_id FROM decisions WHERE id = ?",
+        )
+        .bind(corrected_id)
+        .fetch_optional(pool)
+        .await?;
         let Some((file_id, corrected_at, corrected_charge)) = corrected else {
-            return Err(DomainError::NotFound("The decision to correct was not found.".to_string()));
+            return Err(DomainError::NotFound(
+                "The decision to correct was not found.".to_string(),
+            ));
         };
         if file_id != input.prosecution_file_id {
             return invalid("The decision to correct is on another file.");
@@ -178,14 +197,24 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
         }
         match corrected_charge {
             Some(charge) if charge_ids != [charge.clone()] => {
-                return invalid("A correction of a decision about one count must be about that same count.");
+                return invalid(
+                    "A correction of a decision about one count must be about that same count.",
+                );
             }
-            None if !charge_ids.is_empty() => return invalid("A correction of a decision about the whole file must be about the whole file."),
+            None if !charge_ids.is_empty() => {
+                return invalid(
+                    "A correction of a decision about the whole file must be about the whole file.",
+                )
+            }
             _ => {}
         }
     }
 
-    let scopes: Vec<Option<String>> = if charge_ids.is_empty() { vec![None] } else { charge_ids.into_iter().map(Some).collect() };
+    let scopes: Vec<Option<String>> = if charge_ids.is_empty() {
+        vec![None]
+    } else {
+        charge_ids.into_iter().map(Some).collect()
+    };
     let mut ids = Vec::with_capacity(scopes.len());
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     for scope in &scopes {
@@ -209,13 +238,23 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
         ids.push(id);
     }
     // The directions belong to the act, held on its first row.
-    directions::insert_for_decision(&mut tx, &input.prosecution_file_id, &ids[0], &input.directions).await?;
+    directions::insert_for_decision(
+        &mut tx,
+        &input.prosecution_file_id,
+        &ids[0],
+        &input.directions,
+    )
+    .await?;
     audit::record(
         &mut tx,
-        Entry::new(if corrects.is_some() { "decision_corrected" } else { "decision_recorded" })
-            .subject("decision", &ids[0])
-            .file(&input.prosecution_file_id)
-            .detail(format!("{}, {} record(s)", input.decision_type, ids.len())),
+        Entry::new(if corrects.is_some() {
+            "decision_corrected"
+        } else {
+            "decision_recorded"
+        })
+        .subject("decision", &ids[0])
+        .file(&input.prosecution_file_id)
+        .detail(format!("{}, {} record(s)", input.decision_type, ids.len())),
     )
     .await?;
     if let (Some(review), true) = (&review, input.conclude_review) {
@@ -230,21 +269,41 @@ pub async fn create_decision(pool: &SqlitePool, input: CreateDecisionInput) -> R
     // Any decision the review supports moves a file still at receive, review or decide on to Send: the answer to give
     // (charge sheet, directions to Police, reasons for declining) is the next thing to do, and the list should not keep
     // saying "receive". Other recorded decisions leave the stage to the person.
-    if matches!(input.decision_type.as_str(), "sanction" | "threshold_charge" | "return_for_investigation" | "decline" | "divert") {
-        let stage: String = sqlx::query_scalar("SELECT stage FROM prosecution_files WHERE id = ?").bind(&input.prosecution_file_id).fetch_one(pool).await?;
+    if matches!(
+        input.decision_type.as_str(),
+        "sanction" | "threshold_charge" | "return_for_investigation" | "decline" | "divert"
+    ) {
+        let stage: String = sqlx::query_scalar("SELECT stage FROM prosecution_files WHERE id = ?")
+            .bind(&input.prosecution_file_id)
+            .fetch_one(pool)
+            .await?;
         if matches!(stage.as_str(), "receive" | "review" | "decide") {
-            super::pipeline::set_stage(pool, &input.prosecution_file_id, "prepare", decided_by.as_deref()).await?;
+            super::pipeline::set_stage(
+                pool,
+                &input.prosecution_file_id,
+                "prepare",
+                decided_by.as_deref(),
+            )
+            .await?;
         }
     }
 
     let mut out = Vec::with_capacity(ids.len());
     for id in ids {
-        out.push(sqlx::query_as::<_, Decision>("SELECT * FROM decisions WHERE id = ?").bind(&id).fetch_one(pool).await?);
+        out.push(
+            sqlx::query_as::<_, Decision>("SELECT * FROM decisions WHERE id = ?")
+                .bind(&id)
+                .fetch_one(pool)
+                .await?,
+        );
     }
     Ok(out)
 }
 
-pub async fn list_for_file(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<Decision>, sqlx::Error> {
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<Decision>, sqlx::Error> {
     sqlx::query_as::<_, Decision>(
         "SELECT * FROM decisions WHERE prosecution_file_id = ? ORDER BY decided_at DESC, created_at DESC, rowid DESC",
     )

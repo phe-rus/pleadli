@@ -31,7 +31,10 @@ pub struct CreateEvidenceItemInput {
     pub source_note: Option<String>,
 }
 
-pub async fn create_evidence_item(pool: &SqlitePool, input: CreateEvidenceItemInput) -> Result<EvidenceItem, DomainError> {
+pub async fn create_evidence_item(
+    pool: &SqlitePool,
+    input: CreateEvidenceItemInput,
+) -> Result<EvidenceItem, DomainError> {
     if !["exhibit", "digital", "documentary", "expert"].contains(&input.category.as_str()) {
         return invalid("That is not a category of evidence.");
     }
@@ -50,12 +53,22 @@ pub async fn create_evidence_item(pool: &SqlitePool, input: CreateEvidenceItemIn
     .execute(pool)
     .await?;
 
-    Ok(sqlx::query_as::<_, EvidenceItem>("SELECT * FROM evidence_items WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(
+        sqlx::query_as::<_, EvidenceItem>("SELECT * FROM evidence_items WHERE id = ?")
+            .bind(&id)
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
-pub async fn list_for_file(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<EvidenceItem>, sqlx::Error> {
-    sqlx::query_as::<_, EvidenceItem>("SELECT * FROM evidence_items WHERE prosecution_file_id = ? ORDER BY created_at ASC")
-        .bind(prosecution_file_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<EvidenceItem>, sqlx::Error> {
+    sqlx::query_as::<_, EvidenceItem>(
+        "SELECT * FROM evidence_items WHERE prosecution_file_id = ? ORDER BY created_at ASC",
+    )
+    .bind(prosecution_file_id)
+    .fetch_all(pool)
+    .await
 }

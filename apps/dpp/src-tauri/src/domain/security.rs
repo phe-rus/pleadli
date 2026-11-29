@@ -19,7 +19,9 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -93,11 +95,16 @@ pub enum SignInOutcome {
     /// Right password; now the code from the phone.
     Code,
     /// Right password, no phone linked yet: link it, then give its code.
-    Enrol { enrolment: Enrolment },
+    Enrol {
+        enrolment: Enrolment,
+    },
 }
 
 async fn get(pool: &SqlitePool, key: &str) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT value FROM security_settings WHERE key = ?").bind(key).fetch_optional(pool).await
+    sqlx::query_scalar("SELECT value FROM security_settings WHERE key = ?")
+        .bind(key)
+        .fetch_optional(pool)
+        .await
 }
 
 async fn put(pool: &SqlitePool, key: &str, value: &str) -> Result<(), sqlx::Error> {
@@ -117,7 +124,13 @@ fn hash_passphrase(passphrase: &str) -> Result<String, DomainError> {
 }
 
 fn matches(hash: &str, passphrase: &str) -> bool {
-    PasswordHash::new(hash).map(|parsed| Argon2::default().verify_password(passphrase.as_bytes(), &parsed).is_ok()).unwrap_or(false)
+    PasswordHash::new(hash)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(passphrase.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
 }
 
 impl Security {
@@ -142,8 +155,14 @@ impl Security {
     pub async fn load(&self, pool: &SqlitePool) -> Result<(), sqlx::Error> {
         let install = installation::get(pool).await?;
         let legacy_configured = get(pool, HASH_KEY).await?.is_some();
-        let idle = get(pool, IDLE_KEY).await?.and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_IDLE_MINUTES);
-        let protection = install.as_ref().map(|i| i.protection_level()).unwrap_or(Protection::None);
+        let idle = get(pool, IDLE_KEY)
+            .await?
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(DEFAULT_IDLE_MINUTES);
+        let protection = install
+            .as_ref()
+            .map(|i| i.protection_level())
+            .unwrap_or(Protection::None);
         let actor = match (&install, protection) {
             (Some(_), Protection::None) => staff::first_administrator(pool).await?,
             _ => None,
@@ -187,7 +206,10 @@ impl Security {
         if s.protection == Protection::None {
             return false;
         }
-        if s.actor.is_some() && s.idle_minutes > 0 && s.last_activity.elapsed() >= Duration::from_secs(s.idle_minutes as u64 * 60) {
+        if s.actor.is_some()
+            && s.idle_minutes > 0
+            && s.last_activity.elapsed() >= Duration::from_secs(s.idle_minutes as u64 * 60)
+        {
             s.actor = None;
         }
         s.actor.is_none()
@@ -205,11 +227,18 @@ impl Security {
             state: "ready",
             installed: s.installed,
             level: s.installed.then(|| s.protection.as_str()),
-            configured: if s.installed { s.protection != Protection::None } else { s.legacy_configured },
+            configured: if s.installed {
+                s.protection != Protection::None
+            } else {
+                s.legacy_configured
+            },
             locked,
             actor: s.actor.clone(),
             idle_minutes: s.idle_minutes,
-            retry_after_seconds: s.blocked_until.map(|t| t.saturating_duration_since(Instant::now()).as_secs()).unwrap_or(0),
+            retry_after_seconds: s
+                .blocked_until
+                .map(|t| t.saturating_duration_since(Instant::now()).as_secs())
+                .unwrap_or(0),
             reason: None,
         }
     }
@@ -251,7 +280,10 @@ impl Security {
     fn check_not_blocked(&self) -> Result<(), DomainError> {
         let s = self.state.lock().unwrap();
         match s.blocked_until.filter(|t| *t > Instant::now()) {
-            Some(until) => Err(DomainError::Forbidden(format!("Too many wrong attempts. Try again in {} seconds.", until.saturating_duration_since(Instant::now()).as_secs() + 1))),
+            Some(until) => Err(DomainError::Forbidden(format!(
+                "Too many wrong attempts. Try again in {} seconds.",
+                until.saturating_duration_since(Instant::now()).as_secs() + 1
+            ))),
             None => Ok(()),
         }
     }
@@ -276,11 +308,21 @@ impl Security {
 
     async fn refuse(&self, pool: &SqlitePool, who: &str, message: &str) -> DomainError {
         let failures = self.record_failure();
-        let _ = audit::log(pool, Entry::new("sign_in_failed").subject("staff", who).detail(format!("attempt {failures}"))).await;
+        let _ = audit::log(
+            pool,
+            Entry::new("sign_in_failed")
+                .subject("staff", who)
+                .detail(format!("attempt {failures}")),
+        )
+        .await;
         DomainError::Forbidden(message.to_string())
     }
 
-    pub async fn sign_in(&self, pool: &SqlitePool, input: SignInInput) -> Result<SignInOutcome, DomainError> {
+    pub async fn sign_in(
+        &self,
+        pool: &SqlitePool,
+        input: SignInInput,
+    ) -> Result<SignInOutcome, DomainError> {
         self.check_not_blocked()?;
         let protection = {
             let s = self.state.lock().unwrap();
@@ -294,7 +336,12 @@ impl Security {
             return Err(self.refuse(pool, &input.staff_id, wrong).await);
         };
         let right_kind = creds.secret_kind.as_deref() == protection.secret_kind();
-        if !right_kind || !creds.secret_hash.as_deref().is_some_and(|h| staff::secret_matches(h, &input.secret)) {
+        if !right_kind
+            || !creds
+                .secret_hash
+                .as_deref()
+                .is_some_and(|h| staff::secret_matches(h, &input.secret))
+        {
             return Err(self.refuse(pool, &input.staff_id, wrong).await);
         }
 
@@ -302,27 +349,48 @@ impl Security {
             match (&creds.totp_secret, &input.enrol_secret, &input.code) {
                 // First sign-in: show a key to link, then check a code for it.
                 (None, None, _) => {
-                    let name = staff::get(pool, &input.staff_id).await?.map(|p| p.name).unwrap_or_default();
+                    let name = staff::get(pool, &input.staff_id)
+                        .await?
+                        .map(|p| p.name)
+                        .unwrap_or_default();
                     let enrolment = totp::enrol(ISSUER, &name).map_err(DomainError::Invalid)?;
                     return Ok(SignInOutcome::Enrol { enrolment });
                 }
                 (None, Some(key), Some(code)) => {
                     if !totp::verify(key, code) {
-                        return Err(self.refuse(pool, &input.staff_id, "The code from the phone is not right.").await);
+                        return Err(self
+                            .refuse(
+                                pool,
+                                &input.staff_id,
+                                "The code from the phone is not right.",
+                            )
+                            .await);
                     }
                     staff::set_second_factor(pool, &input.staff_id, Some(key)).await?;
-                    let _ = audit::log(pool, Entry::new("second_factor_linked").subject("staff", &input.staff_id)).await;
+                    let _ = audit::log(
+                        pool,
+                        Entry::new("second_factor_linked").subject("staff", &input.staff_id),
+                    )
+                    .await;
                 }
                 (None, Some(_), None) | (Some(_), _, None) => return Ok(SignInOutcome::Code),
                 (Some(key), _, Some(code)) => {
                     if !totp::verify(key, code) {
-                        return Err(self.refuse(pool, &input.staff_id, "The code from the phone is not right.").await);
+                        return Err(self
+                            .refuse(
+                                pool,
+                                &input.staff_id,
+                                "The code from the phone is not right.",
+                            )
+                            .await);
                     }
                 }
             }
         }
 
-        let actor = staff::actor(pool, &input.staff_id).await?.ok_or_else(|| DomainError::Forbidden(wrong.to_string()))?;
+        let actor = staff::actor(pool, &input.staff_id)
+            .await?
+            .ok_or_else(|| DomainError::Forbidden(wrong.to_string()))?;
         {
             let mut conn = pool.acquire().await?;
             staff::set_active_session(&mut conn, &actor.id).await?;
@@ -362,7 +430,9 @@ impl Security {
 
     pub async fn unlock(&self, pool: &SqlitePool, passphrase: &str) -> Result<(), DomainError> {
         self.check_not_blocked()?;
-        let Some(hash) = get(pool, HASH_KEY).await? else { return Ok(()) };
+        let Some(hash) = get(pool, HASH_KEY).await? else {
+            return Ok(());
+        };
         if matches(&hash, passphrase) {
             self.record_success();
             self.state.lock().unwrap().legacy_locked = false;
@@ -370,24 +440,39 @@ impl Security {
             Ok(())
         } else {
             let failures = self.record_failure();
-            let _ = audit::log(pool, Entry::new("unlock_failed").detail(format!("attempt {failures}"))).await;
-            Err(DomainError::Forbidden("That is not the passphrase.".to_string()))
+            let _ = audit::log(
+                pool,
+                Entry::new("unlock_failed").detail(format!("attempt {failures}")),
+            )
+            .await;
+            Err(DomainError::Forbidden(
+                "That is not the passphrase.".to_string(),
+            ))
         }
     }
 
     /// Sets the old lock, or changes it. Only before setup; after it the
     /// protection level replaces the lock.
-    pub async fn set_passphrase(&self, pool: &SqlitePool, current: Option<&str>, new: &str) -> Result<(), DomainError> {
+    pub async fn set_passphrase(
+        &self,
+        pool: &SqlitePool,
+        current: Option<&str>,
+        new: &str,
+    ) -> Result<(), DomainError> {
         if self.is_installed() {
             return invalid("Sign-in is set by the protection level in Settings.");
         }
         if new.chars().count() < MIN_PASSPHRASE {
-            return invalid(&format!("A passphrase needs at least {MIN_PASSPHRASE} characters."));
+            return invalid(&format!(
+                "A passphrase needs at least {MIN_PASSPHRASE} characters."
+            ));
         }
         let existing = get(pool, HASH_KEY).await?;
         if let Some(hash) = &existing {
             if !current.is_some_and(|c| matches(hash, c)) {
-                return Err(DomainError::Forbidden("The current passphrase is not right.".to_string()));
+                return Err(DomainError::Forbidden(
+                    "The current passphrase is not right.".to_string(),
+                ));
             }
         }
         put(pool, HASH_KEY, &hash_passphrase(new)?).await?;
@@ -397,16 +482,35 @@ impl Security {
             s.legacy_locked = false;
             s.last_activity = Instant::now();
         }
-        let _ = audit::log(pool, Entry::new(if existing.is_some() { "lock_passphrase_changed" } else { "lock_enabled" })).await;
+        let _ = audit::log(
+            pool,
+            Entry::new(if existing.is_some() {
+                "lock_passphrase_changed"
+            } else {
+                "lock_enabled"
+            }),
+        )
+        .await;
         Ok(())
     }
 
-    pub async fn remove_passphrase(&self, pool: &SqlitePool, current: &str) -> Result<(), DomainError> {
-        let Some(hash) = get(pool, HASH_KEY).await? else { return Ok(()) };
+    pub async fn remove_passphrase(
+        &self,
+        pool: &SqlitePool,
+        current: &str,
+    ) -> Result<(), DomainError> {
+        let Some(hash) = get(pool, HASH_KEY).await? else {
+            return Ok(());
+        };
         if !matches(&hash, current) {
-            return Err(DomainError::Forbidden("The current passphrase is not right.".to_string()));
+            return Err(DomainError::Forbidden(
+                "The current passphrase is not right.".to_string(),
+            ));
         }
-        sqlx::query("DELETE FROM security_settings WHERE key = ?").bind(HASH_KEY).execute(pool).await?;
+        sqlx::query("DELETE FROM security_settings WHERE key = ?")
+            .bind(HASH_KEY)
+            .execute(pool)
+            .await?;
         {
             let mut s = self.state.lock().unwrap();
             s.legacy_configured = false;
@@ -416,7 +520,11 @@ impl Security {
         Ok(())
     }
 
-    pub async fn set_idle_minutes(&self, pool: &SqlitePool, minutes: u32) -> Result<(), DomainError> {
+    pub async fn set_idle_minutes(
+        &self,
+        pool: &SqlitePool,
+        minutes: u32,
+    ) -> Result<(), DomainError> {
         if ![0, 5, 15, 30, 60].contains(&minutes) {
             return invalid("Choose 5, 15, 30 or 60 minutes, or never.");
         }

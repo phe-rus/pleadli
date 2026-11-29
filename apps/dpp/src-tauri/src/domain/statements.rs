@@ -34,8 +34,19 @@ pub struct CreateStatementInput {
     pub source_note: Option<String>,
 }
 
-pub async fn create_statement(pool: &SqlitePool, input: CreateStatementInput) -> Result<Statement, DomainError> {
-    if !["witness", "accused", "arresting_officer", "investigating_officer", "complainant"].contains(&input.statement_role.as_str()) {
+pub async fn create_statement(
+    pool: &SqlitePool,
+    input: CreateStatementInput,
+) -> Result<Statement, DomainError> {
+    if ![
+        "witness",
+        "accused",
+        "arresting_officer",
+        "investigating_officer",
+        "complainant",
+    ]
+    .contains(&input.statement_role.as_str())
+    {
         return invalid("That is not a kind of statement.");
     }
     check_timestamp(input.given_at, "The date of the statement")?;
@@ -54,7 +65,9 @@ pub async fn create_statement(pool: &SqlitePool, input: CreateStatementInput) ->
     .execute(pool)
     .await?;
 
-    Ok(get_statement(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?)
+    Ok(get_statement(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?)
 }
 
 pub async fn get_statement(pool: &SqlitePool, id: &str) -> Result<Option<Statement>, sqlx::Error> {
@@ -67,7 +80,10 @@ pub async fn get_statement(pool: &SqlitePool, id: &str) -> Result<Option<Stateme
     .await
 }
 
-pub async fn list_for_file(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<Statement>, sqlx::Error> {
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<Statement>, sqlx::Error> {
     sqlx::query_as::<_, Statement>(
         "SELECT s.*, p.first_name AS person_first_name, p.last_name AS person_last_name, p.other_names AS person_other_names
          FROM statements s JOIN people p ON p.id = s.person_id

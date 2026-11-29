@@ -13,7 +13,14 @@ use super::audit::{self, Entry};
 use super::error::{clean, invalid, DomainError};
 use super::{prosecution_files, prosecutor_profile};
 
-pub const EVIDENTIAL: &[&str] = &["relevance", "admissibility", "reliability", "credibility", "availability", "defence"];
+pub const EVIDENTIAL: &[&str] = &[
+    "relevance",
+    "admissibility",
+    "reliability",
+    "credibility",
+    "availability",
+    "defence",
+];
 pub const PUBLIC_INTEREST: &[&str] = &[
     "seriousness",
     "culpability",
@@ -117,20 +124,34 @@ pub async fn get_review(pool: &SqlitePool, id: &str) -> Result<ChargingReview, D
         .ok_or_else(|| DomainError::NotFound("Review not found.".to_string()))
 }
 
-async fn with_assessments(pool: &SqlitePool, review: ChargingReview) -> Result<ReviewWithAssessments, sqlx::Error> {
-    let assessments = sqlx::query_as::<_, Assessment>("SELECT * FROM review_assessments WHERE review_id = ? ORDER BY rowid ASC")
-        .bind(&review.id)
-        .fetch_all(pool)
-        .await?;
-    Ok(ReviewWithAssessments { review, assessments })
+async fn with_assessments(
+    pool: &SqlitePool,
+    review: ChargingReview,
+) -> Result<ReviewWithAssessments, sqlx::Error> {
+    let assessments = sqlx::query_as::<_, Assessment>(
+        "SELECT * FROM review_assessments WHERE review_id = ? ORDER BY rowid ASC",
+    )
+    .bind(&review.id)
+    .fetch_all(pool)
+    .await?;
+    Ok(ReviewWithAssessments {
+        review,
+        assessments,
+    })
 }
 
-pub async fn get_with_assessments(pool: &SqlitePool, id: &str) -> Result<ReviewWithAssessments, DomainError> {
+pub async fn get_with_assessments(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<ReviewWithAssessments, DomainError> {
     let review = get_review(pool, id).await?;
     Ok(with_assessments(pool, review).await?)
 }
 
-pub async fn list_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<ReviewWithAssessments>, sqlx::Error> {
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    file_id: &str,
+) -> Result<Vec<ReviewWithAssessments>, sqlx::Error> {
     let reviews = sqlx::query_as::<_, ChargingReview>(
         "SELECT * FROM charging_reviews WHERE prosecution_file_id = ? ORDER BY started_at DESC, rowid DESC",
     )
@@ -144,7 +165,10 @@ pub async fn list_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<Revie
     Ok(out)
 }
 
-pub async fn start_review(pool: &SqlitePool, input: StartReviewInput) -> Result<ReviewWithAssessments, DomainError> {
+pub async fn start_review(
+    pool: &SqlitePool,
+    input: StartReviewInput,
+) -> Result<ReviewWithAssessments, DomainError> {
     if !["two_stage", "threshold"].contains(&input.standard.as_str()) {
         return invalid("A review applies the Two-Stage Test or the Threshold Test.");
     }
@@ -154,11 +178,13 @@ pub async fn start_review(pool: &SqlitePool, input: StartReviewInput) -> Result<
     let reopens = clean(input.reopens_decision_id);
     let reopen_reason = clean(input.reopen_reason);
     if let Some(decision_id) = &reopens {
-        let on_file: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decisions WHERE id = ? AND prosecution_file_id = ?")
-            .bind(decision_id)
-            .bind(&input.prosecution_file_id)
-            .fetch_one(pool)
-            .await?;
+        let on_file: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM decisions WHERE id = ? AND prosecution_file_id = ?",
+        )
+        .bind(decision_id)
+        .bind(&input.prosecution_file_id)
+        .fetch_one(pool)
+        .await?;
         if on_file == 0 {
             return invalid("That decision is not on this file.");
         }
@@ -192,7 +218,14 @@ pub async fn start_review(pool: &SqlitePool, input: StartReviewInput) -> Result<
         .await?;
     audit::log(
         pool,
-        Entry::new(if reopens.is_some() { "review_reopened" } else { "review_started" }).subject("charging_review", &id).file(&input.prosecution_file_id).detail(input.standard.clone()),
+        Entry::new(if reopens.is_some() {
+            "review_reopened"
+        } else {
+            "review_started"
+        })
+        .subject("charging_review", &id)
+        .file(&input.prosecution_file_id)
+        .detail(input.standard.clone()),
     )
     .await?;
     get_with_assessments(pool, &id).await
@@ -210,11 +243,20 @@ fn criteria_for(standard: &str) -> Vec<&'static str> {
     if standard == "threshold" {
         THRESHOLD.to_vec()
     } else {
-        EVIDENTIAL.iter().chain(PUBLIC_INTEREST.iter()).copied().collect()
+        EVIDENTIAL
+            .iter()
+            .chain(PUBLIC_INTEREST.iter())
+            .copied()
+            .collect()
     }
 }
 
-pub async fn set_assessment(pool: &SqlitePool, review_id: &str, criterion: &str, input: AssessmentInput) -> Result<ReviewWithAssessments, DomainError> {
+pub async fn set_assessment(
+    pool: &SqlitePool,
+    review_id: &str,
+    criterion: &str,
+    input: AssessmentInput,
+) -> Result<ReviewWithAssessments, DomainError> {
     let review = get_review(pool, review_id).await?;
     ensure_open(&review)?;
     if !FINDINGS.contains(&input.finding.as_str()) {
@@ -240,7 +282,11 @@ pub async fn set_assessment(pool: &SqlitePool, review_id: &str, criterion: &str,
     get_with_assessments(pool, review_id).await
 }
 
-pub async fn set_outcome(pool: &SqlitePool, review_id: &str, input: OutcomeInput) -> Result<ReviewWithAssessments, DomainError> {
+pub async fn set_outcome(
+    pool: &SqlitePool,
+    review_id: &str,
+    input: OutcomeInput,
+) -> Result<ReviewWithAssessments, DomainError> {
     let review = get_review(pool, review_id).await?;
     ensure_open(&review)?;
     let outcome = input.outcome.as_deref();
@@ -267,7 +313,9 @@ pub async fn set_outcome(pool: &SqlitePool, review_id: &str, input: OutcomeInput
                 return invalid("The Public Interest Test is passed or failed.");
             }
             if outcome.is_some() && review.evidential_outcome.as_deref() != Some("passed") {
-                return invalid("The Public Interest Test is only applied once the Evidential Test is passed.");
+                return invalid(
+                    "The Public Interest Test is only applied once the Evidential Test is passed.",
+                );
             }
             sqlx::query("UPDATE charging_reviews SET public_interest_outcome = ? WHERE id = ?")
                 .bind(outcome)
@@ -306,10 +354,20 @@ pub async fn set_outcome(pool: &SqlitePool, review_id: &str, input: OutcomeInput
 /// (take over, discontinue, plea, venue, amend) are not outcomes of applying
 /// the test and are not listed here.
 pub fn charging_decision_types() -> &'static [&'static str] {
-    &["sanction", "threshold_charge", "decline", "divert", "return_for_investigation"]
+    &[
+        "sanction",
+        "threshold_charge",
+        "decline",
+        "divert",
+        "return_for_investigation",
+    ]
 }
 
-pub fn permits(review: &ChargingReview, decision_type: &str, has_reasons: bool) -> Result<(), DomainError> {
+pub fn permits(
+    review: &ChargingReview,
+    decision_type: &str,
+    has_reasons: bool,
+) -> Result<(), DomainError> {
     let ev = review.evidential_outcome.as_deref();
     let pi = review.public_interest_outcome.as_deref();
     let two = review.standard == "two_stage";

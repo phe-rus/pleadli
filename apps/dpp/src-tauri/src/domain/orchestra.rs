@@ -15,7 +15,10 @@ use sqlx::SqlitePool;
 /// Papers that leave the office, and the kind /verify names them by. The
 /// office's own file papers (covers, minute sheets, reviews) stay inside.
 /// Issued documents are recorded under their own code when they are issued.
-const PAPER_KINDS: &[(&str, &str)] = &[("issued_charge_sheet", "charge_sheet"), ("issued_document", "letter")];
+const PAPER_KINDS: &[(&str, &str)] = &[
+    ("issued_charge_sheet", "charge_sheet"),
+    ("issued_document", "letter"),
+];
 
 /// A DPP backup without these is not a DPP backup.
 const REQUIRED_TABLES: &[&str] = &["prosecution_files", "installation"];

@@ -107,14 +107,27 @@ fn check(kind: &str, title: &str, from: Option<i64>, to: Option<i64>) -> Result<
 }
 
 pub async fn list(pool: &SqlitePool, file_id: &str) -> Result<Vec<FileItem>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM file_items WHERE prosecution_file_id = ? ORDER BY position, created_at").bind(file_id).fetch_all(pool).await
+    sqlx::query_as(
+        "SELECT * FROM file_items WHERE prosecution_file_id = ? ORDER BY position, created_at",
+    )
+    .bind(file_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<FileItem, DomainError> {
-    Ok(sqlx::query_as("SELECT * FROM file_items WHERE id = ?").bind(id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM file_items WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await?)
 }
 
-pub async fn create(pool: &SqlitePool, input: FileItemInput, source: &str, actor: Option<&str>) -> Result<FileItem, DomainError> {
+pub async fn create(
+    pool: &SqlitePool,
+    input: FileItemInput,
+    source: &str,
+    actor: Option<&str>,
+) -> Result<FileItem, DomainError> {
     check(&input.kind, &input.title, input.page_from, input.page_to)?;
     let position: f64 = sqlx::query_scalar("SELECT CAST(COALESCE(MAX(position), 0) + 1 AS REAL) FROM file_items WHERE prosecution_file_id = ?")
         .bind(&input.prosecution_file_id)
@@ -152,7 +165,12 @@ pub async fn create(pool: &SqlitePool, input: FileItemInput, source: &str, actor
     get(pool, &id).await
 }
 
-pub async fn update(pool: &SqlitePool, id: &str, input: FileItemUpdate, actor: Option<&str>) -> Result<FileItem, DomainError> {
+pub async fn update(
+    pool: &SqlitePool,
+    id: &str,
+    input: FileItemUpdate,
+    actor: Option<&str>,
+) -> Result<FileItem, DomainError> {
     let c = get(pool, id).await?;
     let kind = input.kind.unwrap_or(c.kind);
     let title = input.title.unwrap_or(c.title);
@@ -161,7 +179,11 @@ pub async fn update(pool: &SqlitePool, id: &str, input: FileItemUpdate, actor: O
     check(&kind, &title, page_from, page_to)?;
     // Moving or retitling an Assist row is also accepting it.
     let touched = input.confirm == Some(true);
-    let (confirmed_by, confirmed_at) = if touched && c.confirmed_at.is_none() { (actor.map(str::to_string), Some(now())) } else { (c.confirmed_by, c.confirmed_at) };
+    let (confirmed_by, confirmed_at) = if touched && c.confirmed_at.is_none() {
+        (actor.map(str::to_string), Some(now()))
+    } else {
+        (c.confirmed_by, c.confirmed_at)
+    };
     sqlx::query(
         "UPDATE file_items SET kind = ?, title = ?, document_date = ?, page_from = ?, page_to = ?, summary = ?, body = ?, people = ?, position = ?,
                 confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE id = ?",
@@ -185,7 +207,11 @@ pub async fn update(pool: &SqlitePool, id: &str, input: FileItemUpdate, actor: O
 }
 
 /// Accept every row Assist placed in a file at once.
-pub async fn confirm_all(pool: &SqlitePool, file_id: &str, actor: Option<&str>) -> Result<u64, DomainError> {
+pub async fn confirm_all(
+    pool: &SqlitePool,
+    file_id: &str,
+    actor: Option<&str>,
+) -> Result<u64, DomainError> {
     Ok(sqlx::query("UPDATE file_items SET confirmed_by = ?, confirmed_at = ?, updated_at = ? WHERE prosecution_file_id = ? AND confirmed_at IS NULL")
         .bind(actor)
         .bind(now())
@@ -197,7 +223,10 @@ pub async fn confirm_all(pool: &SqlitePool, file_id: &str, actor: Option<&str>) 
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
-    sqlx::query("DELETE FROM file_items WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("DELETE FROM file_items WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -216,7 +245,13 @@ pub struct PaperStart {
 /// `page_count` is how many pages the scan has (the viewer counts them).
 /// Starts must begin at the row's first page, rise strictly, and stay inside
 /// the scan. Every new row sits right after the original in the file's order.
-pub async fn split(pool: &SqlitePool, id: &str, page_count: i64, mut starts: Vec<PaperStart>, actor: Option<&str>) -> Result<Vec<FileItem>, DomainError> {
+pub async fn split(
+    pool: &SqlitePool,
+    id: &str,
+    page_count: i64,
+    mut starts: Vec<PaperStart>,
+    actor: Option<&str>,
+) -> Result<Vec<FileItem>, DomainError> {
     let c = get(pool, id).await?;
     if c.attachment_id.is_none() {
         return invalid("Only a scanned paper can be split into papers.");
@@ -230,7 +265,9 @@ pub async fn split(pool: &SqlitePool, id: &str, page_count: i64, mut starts: Vec
     if starts.is_empty() || starts[0].page_from != base {
         return invalid("The first paper has to start on the first page.");
     }
-    if starts.windows(2).any(|w| w[0].page_from == w[1].page_from) || starts.last().is_some_and(|s| s.page_from > end) {
+    if starts.windows(2).any(|w| w[0].page_from == w[1].page_from)
+        || starts.last().is_some_and(|s| s.page_from > end)
+    {
         return invalid("Two papers cannot start on the same page, or after the last page.");
     }
     for s in &starts {

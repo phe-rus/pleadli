@@ -5,7 +5,7 @@ import { activeJurisdiction, packText } from '@/lib/jurisdiction'
 // The confirmed decision-type set from docs/dpp/PRODUCT.md §Decisions &
 // Reviews (RESEARCH.md §4). `delegable: false` marks discontinuance and
 // nolle prosequi, which are the Director of Public Prosecutions' alone
-// (Constitution Art. 120(3)(d)/(4); Trial on Indictments Act §135). The
+// (Constitution Art. 120(4)(b); nolle prosequi: Trial on Indictments Act s.134). The
 // server refuses them unless the installation's prosecutor is marked as the
 // DPP (`domain/decisions.rs`); the UI only explains that ahead of time.
 export const decisionTypes = [

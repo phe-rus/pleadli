@@ -60,5 +60,8 @@ const SELECT: &str = "SELECT f.id AS file_id, f.title AS title, COALESCE(f.odpp_
 
 /// Every charged file before a court, the next date first.
 pub async fn list(pool: &SqlitePool, now: i64) -> Result<Vec<Proceeding>, sqlx::Error> {
-    sqlx::query_as(sqlx::AssertSqlSafe(SELECT.to_string())).bind(now).fetch_all(pool).await
+    sqlx::query_as(sqlx::AssertSqlSafe(SELECT.to_string()))
+        .bind(now)
+        .fetch_all(pool)
+        .await
 }

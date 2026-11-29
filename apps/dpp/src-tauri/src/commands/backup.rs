@@ -13,11 +13,24 @@ use crate::domain::backup::{self, Staged};
 pub struct DataDir(pub std::path::PathBuf);
 
 #[tauri::command]
-pub async fn create_backup(state: State<'_, Db>, path: String, passphrase: String) -> Result<i64, String> {
+pub async fn create_backup(
+    state: State<'_, Db>,
+    path: String,
+    passphrase: String,
+) -> Result<i64, String> {
     state.security.ensure_unlocked()?;
-    let file = std::fs::File::create(pleadli_node_core::save_grants::take(&path)?).map_err(|e| e.to_string())?;
+    let file = std::fs::File::create(pleadli_node_core::save_grants::take(&path)?)
+        .map_err(|e| e.to_string())?;
     let out = std::io::BufWriter::new(file);
-    match backup::write_backup(&state.pool, &state.vault_root, &state.data_dir, &passphrase, out).await {
+    match backup::write_backup(
+        &state.pool,
+        &state.vault_root,
+        &state.data_dir,
+        &passphrase,
+        out,
+    )
+    .await
+    {
         Ok(meta) => Ok(meta.documents),
         Err(e) => {
             let _ = std::fs::remove_file(&path);
@@ -27,9 +40,15 @@ pub async fn create_backup(state: State<'_, Db>, path: String, passphrase: Strin
 }
 
 #[tauri::command]
-pub async fn stage_restore(dir: State<'_, DataDir>, path: String, passphrase: String) -> Result<Staged, String> {
+pub async fn stage_restore(
+    dir: State<'_, DataDir>,
+    path: String,
+    passphrase: String,
+) -> Result<Staged, String> {
     let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
-    backup::stage_restore(&dir.0, std::io::BufReader::new(file), &passphrase).await.map_err(|e| e.to_string())
+    backup::stage_restore(&dir.0, std::io::BufReader::new(file), &passphrase)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Restarts the application, which is what applies a staged restore.

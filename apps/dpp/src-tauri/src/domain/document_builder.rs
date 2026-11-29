@@ -38,7 +38,11 @@ pub fn title_for(kind: &str) -> &'static str {
 }
 
 fn day(ms: i64) -> String {
-    chrono::Utc.timestamp_millis_opt(ms).single().map(|d| d.format("%-d %B %Y").to_string()).unwrap_or_default()
+    chrono::Utc
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|d| d.format("%-d %B %Y").to_string())
+        .unwrap_or_default()
 }
 
 fn name(last: &str, first: &str) -> String {
@@ -46,7 +50,10 @@ fn name(last: &str, first: &str) -> String {
 }
 
 fn dot(value: &Option<String>) -> String {
-    value.clone().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "·".to_string())
+    value
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "·".to_string())
 }
 
 struct Charge {
@@ -56,7 +63,11 @@ struct Charge {
     accused_person_id: Option<String>,
 }
 
-async fn charges_for(pool: &SqlitePool, file_id: &str, act: &[Decision]) -> Result<Vec<Charge>, sqlx::Error> {
+async fn charges_for(
+    pool: &SqlitePool,
+    file_id: &str,
+    act: &[Decision],
+) -> Result<Vec<Charge>, sqlx::Error> {
     let counts: Vec<&str> = act.iter().filter_map(|d| d.charge_id.as_deref()).collect();
     let rows: Vec<(String, String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT id, offence, statutory_section, particulars, accused_person_id FROM charges WHERE prosecution_file_id = ? ORDER BY created_at ASC, rowid ASC",
@@ -67,16 +78,32 @@ async fn charges_for(pool: &SqlitePool, file_id: &str, act: &[Decision]) -> Resu
     Ok(rows
         .into_iter()
         .filter(|(id, ..)| counts.is_empty() || counts.contains(&id.as_str()))
-        .map(|(_, offence, statutory_section, particulars, accused_person_id)| Charge { offence, statutory_section, particulars, accused_person_id })
+        .map(
+            |(_, offence, statutory_section, particulars, accused_person_id)| Charge {
+                offence,
+                statutory_section,
+                particulars,
+                accused_person_id,
+            },
+        )
         .collect())
 }
 
 async fn person_name(pool: &SqlitePool, id: &str) -> Result<Option<String>, sqlx::Error> {
-    let row: Option<(String, String)> = sqlx::query_as("SELECT last_name, first_name FROM people WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT last_name, first_name FROM people WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
     Ok(row.map(|(last, first)| name(&last, &first)))
 }
 
-async fn accused_names(pool: &SqlitePool, file_id: &str, charges: &[Charge], scoped: bool) -> Result<String, sqlx::Error> {
+async fn accused_names(
+    pool: &SqlitePool,
+    file_id: &str,
+    charges: &[Charge],
+    scoped: bool,
+) -> Result<String, sqlx::Error> {
     let mut names = Vec::new();
     if scoped {
         for c in charges {
@@ -99,16 +126,28 @@ async fn accused_names(pool: &SqlitePool, file_id: &str, charges: &[Charge], sco
         .await?;
         names = rows.into_iter().map(|(l, f)| name(&l, &f)).collect();
     }
-    Ok(if names.is_empty() { "·".to_string() } else { names.join("; ") })
+    Ok(if names.is_empty() {
+        "·".to_string()
+    } else {
+        names.join("; ")
+    })
 }
 
 /// Who signs: the decision's own decider, else the installation's prosecutor.
 async fn signatory(pool: &SqlitePool, decision: &Decision) -> Result<String, sqlx::Error> {
     let profile = prosecutor_profile::get_prosecutor_profile(pool).await?;
     Ok(match (&decision.decided_by, profile) {
-        (Some(by), Some(p)) if p.name == *by => format!("{}{}", p.name, p.rank.map(|r| format!(", {r}")).unwrap_or_default()),
+        (Some(by), Some(p)) if p.name == *by => format!(
+            "{}{}",
+            p.name,
+            p.rank.map(|r| format!(", {r}")).unwrap_or_default()
+        ),
         (Some(by), _) => by.clone(),
-        (None, Some(p)) => format!("{}{}", p.name, p.rank.map(|r| format!(", {r}")).unwrap_or_default()),
+        (None, Some(p)) => format!(
+            "{}{}",
+            p.name,
+            p.rank.map(|r| format!(", {r}")).unwrap_or_default()
+        ),
         (None, None) => String::new(),
     })
 }
@@ -116,16 +155,33 @@ async fn signatory(pool: &SqlitePool, decision: &Decision) -> Result<String, sql
 fn to_investigator(file: &ProsecutionFile, decision: &Decision) -> Block {
     Block::Fields {
         rows: vec![
-            field("To", format!("The Investigating Officer{}", file.police_station.as_ref().map(|s| format!(", {s}")).unwrap_or_default())),
+            field(
+                "To",
+                format!(
+                    "The Investigating Officer{}",
+                    file.police_station
+                        .as_ref()
+                        .map(|s| format!(", {s}"))
+                        .unwrap_or_default()
+                ),
+            ),
             field("Date", day(decision.decided_at)),
             field("Police reference", dot(&file.police_reference)),
             field("ODPP reg. no.", dot(&file.odpp_registration_number)),
-            field("Matter", format!("{} ({})", file.title, prosecution_files::reference_of(file))),
+            field(
+                "Matter",
+                format!("{} ({})", file.title, prosecution_files::reference_of(file)),
+            ),
         ],
     }
 }
 
-pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &[Decision]) -> Result<DocumentContent, sqlx::Error> {
+pub async fn build(
+    pool: &SqlitePool,
+    kind: &str,
+    file: &ProsecutionFile,
+    act: &[Decision],
+) -> Result<DocumentContent, sqlx::Error> {
     let decision = &act[0];
     let signed_by = signatory(pool, decision).await?;
     let mut blocks: Vec<Block> = Vec::new();
@@ -139,27 +195,42 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
                 field("Date", day(decision.decided_at)),
                 field("Criminal register no.", dot(&file.police_reference)),
                 field("ODPP reg. no.", dot(&file.odpp_registration_number)),
-                field("Accused", accused_names(pool, &file.id, &charges, scoped).await?),
+                field(
+                    "Accused",
+                    accused_names(pool, &file.id, &charges, scoped).await?,
+                ),
             ];
-            if let Some(case) = file.court_case_number.as_ref().filter(|c| !c.trim().is_empty()) {
+            if let Some(case) = file
+                .court_case_number
+                .as_ref()
+                .filter(|c| !c.trim().is_empty())
+            {
                 rows.push(field("Court case no.", case.clone()));
             }
             blocks.push(Block::Fields { rows });
 
             if charges.is_empty() {
-                blocks.push(Block::Note { text: "No charges recorded on this file.".to_string() });
+                blocks.push(Block::Note {
+                    text: "No charges recorded on this file.".to_string(),
+                });
             }
             for (index, charge) in charges.iter().enumerate() {
-                blocks.push(Block::Heading { text: format!("Count {}: Statement of Offence", index + 1) });
+                blocks.push(Block::Heading {
+                    text: format!("Count {}: Statement of Offence", index + 1),
+                });
                 blocks.push(Block::Paragraph {
                     text: match &charge.statutory_section {
-                        Some(section) if !section.trim().is_empty() => format!("{}, contrary to {}.", charge.offence, section),
+                        Some(section) if !section.trim().is_empty() => {
+                            format!("{}, contrary to {}.", charge.offence, section)
+                        }
                         _ => format!("{}.", charge.offence),
                     },
                 });
                 let particulars = rich_text_blocks(charge.particulars.as_deref());
                 if !particulars.is_empty() {
-                    blocks.push(Block::Heading { text: "Particulars of Offence".to_string() });
+                    blocks.push(Block::Heading {
+                        text: "Particulars of Offence".to_string(),
+                    });
                     blocks.extend(particulars);
                 }
             }
@@ -202,15 +273,27 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
                     },
                     None => label.to_string(),
                 };
-                items.push(ListItem { title: Some(title), text: instruction });
+                items.push(ListItem {
+                    title: Some(title),
+                    text: instruction,
+                });
             }
-            blocks.push(Block::List { ordered: true, items });
+            blocks.push(Block::List {
+                ordered: true,
+                items,
+            });
             let note = rich_text_blocks(decision.reasons.as_deref());
             if !note.is_empty() {
-                blocks.push(Block::Heading { text: "Note".to_string() });
+                blocks.push(Block::Heading {
+                    text: "Note".to_string(),
+                });
                 blocks.extend(note);
             }
-            blocks.push(Block::Signature { label: String::new(), name: signed_by, caption: Some("Signature, date and stamp".to_string()) });
+            blocks.push(Block::Signature {
+                label: String::new(),
+                name: signed_by,
+                caption: Some("Signature, date and stamp".to_string()),
+            });
         }
 
         DECLINE_REASONS => {
@@ -219,7 +302,9 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
 
             let charges = charges_for(pool, &file.id, act).await?;
             if !charges.is_empty() {
-                blocks.push(Block::Heading { text: "Charges declined".to_string() });
+                blocks.push(Block::Heading {
+                    text: "Charges declined".to_string(),
+                });
                 blocks.push(Block::List {
                     ordered: true,
                     items: charges
@@ -227,7 +312,9 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
                         .map(|c| ListItem {
                             title: None,
                             text: match &c.statutory_section {
-                                Some(s) if !s.trim().is_empty() => format!("{}, contrary to {}", c.offence, s),
+                                Some(s) if !s.trim().is_empty() => {
+                                    format!("{}, contrary to {}", c.offence, s)
+                                }
                                 _ => c.offence.clone(),
                             },
                         })
@@ -236,21 +323,37 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
             }
 
             if let Some(review_id) = &decision.review_id {
-                let review = charging_reviews::get_with_assessments(pool, review_id).await.ok();
+                let review = charging_reviews::get_with_assessments(pool, review_id)
+                    .await
+                    .ok();
                 if let Some(r) = review {
                     let mut lines = Vec::new();
                     let word = |o: &Option<String>| o.clone().unwrap_or_default().replace('_', " ");
                     if r.review.standard == "two_stage" {
                         if r.review.evidential_outcome.is_some() {
-                            lines.push(format!("Evidential Test: {}", word(&r.review.evidential_outcome)));
+                            lines.push(format!(
+                                "Evidential Test: {}",
+                                word(&r.review.evidential_outcome)
+                            ));
                         }
                         if r.review.public_interest_outcome.is_some() {
-                            lines.push(format!("Public Interest Test: {}", word(&r.review.public_interest_outcome)));
+                            lines.push(format!(
+                                "Public Interest Test: {}",
+                                word(&r.review.public_interest_outcome)
+                            ));
                         }
                     }
                     if !lines.is_empty() {
-                        blocks.push(Block::Heading { text: "Assessment".to_string() });
-                        blocks.push(Block::List { ordered: false, items: lines.into_iter().map(|text| ListItem { title: None, text }).collect() });
+                        blocks.push(Block::Heading {
+                            text: "Assessment".to_string(),
+                        });
+                        blocks.push(Block::List {
+                            ordered: false,
+                            items: lines
+                                .into_iter()
+                                .map(|text| ListItem { title: None, text })
+                                .collect(),
+                        });
                     }
                     let findings: Vec<ListItem> = r
                         .assessments
@@ -265,31 +368,52 @@ pub async fn build(pool: &SqlitePool, kind: &str, file: &ProsecutionFile, act: &
                                     "against" => "Against charging",
                                     _ => "Unresolved",
                                 },
-                                a.note.as_ref().map(|n| format!(". {n}")).unwrap_or_default()
+                                a.note
+                                    .as_ref()
+                                    .map(|n| format!(". {n}"))
+                                    .unwrap_or_default()
                             ),
                         })
                         .collect();
                     if !findings.is_empty() {
-                        blocks.push(Block::Heading { text: "Findings".to_string() });
-                        blocks.push(Block::List { ordered: false, items: findings });
+                        blocks.push(Block::Heading {
+                            text: "Findings".to_string(),
+                        });
+                        blocks.push(Block::List {
+                            ordered: false,
+                            items: findings,
+                        });
                     }
                 }
             }
 
-            blocks.push(Block::Heading { text: "Reasons".to_string() });
+            blocks.push(Block::Heading {
+                text: "Reasons".to_string(),
+            });
             let reasons = rich_text_blocks(decision.reasons.as_deref());
             if reasons.is_empty() {
-                blocks.push(Block::Note { text: "No reasons were recorded with this decision.".to_string() });
+                blocks.push(Block::Note {
+                    text: "No reasons were recorded with this decision.".to_string(),
+                });
             } else {
                 blocks.extend(reasons);
             }
-            blocks.push(Block::Signature { label: String::new(), name: signed_by, caption: Some("Signature, date and stamp".to_string()) });
+            blocks.push(Block::Signature {
+                label: String::new(),
+                name: signed_by,
+                caption: Some("Signature, date and stamp".to_string()),
+            });
         }
 
         _ => {}
     }
 
-    Ok(DocumentContent { office: OFFICE.to_string(), title: title_for(kind).to_string(), blocks, ..Default::default() })
+    Ok(DocumentContent {
+        office: OFFICE.to_string(),
+        title: title_for(kind).to_string(),
+        blocks,
+        ..Default::default()
+    })
 }
 
 fn direction_label(kind: &str) -> &'static str {

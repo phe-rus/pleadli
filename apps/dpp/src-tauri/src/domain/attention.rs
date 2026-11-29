@@ -108,7 +108,16 @@ pub enum Kind {
 impl Kind {
     /// The kinds that come from the file's stage, as opposed to a date or a task.
     fn is_stage(self) -> bool {
-        matches!(self, Kind::Allocate | Kind::Read | Kind::Decide | Kind::DirectorDecision | Kind::Prepare | Kind::Send | Kind::PoliceReply)
+        matches!(
+            self,
+            Kind::Allocate
+                | Kind::Read
+                | Kind::Decide
+                | Kind::DirectorDecision
+                | Kind::Prepare
+                | Kind::Send
+                | Kind::PoliceReply
+        )
     }
 }
 
@@ -247,7 +256,13 @@ pub const DEFAULT_HEARING_NOTICE_DAYS: i64 = 2;
 /// The rules. Pure: the same facts, viewer and clock always give the same
 /// answer, which is what lets every screen agree and the rules be tested
 /// without a database.
-pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms: i64, now: i64) -> Next {
+pub fn derive(
+    facts: &Facts,
+    extras: &Extras,
+    viewer: Option<&Viewer>,
+    notice_ms: i64,
+    now: i64,
+) -> Next {
     let actor = viewer.map(|v| v.actor);
     let caps = viewer.map(|v| v.caps).unwrap_or_default();
 
@@ -302,7 +317,13 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
     // administrator who only administers has none of it, whoever holds the file.
     let does_work = responsible_me && caps.review_files;
     let mut owed: Vec<Obligation> = Vec::new();
-    let stage_owed = |kind: Kind, mine: bool, due_at: Option<i64>, overdue: bool| Obligation { kind, due_at, overdue, mine, detail: None };
+    let stage_owed = |kind: Kind, mine: bool, due_at: Option<i64>, overdue: bool| Obligation {
+        kind,
+        due_at,
+        overdue,
+        mine,
+        detail: None,
+    };
 
     // Gone back to Police for further investigation. The prosecutor is waiting,
     // and chases only when the answer date they set has passed.
@@ -314,7 +335,12 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
         next.holder_name = None;
         let late = facts.reply_due.is_some_and(|d| d < now);
         next.held_by_me = does_work && facts.assigned_to.is_some();
-        owed.push(stage_owed(Kind::PoliceReply, does_work && late, facts.reply_due, late));
+        owed.push(stage_owed(
+            Kind::PoliceReply,
+            does_work && late,
+            facts.reply_due,
+            late,
+        ));
     } else {
         match stage {
             "receive" | "review" if facts.assigned_to.is_none() => {
@@ -335,12 +361,17 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
                 next.state = State::Deciding;
                 if facts.director_pending > 0 {
                     // Discontinuance and nolle prosequi are the Director's alone
-                    // (Constitution Art. 120(3)(d), Trial on Indictments Act s.135).
+                    // (Constitution Art. 120(4)(b), the text quoted in docs/dpp/DISCONTINUANCE-2026-11-29.md).
                     next.holder = Holder::Director;
                     next.holder_id = None;
                     next.holder_name = None;
                     next.held_by_me = caps.approve_director_decisions;
-                    owed.push(stage_owed(Kind::DirectorDecision, caps.approve_director_decisions, None, false));
+                    owed.push(stage_owed(
+                        Kind::DirectorDecision,
+                        caps.approve_director_decisions,
+                        None,
+                        false,
+                    ));
                 } else {
                     next.held_by_me = does_work;
                     owed.push(stage_owed(Kind::Decide, does_work, None, false));
@@ -379,15 +410,33 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
     // but is nobody's yet.
     let mut listed_later = false;
     for &h in extras.to_record.iter() {
-        owed.push(Obligation { kind: Kind::RecordHearing, due_at: Some(h), overdue: false, mine: does_work, detail: None });
+        owed.push(Obligation {
+            kind: Kind::RecordHearing,
+            due_at: Some(h),
+            overdue: false,
+            mine: does_work,
+            detail: None,
+        });
     }
     for &h in extras.hearings.iter() {
         let near = h <= now + notice_ms;
         if near {
-            owed.push(Obligation { kind: Kind::Hearing, due_at: Some(h), overdue: false, mine: does_work, detail: None });
+            owed.push(Obligation {
+                kind: Kind::Hearing,
+                due_at: Some(h),
+                overdue: false,
+                mine: does_work,
+                detail: None,
+            });
         } else if !listed_later {
             listed_later = true;
-            owed.push(Obligation { kind: Kind::Hearing, due_at: Some(h), overdue: false, mine: false, detail: None });
+            owed.push(Obligation {
+                kind: Kind::Hearing,
+                due_at: Some(h),
+                overdue: false,
+                mine: false,
+                detail: None,
+            });
         }
     }
 
@@ -402,23 +451,43 @@ pub fn derive(facts: &Facts, extras: &Extras, viewer: Option<&Viewer>, notice_ms
             }
             continue;
         }
-        owed.push(Obligation { kind: Kind::TimeLimit, due_at: l.due_at, overdue: l.overdue, mine: l.overdue && does_work, detail: Some(l.kind.clone()) });
+        owed.push(Obligation {
+            kind: Kind::TimeLimit,
+            due_at: l.due_at,
+            overdue: l.overdue,
+            mine: l.overdue && does_work,
+            detail: Some(l.kind.clone()),
+        });
     }
 
     // Tasks (including directions to Police and communication with colleagues):
     // each belongs to the person it is assigned to.
     for t in &extras.tasks {
         let mine = matches!((&t.assigned_to, actor), (Some(a), Some(x)) if a == &x.id);
-        owed.push(Obligation { kind: Kind::Task, due_at: t.due_at, overdue: t.due_at.is_some_and(|d| d < now), mine, detail: Some(t.title.clone()) });
+        owed.push(Obligation {
+            kind: Kind::Task,
+            due_at: t.due_at,
+            overdue: t.due_at.is_some_and(|d| d < now),
+            mine,
+            detail: Some(t.title.clone()),
+        });
     }
 
     // Mine first, then past due, then the nearest date; dateless stage steps
     // before dateless extras, so the stage step leads when nothing is dated.
-    owed.sort_by_key(|o| (!o.mine, !o.overdue, o.due_at.unwrap_or(i64::MAX), !o.kind.is_stage()));
+    owed.sort_by_key(|o| {
+        (
+            !o.mine,
+            !o.overdue,
+            o.due_at.unwrap_or(i64::MAX),
+            !o.kind.is_stage(),
+        )
+    });
     next.needs_me = owed.iter().any(|o| o.mine);
     let lead = owed.iter().find(|o| o.mine).or(owed.first());
     next.due_at = lead.and_then(|o| o.due_at);
-    next.overdue = owed.iter().any(|o| o.mine && o.overdue) || (!next.needs_me && owed.iter().any(|o| o.overdue));
+    next.overdue = owed.iter().any(|o| o.mine && o.overdue)
+        || (!next.needs_me && owed.iter().any(|o| o.overdue));
     next.primary = lead.cloned();
     next.obligations = owed;
     next
@@ -442,7 +511,12 @@ pub fn summarise(items: &[Next]) -> Summary {
                 s.with_several += 1;
             }
             // Counted once, under the stage step when that step is mine, else as follow-up.
-            match n.obligations.iter().find(|o| o.mine && o.kind.is_stage()).map(|o| o.kind) {
+            match n
+                .obligations
+                .iter()
+                .find(|o| o.mine && o.kind.is_stage())
+                .map(|o| o.kind)
+            {
                 Some(Kind::Allocate) => s.to_allocate += 1,
                 Some(Kind::Read) => s.to_read += 1,
                 Some(Kind::Decide | Kind::DirectorDecision) => s.to_decide += 1,
@@ -451,7 +525,11 @@ pub fn summarise(items: &[Next]) -> Summary {
             }
         } else if n.held_by_me && n.action != Action::Closed {
             s.waiting += 1;
-        } else if matches!(n.holder, Holder::Officer) && n.holder_id.is_some() && !n.held_by_me && !matches!(n.action, Action::FollowCourt | Action::AwaitPolice) {
+        } else if matches!(n.holder, Holder::Officer)
+            && n.holder_id.is_some()
+            && !n.held_by_me
+            && !matches!(n.action, Action::FollowCourt | Action::AwaitPolice)
+        {
             s.with_colleagues += 1;
         }
     }
@@ -467,18 +545,30 @@ const FACTS: &str = "SELECT f.id AS id, f.stage AS stage, f.current_status AS cu
    FROM prosecution_files f LEFT JOIN staff s ON s.id = f.assigned_to";
 
 /// Hearings, time limits and open tasks, grouped by file.
-async fn extras(pool: &SqlitePool, now: i64, only: Option<&str>) -> Result<HashMap<String, Extras>, sqlx::Error> {
+async fn extras(
+    pool: &SqlitePool,
+    now: i64,
+    only: Option<&str>,
+) -> Result<HashMap<String, Extras>, sqlx::Error> {
     let mut by_file: HashMap<String, Extras> = HashMap::new();
 
     // Only hearings nothing has been recorded about: one that has an outcome is done with.
     let hearings: Vec<(String, i64)> = sqlx::query_as("SELECT prosecution_file_id, starts_at FROM hearings WHERE outcome IS NULL ORDER BY starts_at").fetch_all(pool).await?;
     for (file, at) in hearings {
         let e = by_file.entry(file).or_default();
-        if at >= now { e.hearings.push(at) } else { e.to_record.push(at) }
+        if at >= now {
+            e.hearings.push(at)
+        } else {
+            e.to_record.push(at)
+        }
     }
 
     for c in super::clocks::clocks(pool).await? {
-        by_file.entry(c.file_id).or_default().limits.push(Limit { kind: c.kind, due_at: c.due_at, overdue: c.overdue });
+        by_file.entry(c.file_id).or_default().limits.push(Limit {
+            kind: c.kind,
+            due_at: c.due_at,
+            overdue: c.overdue,
+        });
     }
 
     // Only tasks a person has accepted (not Assist's proposals) and that are still to do.
@@ -488,7 +578,11 @@ async fn extras(pool: &SqlitePool, now: i64, only: Option<&str>) -> Result<HashM
     .fetch_all(pool)
     .await?;
     for (file, title, assigned_to, due_at) in tasks {
-        by_file.entry(file).or_default().tasks.push(TaskDue { title, assigned_to, due_at });
+        by_file.entry(file).or_default().tasks.push(TaskDue {
+            title,
+            assigned_to,
+            due_at,
+        });
     }
 
     if let Some(id) = only {
@@ -498,7 +592,10 @@ async fn extras(pool: &SqlitePool, now: i64, only: Option<&str>) -> Result<HashM
 }
 
 async fn notice_ms(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
-    let days: Option<i64> = sqlx::query_scalar("SELECT days FROM time_limits WHERE key = 'hearing_notice'").fetch_optional(pool).await?;
+    let days: Option<i64> =
+        sqlx::query_scalar("SELECT days FROM time_limits WHERE key = 'hearing_notice'")
+            .fetch_optional(pool)
+            .await?;
     Ok(days.unwrap_or(DEFAULT_HEARING_NOTICE_DAYS) * DAY_MS)
 }
 
@@ -509,12 +606,25 @@ pub async fn attention(pool: &SqlitePool, actor: Option<&Actor>) -> Result<Atten
     let by_file = extras(pool, now, None).await?;
     let notice = notice_ms(pool).await?;
     let caps = match actor {
-        Some(a) => Some(capabilities::for_actor(pool, capabilities::protection(pool).await?, a).await?),
+        Some(a) => {
+            Some(capabilities::for_actor(pool, capabilities::protection(pool).await?, a).await?)
+        }
         None => None,
     };
     let viewer = actor.zip(caps).map(|(actor, caps)| Viewer { actor, caps });
     let none = Extras::default();
-    let items: Vec<Next> = facts.iter().map(|f| derive(f, by_file.get(&f.id).unwrap_or(&none), viewer.as_ref(), notice, now)).collect();
+    let items: Vec<Next> = facts
+        .iter()
+        .map(|f| {
+            derive(
+                f,
+                by_file.get(&f.id).unwrap_or(&none),
+                viewer.as_ref(),
+                notice,
+                now,
+            )
+        })
+        .collect();
     let summary = summarise(&items);
     Ok(Attention { items, summary })
 }
@@ -530,11 +640,25 @@ mod tests {
 
     /// The seeded defaults of migration 0044, in a shared office.
     fn grants() -> HashSet<String> {
-        ["prosecutor:self_assign", "prosecutor:review_files", "clerk:register_files", "clerk:allocate_files"].iter().map(|s| s.to_string()).collect()
+        [
+            "prosecutor:self_assign",
+            "prosecutor:review_files",
+            "clerk:register_files",
+            "clerk:allocate_files",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
     }
 
     fn person(id: &str, role: &str, is_dpp: bool) -> (Actor, Set) {
-        let a = Actor { id: id.into(), name: id.into(), rank: None, role: role.into(), is_dpp };
+        let a = Actor {
+            id: id.into(),
+            name: id.into(),
+            rank: None,
+            role: role.into(),
+            is_dpp,
+        };
         let caps = capabilities::resolve(&a, Protection::Basic, &grants());
         (a, caps)
     }
@@ -554,7 +678,16 @@ mod tests {
     }
 
     fn run(f: &Facts, who: &(Actor, Set), extras: &Extras, now: i64) -> Next {
-        derive(f, extras, Some(&Viewer { actor: &who.0, caps: who.1 }), NOTICE, now)
+        derive(
+            f,
+            extras,
+            Some(&Viewer {
+                actor: &who.0,
+                caps: who.1,
+            }),
+            NOTICE,
+            now,
+        )
     }
 
     fn plain(f: &Facts, who: &(Actor, Set)) -> Next {
@@ -564,7 +697,10 @@ mod tests {
     #[test]
     fn a_declined_file_still_to_be_sent_is_a_send_not_a_decision() {
         // The contradiction this module exists to end: status says declined, stage says prepare.
-        let n = plain(&facts("prepare", "declined", Some("amy")), &person("amy", "prosecutor", false));
+        let n = plain(
+            &facts("prepare", "declined", Some("amy")),
+            &person("amy", "prosecutor", false),
+        );
         assert_eq!((n.action, n.state), (Action::Prepare, State::Preparing));
         assert!(n.needs_me && n.held_by_me);
         let s = summarise(&[n]);
@@ -575,12 +711,26 @@ mod tests {
     fn a_received_file_is_the_offices_to_give_out_and_only_those_who_may_see_it_on_their_list() {
         let f = facts("receive", "under_review", None);
         let director = plain(&f, &person("dpp", "prosecutor", true));
-        assert_eq!((director.action, director.holder, director.needs_me), (Action::Allocate, Holder::Office, true));
+        assert_eq!(
+            (director.action, director.holder, director.needs_me),
+            (Action::Allocate, Holder::Office, true)
+        );
         // An ordinary prosecutor does not give files out: it is not theirs to do, but they may take it.
         let prosecutor = plain(&f, &person("amy", "prosecutor", false));
-        assert_eq!((prosecutor.action, prosecutor.needs_me, prosecutor.held_by_me, prosecutor.can_take), (Action::Allocate, false, false, true));
+        assert_eq!(
+            (
+                prosecutor.action,
+                prosecutor.needs_me,
+                prosecutor.held_by_me,
+                prosecutor.can_take
+            ),
+            (Action::Allocate, false, false, true)
+        );
         let clerk = plain(&f, &person("cat", "clerk", false));
-        assert!(clerk.needs_me && !clerk.can_take, "a clerk gives files out but may not take them to review");
+        assert!(
+            clerk.needs_me && !clerk.can_take,
+            "a clerk gives files out but may not take them to review"
+        );
         // An administrator who only administers has neither.
         let admin = plain(&f, &person("ada", "administrator", false));
         assert!(!admin.needs_me && !admin.can_take);
@@ -589,7 +739,10 @@ mod tests {
     #[test]
     fn an_administrator_holding_a_file_does_not_need_to_work_it() {
         // A file left with someone who may not review it shows as theirs but asks nothing of them.
-        let n = plain(&facts("decide", "under_review", Some("ada")), &person("ada", "administrator", false));
+        let n = plain(
+            &facts("decide", "under_review", Some("ada")),
+            &person("ada", "administrator", false),
+        );
         assert!(!n.needs_me && !n.held_by_me);
     }
 
@@ -622,22 +775,52 @@ mod tests {
         f.reply_due = Some(NOW + DAY_MS);
         let me = person("amy", "prosecutor", false);
         let n = plain(&f, &me);
-        assert_eq!((n.action, n.state, n.holder, n.needs_me, n.overdue), (Action::AwaitPolice, State::WithPolice, Holder::Police, false, false));
+        assert_eq!(
+            (n.action, n.state, n.holder, n.needs_me, n.overdue),
+            (
+                Action::AwaitPolice,
+                State::WithPolice,
+                Holder::Police,
+                false,
+                false
+            )
+        );
         let late = run(&f, &me, &Extras::default(), NOW + 2 * DAY_MS);
         assert!(late.needs_me && late.overdue);
         // A file with Police is never also counted as waiting on a decision.
-        assert_eq!(summarise(&[n]).to_decide + summarise(&[late.clone()]).to_send, 0);
+        assert_eq!(
+            summarise(&[n]).to_decide + summarise(&[late.clone()]).to_send,
+            0
+        );
         assert_eq!(summarise(&[late]).to_follow_up, 1);
     }
 
     #[test]
     fn concluded_wins_over_every_status() {
         let mut extras = Extras::default();
-        extras.limits.push(Limit { kind: "complaint_reply".into(), due_at: Some(1), overdue: true });
+        extras.limits.push(Limit {
+            kind: "complaint_reply".into(),
+            due_at: Some(1),
+            overdue: true,
+        });
         extras.hearings.push(NOW + DAY_MS);
-        for status in ["under_review", "declined", "returned_for_investigation", "sanctioned"] {
-            let n = run(&facts("concluded", status, Some("amy")), &person("amy", "prosecutor", false), &extras, NOW);
-            assert_eq!((n.action, n.holder, n.needs_me, n.overdue), (Action::Closed, Holder::Nobody, false, false), "{status}");
+        for status in [
+            "under_review",
+            "declined",
+            "returned_for_investigation",
+            "sanctioned",
+        ] {
+            let n = run(
+                &facts("concluded", status, Some("amy")),
+                &person("amy", "prosecutor", false),
+                &extras,
+                NOW,
+            );
+            assert_eq!(
+                (n.action, n.holder, n.needs_me, n.overdue),
+                (Action::Closed, Holder::Nobody, false, false),
+                "{status}"
+            );
             assert!(n.obligations.is_empty(), "{status}");
         }
     }
@@ -652,10 +835,17 @@ mod tests {
         assert!(run(&f, &me, &e, NOW).needs_me);
         e.hearings = vec![NOW + 20 * DAY_MS];
         let far = run(&f, &me, &e, NOW);
-        assert!(!far.needs_me, "a hearing weeks away is listed but not yet owed");
+        assert!(
+            !far.needs_me,
+            "a hearing weeks away is listed but not yet owed"
+        );
         assert_eq!(far.obligations.len(), 1, "yet it is not hidden");
         // A time limit that has run out brings it back even with no hearing near.
-        e.limits.push(Limit { kind: "adjournment_review".into(), due_at: None, overdue: true });
+        e.limits.push(Limit {
+            kind: "adjournment_review".into(),
+            due_at: None,
+            overdue: true,
+        });
         assert!(run(&f, &me, &e, NOW).needs_me);
     }
 
@@ -667,26 +857,54 @@ mod tests {
         let e = Extras {
             hearings: vec![NOW + DAY_MS],
             to_record: vec![],
-            limits: vec![Limit { kind: "complaint_reply".into(), due_at: Some(NOW - DAY_MS), overdue: true }],
+            limits: vec![Limit {
+                kind: "complaint_reply".into(),
+                due_at: Some(NOW - DAY_MS),
+                overdue: true,
+            }],
             tasks: vec![
-                TaskDue { title: "Ask Ben for the exhibit list".into(), assigned_to: Some("ben".into()), due_at: Some(NOW + DAY_MS) },
-                TaskDue { title: "Call the investigating officer".into(), assigned_to: Some("amy".into()), due_at: None },
+                TaskDue {
+                    title: "Ask Ben for the exhibit list".into(),
+                    assigned_to: Some("ben".into()),
+                    due_at: Some(NOW + DAY_MS),
+                },
+                TaskDue {
+                    title: "Call the investigating officer".into(),
+                    assigned_to: Some("amy".into()),
+                    due_at: None,
+                },
             ],
         };
         let n = run(&f, &me, &e, NOW);
         assert_eq!(n.state, State::Preparing);
         let kinds: Vec<(Kind, bool)> = n.obligations.iter().map(|o| (o.kind, o.mine)).collect();
-        assert!(kinds.contains(&(Kind::Prepare, true)) && kinds.contains(&(Kind::Hearing, true)) && kinds.contains(&(Kind::TimeLimit, true)));
-        assert!(kinds.contains(&(Kind::Task, true)) && kinds.contains(&(Kind::Task, false)), "my task and Ben's task are separate lines");
+        assert!(
+            kinds.contains(&(Kind::Prepare, true))
+                && kinds.contains(&(Kind::Hearing, true))
+                && kinds.contains(&(Kind::TimeLimit, true))
+        );
+        assert!(
+            kinds.contains(&(Kind::Task, true)) && kinds.contains(&(Kind::Task, false)),
+            "my task and Ben's task are separate lines"
+        );
         // The most urgent of mine leads: the overdue time limit, not the paper.
         assert_eq!(n.primary.as_ref().map(|o| o.kind), Some(Kind::TimeLimit));
         assert!(n.overdue);
         let s = summarise(&[n]);
-        assert_eq!((s.total, s.to_send, s.with_several, s.overdue), (1, 1, 1, 1), "one file, counted once, flagged as having several");
+        assert_eq!(
+            (s.total, s.to_send, s.with_several, s.overdue),
+            (1, 1, 1, 1),
+            "one file, counted once, flagged as having several"
+        );
 
         // Ben sees the same file as the one holding nothing: his task is his, the rest is Amy's.
         let ben = run(&f, &person("ben", "prosecutor", false), &e, NOW);
-        let mine: Vec<Kind> = ben.obligations.iter().filter(|o| o.mine).map(|o| o.kind).collect();
+        let mine: Vec<Kind> = ben
+            .obligations
+            .iter()
+            .filter(|o| o.mine)
+            .map(|o| o.kind)
+            .collect();
         assert_eq!(mine, vec![Kind::Task]);
         assert!(ben.needs_me && !ben.held_by_me);
         assert_eq!(summarise(&[ben]).to_follow_up, 1);
@@ -698,7 +916,10 @@ mod tests {
         let mut e = Extras::default();
         e.hearings = vec![NOW + DAY_MS];
         let n = run(&facts("handover", "sanctioned", Some("amy")), &me, &e, NOW);
-        assert!(n.obligations.iter().any(|o| o.kind == Kind::Hearing && o.mine));
+        assert!(n
+            .obligations
+            .iter()
+            .any(|o| o.kind == Kind::Hearing && o.mine));
         assert_eq!(n.state, State::Sending);
     }
 
@@ -706,24 +927,66 @@ mod tests {
     fn the_hearing_notice_is_the_offices_to_set_not_fixed_in_the_rules() {
         let me = person("amy", "prosecutor", false);
         let f = facts("follow_up", "sanctioned", Some("amy"));
-        let e = Extras { hearings: vec![NOW + 5 * DAY_MS], ..Default::default() };
-        assert!(!derive(&f, &e, Some(&Viewer { actor: &me.0, caps: me.1 }), 2 * DAY_MS, NOW).needs_me);
-        assert!(derive(&f, &e, Some(&Viewer { actor: &me.0, caps: me.1 }), 7 * DAY_MS, NOW).needs_me);
+        let e = Extras {
+            hearings: vec![NOW + 5 * DAY_MS],
+            ..Default::default()
+        };
+        assert!(
+            !derive(
+                &f,
+                &e,
+                Some(&Viewer {
+                    actor: &me.0,
+                    caps: me.1
+                }),
+                2 * DAY_MS,
+                NOW
+            )
+            .needs_me
+        );
+        assert!(
+            derive(
+                &f,
+                &e,
+                Some(&Viewer {
+                    actor: &me.0,
+                    caps: me.1
+                }),
+                7 * DAY_MS,
+                NOW
+            )
+            .needs_me
+        );
     }
 
     #[test]
     fn unassigned_work_past_the_allocation_stage_is_whoever_may_review_signed_in() {
         // A solo office decides without ever giving the file out.
-        let n = plain(&facts("decide", "under_review", None), &person("dpp", "prosecutor", true));
-        assert_eq!((n.action, n.needs_me, n.held_by_me), (Action::Decide, true, true));
+        let n = plain(
+            &facts("decide", "under_review", None),
+            &person("dpp", "prosecutor", true),
+        );
+        assert_eq!(
+            (n.action, n.needs_me, n.held_by_me),
+            (Action::Decide, true, true)
+        );
         // A clerk signed in does not take it over.
-        let clerk = plain(&facts("decide", "under_review", None), &person("cat", "clerk", false));
+        let clerk = plain(
+            &facts("decide", "under_review", None),
+            &person("cat", "clerk", false),
+        );
         assert_eq!((clerk.needs_me, clerk.held_by_me), (false, false));
     }
 
     #[test]
     fn nobody_signed_in_means_nothing_is_mine() {
-        let n = derive(&facts("decide", "under_review", None), &Extras::default(), None, NOTICE, NOW);
+        let n = derive(
+            &facts("decide", "under_review", None),
+            &Extras::default(),
+            None,
+            NOTICE,
+            NOW,
+        );
         assert!(!n.needs_me && !n.held_by_me);
     }
 
@@ -745,13 +1008,51 @@ mod tests {
             r.id = format!("f{i}");
         }
         // The court file also has a hearing tomorrow.
-        let court = Extras { hearings: vec![NOW + DAY_MS], ..Default::default() };
+        let court = Extras {
+            hearings: vec![NOW + DAY_MS],
+            ..Default::default()
+        };
         let quiet = Extras::default();
-        let items: Vec<Next> = rows.iter().map(|f| run(f, &me, if f.stage == "follow_up" { &court } else { &quiet }, NOW)).collect();
+        let items: Vec<Next> = rows
+            .iter()
+            .map(|f| {
+                run(
+                    f,
+                    &me,
+                    if f.stage == "follow_up" {
+                        &court
+                    } else {
+                        &quiet
+                    },
+                    NOW,
+                )
+            })
+            .collect();
         let s = summarise(&items);
-        assert_eq!(s.total, s.to_allocate + s.to_read + s.to_decide + s.to_send + s.to_follow_up);
-        assert_eq!((s.to_read, s.to_decide, s.to_send, s.to_allocate, s.to_follow_up), (1, 1, 2, 0, 1));
-        assert_eq!((s.in_court, s.with_police, s.unallocated, s.with_colleagues, s.waiting), (1, 1, 1, 1, 1));
+        assert_eq!(
+            s.total,
+            s.to_allocate + s.to_read + s.to_decide + s.to_send + s.to_follow_up
+        );
+        assert_eq!(
+            (
+                s.to_read,
+                s.to_decide,
+                s.to_send,
+                s.to_allocate,
+                s.to_follow_up
+            ),
+            (1, 1, 2, 0, 1)
+        );
+        assert_eq!(
+            (
+                s.in_court,
+                s.with_police,
+                s.unallocated,
+                s.with_colleagues,
+                s.waiting
+            ),
+            (1, 1, 1, 1, 1)
+        );
     }
 
     #[test]
@@ -759,7 +1060,10 @@ mod tests {
         // Status says declined but the stage was never advanced from decide.
         let mut x = facts("decide", "declined", Some("amy"));
         x.decided = true;
-        assert_eq!(plain(&x, &person("amy", "prosecutor", false)).action, Action::Prepare);
+        assert_eq!(
+            plain(&x, &person("amy", "prosecutor", false)).action,
+            Action::Prepare
+        );
     }
 
     #[test]
@@ -777,7 +1081,11 @@ mod tests {
 pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>, sqlx::Error> {
     let now = chrono::Utc::now().timestamp_millis();
     let sql = format!("{FACTS} WHERE f.id = ?1");
-    let Some(facts) = sqlx::query_as::<_, Facts>(sqlx::AssertSqlSafe(sql)).bind(file_id).fetch_optional(pool).await? else {
+    let Some(facts) = sqlx::query_as::<_, Facts>(sqlx::AssertSqlSafe(sql))
+        .bind(file_id)
+        .fetch_optional(pool)
+        .await?
+    else {
         return Ok(None);
     };
     let mut by_file = extras(pool, now, Some(file_id)).await?;
@@ -795,7 +1103,9 @@ pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>
     };
     let who = match n.holder {
         Holder::Office => "the office".to_string(),
-        Holder::Officer => n.holder_name.unwrap_or_else(|| "the prosecutor".to_string()),
+        Holder::Officer => n
+            .holder_name
+            .unwrap_or_else(|| "the prosecutor".to_string()),
         Holder::Director => "the Director of Public Prosecutions".to_string(),
         Holder::Police => "Police".to_string(),
         Holder::Nobody => "no one".to_string(),
@@ -814,6 +1124,10 @@ pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>
             also.push(word);
         }
     }
-    let extra = if also.is_empty() { String::new() } else { format!(" Also: {}.", also.join(", ")) };
+    let extra = if also.is_empty() {
+        String::new()
+    } else {
+        format!(" Also: {}.", also.join(", "))
+    };
     Ok(Some(format!("{what}; it waits on {who}.{extra}")))
 }

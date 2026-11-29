@@ -25,10 +25,19 @@ pub struct CheckInput {
 }
 
 pub async fn list(pool: &SqlitePool, file_id: &str) -> Result<Vec<Check>, sqlx::Error> {
-    sqlx::query_as("SELECT item, done, page FROM proving_checks WHERE prosecution_file_id = ? ORDER BY rowid").bind(file_id).fetch_all(pool).await
+    sqlx::query_as(
+        "SELECT item, done, page FROM proving_checks WHERE prosecution_file_id = ? ORDER BY rowid",
+    )
+    .bind(file_id)
+    .fetch_all(pool)
+    .await
 }
 
-pub async fn set(pool: &SqlitePool, input: CheckInput, actor: Option<&str>) -> Result<Vec<Check>, sqlx::Error> {
+pub async fn set(
+    pool: &SqlitePool,
+    input: CheckInput,
+    actor: Option<&str>,
+) -> Result<Vec<Check>, sqlx::Error> {
     sqlx::query(
         "INSERT INTO proving_checks (prosecution_file_id, item, done, page, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(prosecution_file_id, item) DO UPDATE SET done = excluded.done, page = excluded.page, updated_by = excluded.updated_by, updated_at = excluded.updated_at",

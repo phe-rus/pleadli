@@ -47,7 +47,11 @@ pub async fn list(pool: &SqlitePool, file_id: &str) -> Result<Vec<LinkedFile>, s
     .await
 }
 
-pub async fn link(pool: &SqlitePool, file_id: &str, input: LinkInput) -> Result<Vec<LinkedFile>, DomainError> {
+pub async fn link(
+    pool: &SqlitePool,
+    file_id: &str,
+    input: LinkInput,
+) -> Result<Vec<LinkedFile>, DomainError> {
     if !RELATIONS.contains(&input.relation.as_str()) {
         return invalid("Unknown way of linking files.");
     }
@@ -72,18 +76,23 @@ pub async fn link(pool: &SqlitePool, file_id: &str, input: LinkInput) -> Result<
     if already > 0 {
         return invalid("These two files are already linked.");
     }
-    sqlx::query("INSERT INTO file_links (id, file_id, linked_file_id, relation) VALUES (?, ?, ?, ?)")
-        .bind(Uuid::new_v4().to_string())
-        .bind(file_id)
-        .bind(&input.linked_file_id)
-        .bind(&input.relation)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO file_links (id, file_id, linked_file_id, relation) VALUES (?, ?, ?, ?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(file_id)
+    .bind(&input.linked_file_id)
+    .bind(&input.relation)
+    .execute(pool)
+    .await?;
     Ok(list(pool, file_id).await?)
 }
 
 pub async fn unlink(pool: &SqlitePool, link_id: &str) -> Result<(), DomainError> {
-    let done = sqlx::query("DELETE FROM file_links WHERE id = ?").bind(link_id).execute(pool).await?;
+    let done = sqlx::query("DELETE FROM file_links WHERE id = ?")
+        .bind(link_id)
+        .execute(pool)
+        .await?;
     if done.rows_affected() == 0 {
         return Err(DomainError::NotFound("Link not found.".to_string()));
     }

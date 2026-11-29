@@ -12,16 +12,44 @@ use uuid::Uuid;
 
 use super::ai::{self, Part};
 use super::assist::{self, CountryContext};
-use super::charging_reviews::{self, AssessmentInput, OutcomeInput, StartReviewInput, EVIDENTIAL, PUBLIC_INTEREST};
+use super::charging_reviews::{
+    self, AssessmentInput, OutcomeInput, StartReviewInput, EVIDENTIAL, PUBLIC_INTEREST,
+};
 use super::decisions::{self, CreateDecisionInput};
 use super::directions::{self, DirectionInput};
 use super::error::{invalid, DomainError};
 use super::review_notes::{self, CreateReviewNoteInput};
 use super::{document_builder, documents, file_items, interchange, laws, tasks};
 
-pub const STAGES: &[&str] = &["receive", "review", "decide", "prepare", "handover", "follow_up", "concluded"];
-const OUTCOMES: &[&str] = &["convicted", "acquitted", "withdrawn", "declined", "diverted", "returned_not_resubmitted", "other"];
-const METHODS: &[&str] = &["connection", "email", "print", "collection", "download", "other"];
+pub const STAGES: &[&str] = &[
+    "receive",
+    "review",
+    "decide",
+    "prepare",
+    "handover",
+    "follow_up",
+    "concluded",
+];
+const OUTCOMES: &[&str] = &[
+    "convicted",
+    "convicted_on_plea",
+    "acquitted",
+    "discontinued",
+    "nolle_prosequi",
+    "withdrawn",
+    "declined",
+    "diverted",
+    "returned_not_resubmitted",
+    "other",
+];
+const METHODS: &[&str] = &[
+    "connection",
+    "email",
+    "print",
+    "collection",
+    "download",
+    "other",
+];
 const DAY: i64 = 86_400_000;
 
 fn now() -> i64 {
@@ -61,34 +89,69 @@ pub struct Proposal {
 }
 
 async fn file_stage(pool: &SqlitePool, file_id: &str) -> Result<String, DomainError> {
-    Ok(sqlx::query_scalar("SELECT stage FROM prosecution_files WHERE id = ?").bind(file_id).fetch_one(pool).await?)
+    Ok(
+        sqlx::query_scalar("SELECT stage FROM prosecution_files WHERE id = ?")
+            .bind(file_id)
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
-pub async fn set_stage(pool: &SqlitePool, file_id: &str, stage: &str, actor: Option<&str>) -> Result<(), DomainError> {
+pub async fn set_stage(
+    pool: &SqlitePool,
+    file_id: &str,
+    stage: &str,
+    actor: Option<&str>,
+) -> Result<(), DomainError> {
     if !STAGES.contains(&stage) {
         return invalid("That is not a stage.");
     }
-    let found = sqlx::query("UPDATE prosecution_files SET stage = ?, stage_changed_at = ? WHERE id = ?")
-        .bind(stage)
-        .bind(now())
-        .bind(file_id)
-        .execute(pool)
-        .await?
-        .rows_affected();
+    let found =
+        sqlx::query("UPDATE prosecution_files SET stage = ?, stage_changed_at = ? WHERE id = ?")
+            .bind(stage)
+            .bind(now())
+            .bind(file_id)
+            .execute(pool)
+            .await?
+            .rows_affected();
     if found == 0 {
         return Err(DomainError::NotFound("File not found.".into()));
     }
-    let _ = super::audit::log(pool, super::audit::Entry::new("stage_changed").subject("prosecution_file", file_id).detail(format!("{stage} by {}", actor.unwrap_or("someone")))).await;
+    let _ = super::audit::log(
+        pool,
+        super::audit::Entry::new("stage_changed")
+            .subject("prosecution_file", file_id)
+            .detail(format!("{stage} by {}", actor.unwrap_or("someone"))),
+    )
+    .await;
     Ok(())
 }
 
 pub async fn latest(pool: &SqlitePool, file_id: &str) -> Result<Vec<Proposal>, DomainError> {
-    Ok(sqlx::query_as("SELECT * FROM proposals WHERE prosecution_file_id = ? ORDER BY created_at DESC LIMIT 20").bind(file_id).fetch_all(pool).await?)
+    Ok(sqlx::query_as(
+        "SELECT * FROM proposals WHERE prosecution_file_id = ? ORDER BY created_at DESC LIMIT 20",
+    )
+    .bind(file_id)
+    .fetch_all(pool)
+    .await?)
 }
 
-async fn store(pool: &SqlitePool, file_id: &str, stage: &str, body: Value, model: &str, actor: Option<&str>) -> Result<Proposal, DomainError> {
+async fn store(
+    pool: &SqlitePool,
+    file_id: &str,
+    stage: &str,
+    body: Value,
+    model: &str,
+    actor: Option<&str>,
+) -> Result<Proposal, DomainError> {
     // A newer proposal replaces an unanswered one for the same stage.
-    sqlx::query("DELETE FROM proposals WHERE prosecution_file_id = ? AND stage = ? AND status = 'proposed'").bind(file_id).bind(stage).execute(pool).await?;
+    sqlx::query(
+        "DELETE FROM proposals WHERE prosecution_file_id = ? AND stage = ? AND status = 'proposed'",
+    )
+    .bind(file_id)
+    .bind(stage)
+    .execute(pool)
+    .await?;
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO proposals (id, prosecution_file_id, stage, body, model, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(&id)
@@ -100,17 +163,30 @@ async fn store(pool: &SqlitePool, file_id: &str, stage: &str, body: Value, model
         .bind(now())
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM proposals WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM proposals WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?)
 }
 
 // ---------------------------------------------------------------- context
 
 /// The words a file's offences are known by, for finding law and precedent.
 async fn offence_words(pool: &SqlitePool, file_id: &str) -> Result<Vec<String>, sqlx::Error> {
-    let mut text: Vec<String> = sqlx::query_scalar("SELECT offence FROM charges WHERE prosecution_file_id = ?").bind(file_id).fetch_all(pool).await?;
-    let title: String = sqlx::query_scalar("SELECT title FROM prosecution_files WHERE id = ?").bind(file_id).fetch_one(pool).await?;
+    let mut text: Vec<String> =
+        sqlx::query_scalar("SELECT offence FROM charges WHERE prosecution_file_id = ?")
+            .bind(file_id)
+            .fetch_all(pool)
+            .await?;
+    let title: String = sqlx::query_scalar("SELECT title FROM prosecution_files WHERE id = ?")
+        .bind(file_id)
+        .fetch_one(pool)
+        .await?;
     text.push(title);
-    const STOP: &[&str] = &["the", "and", "with", "of", "a", "v.", "vs", "state", "uganda", "contrary", "section", "sections", "act", "code", "penal", "for", "from", "des", "les", "par"];
+    const STOP: &[&str] = &[
+        "the", "and", "with", "of", "a", "v.", "vs", "state", "uganda", "contrary", "section",
+        "sections", "act", "code", "penal", "for", "from", "des", "les", "par",
+    ];
     let mut words: Vec<String> = text
         .join(" ")
         .split(|c: char| !c.is_alphanumeric())
@@ -124,7 +200,11 @@ async fn offence_words(pool: &SqlitePool, file_id: &str) -> Result<Vec<String>, 
 
 /// How this office handled similar offences before, and where prosecutors
 /// changed or refused what Assist proposed.
-async fn office_history(pool: &SqlitePool, file_id: &str, words: &[String]) -> Result<String, sqlx::Error> {
+async fn office_history(
+    pool: &SqlitePool,
+    file_id: &str,
+    words: &[String],
+) -> Result<String, sqlx::Error> {
     let mut out = String::new();
     for w in words.iter().take(4) {
         let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
@@ -145,7 +225,10 @@ async fn office_history(pool: &SqlitePool, file_id: &str, words: &[String]) -> R
     if !feedback.is_empty() {
         out.push_str("\nHow prosecutors here answered earlier proposals:\n");
         for (stage, status, note) in feedback {
-            out.push_str(&format!("- {stage}: {status}{}\n", note.map(|n| format!(" ({n})")).unwrap_or_default()));
+            out.push_str(&format!(
+                "- {stage}: {status}{}\n",
+                note.map(|n| format!(" ({n})")).unwrap_or_default()
+            ));
         }
     }
     Ok(out)
@@ -153,7 +236,11 @@ async fn office_history(pool: &SqlitePool, file_id: &str, words: &[String]) -> R
 
 /// Everything Assist is told for one file: the platform, the country, the law
 /// text that bears on it, the office's history, and the file itself.
-pub async fn full_context(pool: &SqlitePool, file_id: &str, country: &CountryContext) -> Result<(String, String), DomainError> {
+pub async fn full_context(
+    pool: &SqlitePool,
+    file_id: &str,
+    country: &CountryContext,
+) -> Result<(String, String), DomainError> {
     let words = offence_words(pool, file_id).await?;
     let law = laws::excerpts(pool, &country.code, &words, 14_000).await?;
     let history = office_history(pool, file_id, &words).await?;
@@ -171,7 +258,9 @@ pub async fn full_context(pool: &SqlitePool, file_id: &str, country: &CountryCon
     // The same answer the screens show, so Assist never describes a position the
     // prosecutor is not looking at. It only describes: the decision stays theirs.
     if let Some(line) = super::attention::describe(pool, file_id).await? {
-        file = format!("WHERE THE FILE STANDS (set by the office's records, not by you): {line}\n\n{file}");
+        file = format!(
+            "WHERE THE FILE STANDS (set by the office's records, not by you): {line}\n\n{file}"
+        );
     }
     Ok((system, file))
 }
@@ -243,7 +332,13 @@ fn conclude_schema() -> Value {
 }
 
 /// Prepares the proposal for the stage a file is in (or the one asked for).
-pub async fn propose(pool: &SqlitePool, file_id: &str, stage: Option<&str>, country: &CountryContext, actor: Option<&str>) -> Result<Proposal, DomainError> {
+pub async fn propose(
+    pool: &SqlitePool,
+    file_id: &str,
+    stage: Option<&str>,
+    country: &CountryContext,
+    actor: Option<&str>,
+) -> Result<Proposal, DomainError> {
     let stage = match stage {
         Some(s) => s.to_string(),
         None => file_stage(pool, file_id).await?,
@@ -256,9 +351,21 @@ pub async fn propose(pool: &SqlitePool, file_id: &str, stage: Option<&str>, coun
     match stage.as_str() {
         "receive" => {
             let items = file_items::list(pool, file_id).await?;
-            let unchecked = items.iter().filter(|i| i.source == "assist" && i.confirmed_at.is_none()).count();
-            let people: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prosecution_file_people WHERE prosecution_file_id = ?").bind(file_id).fetch_one(pool).await?;
-            let charges: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM charges WHERE prosecution_file_id = ?").bind(file_id).fetch_one(pool).await?;
+            let unchecked = items
+                .iter()
+                .filter(|i| i.source == "assist" && i.confirmed_at.is_none())
+                .count();
+            let people: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM prosecution_file_people WHERE prosecution_file_id = ?",
+            )
+            .bind(file_id)
+            .fetch_one(pool)
+            .await?;
+            let charges: i64 =
+                sqlx::query_scalar("SELECT COUNT(*) FROM charges WHERE prosecution_file_id = ?")
+                    .bind(file_id)
+                    .fetch_one(pool)
+                    .await?;
             let body = json!({ "documents": items.len(), "unchecked": unchecked, "people": people, "charges": charges });
             return store(pool, file_id, &stage, body, "record", actor).await;
         }
@@ -266,7 +373,9 @@ pub async fn propose(pool: &SqlitePool, file_id: &str, stage: Option<&str>, coun
             let last: Option<(String, String)> = sqlx::query_as("SELECT id, decision_type FROM decisions WHERE prosecution_file_id = ? ORDER BY decided_at DESC LIMIT 1").bind(file_id).fetch_optional(pool).await?;
             let body = match last {
                 Some((id, kind)) => match document_builder::kind_for(&kind) {
-                    Some(doc) => json!({ "decisionId": id, "decision": kind, "document": doc, "title": document_builder::title_for(doc) }),
+                    Some(doc) => {
+                        json!({ "decisionId": id, "decision": kind, "document": doc, "title": document_builder::title_for(doc) })
+                    }
                     None => json!({ "decisionId": id, "decision": kind, "document": Value::Null }),
                 },
                 None => json!({ "decisionId": Value::Null }),
@@ -290,20 +399,49 @@ pub async fn propose(pool: &SqlitePool, file_id: &str, stage: Option<&str>, coun
         _ => ("Propose how this file concludes: the outcome and a closing note.".to_string(), conclude_schema()),
     };
     // The language is repeated last: models otherwise drift back to English.
-    let lang = if country.language.is_empty() { "English".to_string() } else { country.language.clone() };
+    let lang = if country.language.is_empty() {
+        "English".to_string()
+    } else {
+        country.language.clone()
+    };
     let ask = format!("{ask}\nCheck every date against the time limits given for this country.\nWrite every text field in {lang}.");
     let aliases = assist::aliases_for(pool, &e, Some(file_id)).await?;
-    match ai::generate_json(&e, &aliases.hide(&system), &[Part::Text(aliases.hide(&format!("{ask}\n\n{file}")))], &schema).await {
+    match ai::generate_json(
+        &e,
+        &aliases.hide(&system),
+        &[Part::Text(aliases.hide(&format!("{ask}\n\n{file}")))],
+        &schema,
+    )
+    .await
+    {
         Ok((mut body, model)) => {
             aliases.show_value(&mut body);
             if stage == "review" {
                 hold_disputed_elements(&mut body);
             }
-            assist::log(pool, Some(file_id), &format!("propose_{stage}"), &model, actor, true, "").await;
+            assist::log(
+                pool,
+                Some(file_id),
+                &format!("propose_{stage}"),
+                &model,
+                actor,
+                true,
+                "",
+            )
+            .await;
             store(pool, file_id, &stage, body, &model, actor).await
         }
         Err(err) => {
-            assist::log(pool, Some(file_id), &format!("propose_{stage}"), &e.provider, actor, false, &err.to_string()).await;
+            assist::log(
+                pool,
+                Some(file_id),
+                &format!("propose_{stage}"),
+                &e.provider,
+                actor,
+                false,
+                &err.to_string(),
+            )
+            .await;
             Err(err)
         }
     }
@@ -316,7 +454,10 @@ fn hold_disputed_elements(body: &mut Value) {
     let mut open = false;
     if let Some(list) = body.get_mut("elements").and_then(Value::as_array_mut) {
         for e in list {
-            let disputed = e.get("against").and_then(Value::as_str).is_some_and(|a| !a.trim().is_empty());
+            let disputed = e
+                .get("against")
+                .and_then(Value::as_str)
+                .is_some_and(|a| !a.trim().is_empty());
             if disputed && e.get("status").and_then(Value::as_str) == Some("shown") {
                 e["status"] = Value::String("unclear".into());
             }
@@ -329,7 +470,17 @@ fn hold_disputed_elements(body: &mut Value) {
     // often just not assessed.
     for (outcome, findings, extra) in [("evidentialOutcome", "evidential", open)] {
         let unsettled = extra
-            || body.get(findings).and_then(Value::as_array).is_some_and(|list| list.iter().any(|f| matches!(f.get("finding").and_then(Value::as_str), Some("unresolved") | Some("against"))));
+            || body
+                .get(findings)
+                .and_then(Value::as_array)
+                .is_some_and(|list| {
+                    list.iter().any(|f| {
+                        matches!(
+                            f.get("finding").and_then(Value::as_str),
+                            Some("unresolved") | Some("against")
+                        )
+                    })
+                });
         if unsettled && body.get(outcome).and_then(Value::as_str) == Some("passed") {
             body[outcome] = Value::String("unresolved".into());
         }
@@ -366,14 +517,27 @@ fn next_of(stage: &str) -> &'static str {
     }
 }
 
-pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id: &str, input: AnswerInput, actor: &str) -> Result<Answered, DomainError> {
+pub async fn answer(
+    pool: &SqlitePool,
+    vault_root: &std::path::Path,
+    proposal_id: &str,
+    input: AnswerInput,
+    actor: &str,
+) -> Result<Answered, DomainError> {
     let _ = vault_root;
-    let p: Proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?").bind(proposal_id).fetch_one(pool).await?;
+    let p: Proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?")
+        .bind(proposal_id)
+        .fetch_one(pool)
+        .await?;
     if p.status != "proposed" {
         return invalid("This proposal has already been answered.");
     }
     let file_id = p.prosecution_file_id.clone();
-    let note = input.note.clone().map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let note = input
+        .note
+        .clone()
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty());
 
     if input.answer == "reject" {
         sqlx::query("UPDATE proposals SET status = 'rejected', response_note = ?, decided_by = ?, decided_at = ? WHERE id = ?")
@@ -383,8 +547,14 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
             .bind(proposal_id)
             .execute(pool)
             .await?;
-        let proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?").bind(proposal_id).fetch_one(pool).await?;
-        return Ok(Answered { proposal, stage: file_stage(pool, &file_id).await? });
+        let proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?")
+            .bind(proposal_id)
+            .fetch_one(pool)
+            .await?;
+        return Ok(Answered {
+            proposal,
+            stage: file_stage(pool, &file_id).await?,
+        });
     }
     if input.answer != "accept" {
         return invalid("Accept or reject.");
@@ -410,7 +580,12 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
                     .cloned()
                     .unwrap_or_default()
                     .iter()
-                    .map(|d| DirectionInput { kind: d["kind"].as_str().unwrap_or("other").to_string(), instruction: d["instruction"].as_str().unwrap_or("").to_string(), person_id: None, due_at: None })
+                    .map(|d| DirectionInput {
+                        kind: d["kind"].as_str().unwrap_or("other").to_string(),
+                        instruction: d["instruction"].as_str().unwrap_or("").to_string(),
+                        person_id: None,
+                        due_at: None,
+                    })
                     .filter(|d| !d.instruction.trim().is_empty())
                     .collect()
             } else {
@@ -434,12 +609,17 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
             .await?;
         }
         "prepare" => {
-            if let (Some(decision_id), false) = (body["decisionId"].as_str(), body["document"].is_null()) {
+            if let (Some(decision_id), false) =
+                (body["decisionId"].as_str(), body["document"].is_null())
+            {
                 documents::prepare(pool, decision_id).await?;
             }
         }
         "handover" => {
-            let method = body["method"].as_str().filter(|m| METHODS.contains(m)).unwrap_or("other");
+            let method = body["method"]
+                .as_str()
+                .filter(|m| METHODS.contains(m))
+                .unwrap_or("other");
             let recipient = body["recipient"].as_str().unwrap_or("").trim();
             if recipient.is_empty() {
                 return invalid("Say who receives the file.");
@@ -469,7 +649,14 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
                         prosecution_file_id: Some(file_id.clone()),
                         title: format!("Check for an answer from {recipient}"),
                         note: None,
-                        status: Some(if method == "connection" || recipient.to_lowercase().contains("police") { "waiting_police".into() } else { "todo".into() }),
+                        status: Some(
+                            if method == "connection" || recipient.to_lowercase().contains("police")
+                            {
+                                "waiting_police".into()
+                            } else {
+                                "todo".into()
+                            },
+                        ),
                         due_at: Some(now() + reply_days * DAY),
                         assigned_to: None,
                         proposed: false,
@@ -495,7 +682,11 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
                             "court" => "waiting_court".into(),
                             _ => "todo".into(),
                         }),
-                        due_at: if days > 0 { Some(now() + days * DAY) } else { None },
+                        due_at: if days > 0 {
+                            Some(now() + days * DAY)
+                        } else {
+                            None
+                        },
                         assigned_to: None,
                         proposed: false,
                         source: Some("assist".into()),
@@ -505,11 +696,23 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
                 .await?;
             }
             // Follow-up continues until the file is concluded, unless nothing more is expected.
-            next = if body["readyToConclude"].as_bool() == Some(true) { "concluded".into() } else { "follow_up".into() };
+            next = if body["readyToConclude"].as_bool() == Some(true) {
+                "concluded".into()
+            } else {
+                "follow_up".into()
+            };
         }
         "concluded" => {
-            let outcome = body["outcome"].as_str().filter(|o| OUTCOMES.contains(o)).unwrap_or("other");
-            sqlx::query("UPDATE prosecution_files SET outcome = ?, concluded_at = ? WHERE id = ?").bind(outcome).bind(now()).bind(&file_id).execute(pool).await?;
+            let outcome = body["outcome"]
+                .as_str()
+                .filter(|o| OUTCOMES.contains(o))
+                .unwrap_or("other");
+            sqlx::query("UPDATE prosecution_files SET outcome = ?, concluded_at = ? WHERE id = ?")
+                .bind(outcome)
+                .bind(now())
+                .bind(&file_id)
+                .execute(pool)
+                .await?;
             // A closed file leaves nothing waiting on the board.
             sqlx::query("UPDATE tasks SET status = 'done', done_at = ?, updated_at = ? WHERE prosecution_file_id = ? AND status != 'done'")
                 .bind(now())
@@ -518,7 +721,17 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
                 .execute(pool)
                 .await?;
             if let Some(n) = body["note"].as_str().filter(|n| !n.trim().is_empty()) {
-                review_notes::create_review_note(pool, CreateReviewNoteInput { prosecution_file_id: file_id.clone(), statement_id: None, evidence_item_id: None, author: Some(actor.to_string()), note: Some(format!("Closing note: {n}")) }).await?;
+                review_notes::create_review_note(
+                    pool,
+                    CreateReviewNoteInput {
+                        prosecution_file_id: file_id.clone(),
+                        statement_id: None,
+                        evidence_item_id: None,
+                        author: Some(actor.to_string()),
+                        note: Some(format!("Closing note: {n}")),
+                    },
+                )
+                .await?;
             }
             next = "concluded".into();
         }
@@ -537,38 +750,106 @@ pub async fn answer(pool: &SqlitePool, vault_root: &std::path::Path, proposal_id
     if next != p.stage || p.stage == "concluded" {
         set_stage(pool, &file_id, &next, Some(actor)).await?;
     }
-    let proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?").bind(proposal_id).fetch_one(pool).await?;
-    Ok(Answered { proposal, stage: next })
+    let proposal = sqlx::query_as("SELECT * FROM proposals WHERE id = ?")
+        .bind(proposal_id)
+        .fetch_one(pool)
+        .await?;
+    Ok(Answered {
+        proposal,
+        stage: next,
+    })
 }
 
 /// Accepting a review: the charging review with a finding for each criterion
 /// and its outcomes, and the summary as a review note.
-async fn accept_review(pool: &SqlitePool, file_id: &str, body: &Value, actor: &str) -> Result<(), DomainError> {
+async fn accept_review(
+    pool: &SqlitePool,
+    file_id: &str,
+    body: &Value,
+    actor: &str,
+) -> Result<(), DomainError> {
     let open: Option<String> = sqlx::query_scalar("SELECT id FROM charging_reviews WHERE prosecution_file_id = ? AND concluded_at IS NULL ORDER BY started_at DESC LIMIT 1")
         .bind(file_id)
         .fetch_optional(pool)
         .await?;
     let review_id = match open {
         Some(id) => id,
-        None => charging_reviews::start_review(pool, StartReviewInput { prosecution_file_id: file_id.to_string(), standard: "two_stage".into(), reopens_decision_id: None, reopen_reason: None }).await?.review.id,
+        None => {
+            charging_reviews::start_review(
+                pool,
+                StartReviewInput {
+                    prosecution_file_id: file_id.to_string(),
+                    standard: "two_stage".into(),
+                    reopens_decision_id: None,
+                    reopen_reason: None,
+                },
+            )
+            .await?
+            .review
+            .id
+        }
     };
     for key in ["evidential", "publicInterest"] {
         for f in body[key].as_array().cloned().unwrap_or_default() {
-            let (Some(criterion), Some(finding)) = (f["criterion"].as_str(), f["finding"].as_str()) else { continue };
-            charging_reviews::set_assessment(pool, &review_id, criterion, AssessmentInput { finding: finding.to_string(), note: f["note"].as_str().map(str::to_string) }).await?;
+            let (Some(criterion), Some(finding)) = (f["criterion"].as_str(), f["finding"].as_str())
+            else {
+                continue;
+            };
+            charging_reviews::set_assessment(
+                pool,
+                &review_id,
+                criterion,
+                AssessmentInput {
+                    finding: finding.to_string(),
+                    note: f["note"].as_str().map(str::to_string),
+                },
+            )
+            .await?;
         }
     }
-    let ev = body["evidentialOutcome"].as_str().filter(|o| *o == "passed" || *o == "failed");
+    let ev = body["evidentialOutcome"]
+        .as_str()
+        .filter(|o| *o == "passed" || *o == "failed");
     if let Some(o) = ev {
-        charging_reviews::set_outcome(pool, &review_id, OutcomeInput { test: "evidential".into(), outcome: Some(o.to_string()) }).await?;
+        charging_reviews::set_outcome(
+            pool,
+            &review_id,
+            OutcomeInput {
+                test: "evidential".into(),
+                outcome: Some(o.to_string()),
+            },
+        )
+        .await?;
         if o == "passed" {
-            if let Some(pi) = body["publicInterestOutcome"].as_str().filter(|o| *o == "passed" || *o == "failed") {
-                charging_reviews::set_outcome(pool, &review_id, OutcomeInput { test: "public_interest".into(), outcome: Some(pi.to_string()) }).await?;
+            if let Some(pi) = body["publicInterestOutcome"]
+                .as_str()
+                .filter(|o| *o == "passed" || *o == "failed")
+            {
+                charging_reviews::set_outcome(
+                    pool,
+                    &review_id,
+                    OutcomeInput {
+                        test: "public_interest".into(),
+                        outcome: Some(pi.to_string()),
+                    },
+                )
+                .await?;
             }
         }
     }
     let mut note = body["summary"].as_str().unwrap_or("").to_string();
-    let list = |k: &str| body[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+    let list = |k: &str| {
+        body[k]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(|x| format!("- {x}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default()
+    };
     let missing = list("missing");
     if !missing.is_empty() {
         note.push_str(&format!("\n\nMissing:\n{missing}"));
@@ -582,7 +863,17 @@ async fn accept_review(pool: &SqlitePool, file_id: &str, body: &Value, actor: &s
         note.push_str(&format!("\n\nProcedure and rights:\n{procedure}"));
     }
     if !note.trim().is_empty() {
-        review_notes::create_review_note(pool, CreateReviewNoteInput { prosecution_file_id: file_id.to_string(), statement_id: None, evidence_item_id: None, author: Some(actor.to_string()), note: Some(note) }).await?;
+        review_notes::create_review_note(
+            pool,
+            CreateReviewNoteInput {
+                prosecution_file_id: file_id.to_string(),
+                statement_id: None,
+                evidence_item_id: None,
+                author: Some(actor.to_string()),
+                note: Some(note),
+            },
+        )
+        .await?;
     }
     Ok(())
 }
@@ -603,7 +894,10 @@ pub struct Handover {
 }
 
 pub async fn handovers(pool: &SqlitePool, file_id: &str) -> Result<Vec<Handover>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM handovers WHERE prosecution_file_id = ? ORDER BY handed_at DESC").bind(file_id).fetch_all(pool).await
+    sqlx::query_as("SELECT * FROM handovers WHERE prosecution_file_id = ? ORDER BY handed_at DESC")
+        .bind(file_id)
+        .fetch_all(pool)
+        .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -616,7 +910,11 @@ pub struct HandoverInput {
 }
 
 /// A hand-over recorded by hand (a download or print done outside a proposal).
-pub async fn record_handover(pool: &SqlitePool, input: HandoverInput, actor: Option<&str>) -> Result<Handover, DomainError> {
+pub async fn record_handover(
+    pool: &SqlitePool,
+    input: HandoverInput,
+    actor: Option<&str>,
+) -> Result<Handover, DomainError> {
     if !METHODS.contains(&input.method.as_str()) {
         return invalid("Unknown way of handing over.");
     }
@@ -634,7 +932,10 @@ pub async fn record_handover(pool: &SqlitePool, input: HandoverInput, actor: Opt
         .bind(now())
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM handovers WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM handovers WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?)
 }
 
 /// One case on the office board.
@@ -704,7 +1005,11 @@ pub struct ChatReply {
     pub model: String,
 }
 
-pub async fn chat(pool: &SqlitePool, input: ChatInput, actor: Option<&str>) -> Result<ChatReply, DomainError> {
+pub async fn chat(
+    pool: &SqlitePool,
+    input: ChatInput,
+    actor: Option<&str>,
+) -> Result<ChatReply, DomainError> {
     if input.messages.is_empty() {
         return invalid("Say something first.");
     }
@@ -714,23 +1019,56 @@ pub async fn chat(pool: &SqlitePool, input: ChatInput, actor: Option<&str>) -> R
             let (system, file) = full_context(pool, id, &input.context).await?;
             format!("{system}\n\nTHE FILE OPEN ON SCREEN:\n{file}")
         }
-        None => format!("{PLATFORM}\nToday is {}.\n{}\n{}", chrono::Utc::now().format("%Y-%m-%d"), assist::RULES, assist::country_lines(&input.context)),
+        None => format!(
+            "{PLATFORM}\nToday is {}.\n{}\n{}",
+            chrono::Utc::now().format("%Y-%m-%d"),
+            assist::RULES,
+            assist::country_lines(&input.context)
+        ),
     };
     if let Some(place) = &input.place {
         system.push_str(&format!("\n\nThe prosecutor is looking at: {place}."));
     }
     system.push_str("\nAnswer in short plain paragraphs or lists. When something should be done in the app, say which stage and which button.");
-    let conversation: Vec<(String, String)> = input.messages.iter().rev().take(20).rev().map(|m| (m.role.clone(), m.content.clone())).collect();
+    let conversation: Vec<(String, String)> = input
+        .messages
+        .iter()
+        .rev()
+        .take(20)
+        .rev()
+        .map(|m| (m.role.clone(), m.content.clone()))
+        .collect();
     let aliases = assist::aliases_for(pool, &e, input.file_id.as_deref()).await?;
-    let hidden_conversation: Vec<(String, String)> = conversation.iter().map(|(role, text)| (role.clone(), aliases.hide(text))).collect();
+    let hidden_conversation: Vec<(String, String)> = conversation
+        .iter()
+        .map(|(role, text)| (role.clone(), aliases.hide(text)))
+        .collect();
     match ai::reply(&e, &aliases.hide(&system), &hidden_conversation).await {
         Ok((text, model)) => {
             let text = aliases.show(&text);
-            assist::log(pool, input.file_id.as_deref(), "chat", &model, actor, true, "").await;
+            assist::log(
+                pool,
+                input.file_id.as_deref(),
+                "chat",
+                &model,
+                actor,
+                true,
+                "",
+            )
+            .await;
             Ok(ChatReply { text, model })
         }
         Err(err) => {
-            assist::log(pool, input.file_id.as_deref(), "chat", &e.provider, actor, false, &err.to_string()).await;
+            assist::log(
+                pool,
+                input.file_id.as_deref(),
+                "chat",
+                &e.provider,
+                actor,
+                false,
+                &err.to_string(),
+            )
+            .await;
             Err(err)
         }
     }

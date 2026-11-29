@@ -24,7 +24,12 @@ fn now() -> i64 {
 /// The calendar year of an instant in the office's own timezone.
 pub fn year_of(ms: i64) -> i64 {
     let offset = pleadli_node_core::timezone::offset_at(ms);
-    i64::from(offset.timestamp_millis_opt(ms).single().map_or(1970, |t| t.year()))
+    i64::from(
+        offset
+            .timestamp_millis_opt(ms)
+            .single()
+            .map_or(1970, |t| t.year()),
+    )
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -52,10 +57,27 @@ const SELECT: &str = "SELECT e.id, e.register, e.year, e.number, e.prosecution_f
         e.occurred_at, e.from_to, e.given_to, e.note, e.stamps_json AS stamps, e.actor, e.created_at
     FROM register_entries e JOIN prosecution_files f ON f.id = e.prosecution_file_id";
 
-async fn add(pool: &SqlitePool, register: &str, file_id: &str, occurred_at: i64, from_to: Option<&str>, given_to: Option<&str>, staff: Option<&str>, note: Option<&str>, actor: Option<&str>, source_key: Option<&str>) -> Result<(), sqlx::Error> {
+async fn add(
+    pool: &SqlitePool,
+    register: &str,
+    file_id: &str,
+    occurred_at: i64,
+    from_to: Option<&str>,
+    given_to: Option<&str>,
+    staff: Option<&str>,
+    note: Option<&str>,
+    actor: Option<&str>,
+    source_key: Option<&str>,
+) -> Result<(), sqlx::Error> {
     let year = year_of(occurred_at);
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
-    let number: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(number), 0) + 1 FROM register_entries WHERE register = ? AND year = ?").bind(register).bind(year).fetch_one(&mut *tx).await?;
+    let number: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(MAX(number), 0) + 1 FROM register_entries WHERE register = ? AND year = ?",
+    )
+    .bind(register)
+    .bind(year)
+    .fetch_one(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT OR IGNORE INTO register_entries (id, register, year, number, prosecution_file_id, occurred_at, from_to, given_to, given_to_staff, note, actor, source_key, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -87,7 +109,19 @@ pub async fn sync(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     .fetch_all(pool)
     .await?;
     for (id, station, at) in files {
-        add(pool, "incoming", &id, at, station.as_deref(), None, None, None, None, Some(&format!("file:{id}"))).await?;
+        add(
+            pool,
+            "incoming",
+            &id,
+            at,
+            station.as_deref(),
+            None,
+            None,
+            None,
+            None,
+            Some(&format!("file:{id}")),
+        )
+        .await?;
     }
     let sent: Vec<(String, String, String, String, Option<String>, Option<String>, i64)> = sqlx::query_as(
         "SELECT id, prosecution_file_id, recipient, method, note, handed_by, handed_at FROM handovers
@@ -100,7 +134,19 @@ pub async fn sync(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             Some(n) => format!("{method}: {n}"),
             None => method,
         };
-        add(pool, "outgoing", &file, at, Some(&recipient), None, None, Some(&how), by.as_deref(), Some(&format!("handover:{id}"))).await?;
+        add(
+            pool,
+            "outgoing",
+            &file,
+            at,
+            Some(&recipient),
+            None,
+            None,
+            Some(&how),
+            by.as_deref(),
+            Some(&format!("handover:{id}")),
+        )
+        .await?;
     }
     Ok(())
 }
@@ -110,17 +156,22 @@ pub async fn list(pool: &SqlitePool, register: &str, year: i64) -> Result<Vec<En
         return invalid("That is not a register.");
     }
     sync(pool).await?;
-    Ok(sqlx::query_as::<_, Entry>(sqlx::AssertSqlSafe(format!("{SELECT} WHERE e.register = ? AND e.year = ? ORDER BY e.number")))
-        .bind(register)
-        .bind(year)
-        .fetch_all(pool)
-        .await?)
+    Ok(sqlx::query_as::<_, Entry>(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE e.register = ? AND e.year = ? ORDER BY e.number"
+    )))
+    .bind(register)
+    .bind(year)
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Years that have at least one line, newest first, always including this one.
 pub async fn years(pool: &SqlitePool) -> Result<Vec<i64>, sqlx::Error> {
     sync(pool).await?;
-    let mut years: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT year FROM register_entries ORDER BY year DESC").fetch_all(pool).await?;
+    let mut years: Vec<i64> =
+        sqlx::query_scalar("SELECT DISTINCT year FROM register_entries ORDER BY year DESC")
+            .fetch_all(pool)
+            .await?;
     let this = year_of(now());
     if !years.contains(&this) {
         years.insert(0, this);
@@ -144,27 +195,47 @@ pub struct GiveOut {
 /// capabilities' to say: giving a file nobody holds is allocating (or, to
 /// oneself, taking it); moving one that someone holds is reassigning. Whoever
 /// receives a file must be someone who can review it.
-pub async fn give_out(pool: &SqlitePool, input: GiveOut, by: &Actor, power: &Set, protection: Protection) -> Result<(), DomainError> {
+pub async fn give_out(
+    pool: &SqlitePool,
+    input: GiveOut,
+    by: &Actor,
+    power: &Set,
+    protection: Protection,
+) -> Result<(), DomainError> {
     let staff = clean(input.staff_id);
     let named = clean(input.given_to);
-    let holder: Option<Option<String>> = sqlx::query_scalar("SELECT assigned_to FROM prosecution_files WHERE id = ?").bind(&input.prosecution_file_id).fetch_optional(pool).await?;
+    let holder: Option<Option<String>> =
+        sqlx::query_scalar("SELECT assigned_to FROM prosecution_files WHERE id = ?")
+            .bind(&input.prosecution_file_id)
+            .fetch_optional(pool)
+            .await?;
     let Some(holder) = holder else {
         return Err(DomainError::NotFound("File not found.".into()));
     };
     let given = match (&staff, named) {
         (Some(id), _) => {
-            let name: Option<String> = sqlx::query_scalar("SELECT name FROM staff WHERE id = ? AND active = 1").bind(id).fetch_optional(pool).await?;
+            let name: Option<String> =
+                sqlx::query_scalar("SELECT name FROM staff WHERE id = ? AND active = 1")
+                    .bind(id)
+                    .fetch_optional(pool)
+                    .await?;
             let Some(name) = name else {
                 return invalid("That person is not on the office's list.");
             };
-            let target = capabilities::for_staff(pool, protection, id).await?.unwrap_or_default();
+            let target = capabilities::for_staff(pool, protection, id)
+                .await?
+                .unwrap_or_default();
             if !target.can_hold() {
                 return invalid(&format!("{name} does not review files, so a file cannot be given to them. Choose a prosecutor."));
             }
             match (&holder, id == &by.id) {
-                (Some(h), _) if h == id => return invalid(&format!("{name} already holds this file.")),
+                (Some(h), _) if h == id => {
+                    return invalid(&format!("{name} already holds this file."))
+                }
                 // Taking a file nobody holds. Whoever may give files out may also take one for themselves.
-                (None, true) if !power.self_assign && !power.allocate_files => return capabilities::require(power, Capability::SelfAssign).map(|_| ()),
+                (None, true) if !power.self_assign && !power.allocate_files => {
+                    return capabilities::require(power, Capability::SelfAssign).map(|_| ())
+                }
                 (None, false) => capabilities::require(power, Capability::AllocateFiles)?,
                 // Anything that takes a file from a holder, to oneself or another, is a reassignment.
                 (Some(_), _) => capabilities::require(power, Capability::ReassignFiles)?,
@@ -179,23 +250,52 @@ pub async fn give_out(pool: &SqlitePool, input: GiveOut, by: &Actor, power: &Set
         }
         (None, None) => return invalid("Say who the file was given to."),
     };
-    add(pool, "movement", &input.prosecution_file_id, now(), None, Some(&given), staff.as_deref(), clean(input.note).as_deref(), Some(by.name.as_str()), None).await?;
+    add(
+        pool,
+        "movement",
+        &input.prosecution_file_id,
+        now(),
+        None,
+        Some(&given),
+        staff.as_deref(),
+        clean(input.note).as_deref(),
+        Some(by.name.as_str()),
+        None,
+    )
+    .await?;
     if let Some(id) = &staff {
-        sqlx::query("UPDATE prosecution_files SET assigned_to = ? WHERE id = ?").bind(id).bind(&input.prosecution_file_id).execute(pool).await?;
+        sqlx::query("UPDATE prosecution_files SET assigned_to = ? WHERE id = ?")
+            .bind(id)
+            .bind(&input.prosecution_file_id)
+            .execute(pool)
+            .await?;
     }
     Ok(())
 }
 
 /// A stamp on a register line: what it says, who put it and when. Recorded as
 /// text and shown as a stamp; nothing is drawn.
-pub async fn stamp(pool: &SqlitePool, entry_id: &str, label: &str, actor: Option<&str>) -> Result<(), DomainError> {
+pub async fn stamp(
+    pool: &SqlitePool,
+    entry_id: &str,
+    label: &str,
+    actor: Option<&str>,
+) -> Result<(), DomainError> {
     let Some(label) = clean(Some(label.to_string())) else {
         return invalid("Say what the stamp says.");
     };
-    let current: String = sqlx::query_scalar("SELECT stamps_json FROM register_entries WHERE id = ?").bind(entry_id).fetch_one(pool).await?;
+    let current: String =
+        sqlx::query_scalar("SELECT stamps_json FROM register_entries WHERE id = ?")
+            .bind(entry_id)
+            .fetch_one(pool)
+            .await?;
     let mut stamps: Vec<Value> = serde_json::from_str(&current).unwrap_or_default();
     stamps.push(json!({ "label": label, "by": actor, "at": now() }));
-    sqlx::query("UPDATE register_entries SET stamps_json = ? WHERE id = ?").bind(Value::Array(stamps).to_string()).bind(entry_id).execute(pool).await?;
+    sqlx::query("UPDATE register_entries SET stamps_json = ? WHERE id = ?")
+        .bind(Value::Array(stamps).to_string())
+        .bind(entry_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -229,7 +329,9 @@ pub async fn next_number(pool: &SqlitePool) -> Result<Option<String>, sqlx::Erro
         if parts.len() != 3 || parts[0].parse::<i64>().ok() != Some(year) {
             continue;
         }
-        let Ok(seq) = parts[1].parse::<u64>() else { continue };
+        let Ok(seq) = parts[1].parse::<u64>() else {
+            continue;
+        };
         let width = parts[1].len();
         let prefix = parts[2].to_string();
         if best.as_ref().is_none_or(|(_, s, _)| seq > *s) {
@@ -242,21 +344,49 @@ pub async fn next_number(pool: &SqlitePool) -> Result<Option<String>, sqlx::Erro
 /// Takes a file into the officer's hands: the ODPP number if given, the
 /// officer's name as holder if nobody holds it, and a received stamp on its
 /// line in the incoming register. Doing it twice changes nothing more.
-pub async fn receive(pool: &SqlitePool, file_id: &str, odpp_number: Option<String>, actor_id: Option<&str>, actor_name: Option<&str>) -> Result<(), DomainError> {
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as("SELECT odpp_registration_number, assigned_to FROM prosecution_files WHERE id = ?").bind(file_id).fetch_optional(pool).await?;
+pub async fn receive(
+    pool: &SqlitePool,
+    file_id: &str,
+    odpp_number: Option<String>,
+    actor_id: Option<&str>,
+    actor_name: Option<&str>,
+) -> Result<(), DomainError> {
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT odpp_registration_number, assigned_to FROM prosecution_files WHERE id = ?",
+    )
+    .bind(file_id)
+    .fetch_optional(pool)
+    .await?;
     let Some((current_number, holder)) = row else {
         return Err(DomainError::NotFound("File not found.".into()));
     };
-    if let (None, Some(number)) = (current_number.as_deref().filter(|n| !n.trim().is_empty()), clean(odpp_number)) {
-        let taken: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prosecution_files WHERE odpp_registration_number = ? AND id <> ?").bind(&number).bind(file_id).fetch_one(pool).await?;
+    if let (None, Some(number)) = (
+        current_number.as_deref().filter(|n| !n.trim().is_empty()),
+        clean(odpp_number),
+    ) {
+        let taken: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM prosecution_files WHERE odpp_registration_number = ? AND id <> ?",
+        )
+        .bind(&number)
+        .bind(file_id)
+        .fetch_one(pool)
+        .await?;
         if taken > 0 {
             return invalid("Another file already has that ODPP number.");
         }
-        sqlx::query("UPDATE prosecution_files SET odpp_registration_number = ? WHERE id = ?").bind(&number).bind(file_id).execute(pool).await?;
+        sqlx::query("UPDATE prosecution_files SET odpp_registration_number = ? WHERE id = ?")
+            .bind(&number)
+            .bind(file_id)
+            .execute(pool)
+            .await?;
     }
     if holder.is_none() {
         if let Some(id) = actor_id {
-            sqlx::query("UPDATE prosecution_files SET assigned_to = ? WHERE id = ?").bind(id).bind(file_id).execute(pool).await?;
+            sqlx::query("UPDATE prosecution_files SET assigned_to = ? WHERE id = ?")
+                .bind(id)
+                .bind(file_id)
+                .execute(pool)
+                .await?;
         }
     }
     sync(pool).await?;

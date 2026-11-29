@@ -29,7 +29,10 @@ pub struct CreateReviewNoteInput {
     pub note: Option<String>,
 }
 
-pub async fn create_review_note(pool: &SqlitePool, input: CreateReviewNoteInput) -> Result<ReviewNote, DomainError> {
+pub async fn create_review_note(
+    pool: &SqlitePool,
+    input: CreateReviewNoteInput,
+) -> Result<ReviewNote, DomainError> {
     if input.note.as_deref().map_or(true, |n| n.trim().is_empty()) {
         return invalid("A review note cannot be empty.");
     }
@@ -47,12 +50,22 @@ pub async fn create_review_note(pool: &SqlitePool, input: CreateReviewNoteInput)
     .execute(pool)
     .await?;
 
-    Ok(sqlx::query_as::<_, ReviewNote>("SELECT * FROM review_notes WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(
+        sqlx::query_as::<_, ReviewNote>("SELECT * FROM review_notes WHERE id = ?")
+            .bind(&id)
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
-pub async fn list_for_file(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<ReviewNote>, sqlx::Error> {
-    sqlx::query_as::<_, ReviewNote>("SELECT * FROM review_notes WHERE prosecution_file_id = ? ORDER BY created_at DESC")
-        .bind(prosecution_file_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<ReviewNote>, sqlx::Error> {
+    sqlx::query_as::<_, ReviewNote>(
+        "SELECT * FROM review_notes WHERE prosecution_file_id = ? ORDER BY created_at DESC",
+    )
+    .bind(prosecution_file_id)
+    .fetch_all(pool)
+    .await
 }

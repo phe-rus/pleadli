@@ -130,7 +130,9 @@ pub async fn create_prosecution_file(
 
     tx.commit().await?;
 
-    Ok(get_prosecution_file(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?)
+    Ok(get_prosecution_file(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?)
 }
 
 pub async fn update_prosecution_file(
@@ -161,7 +163,9 @@ pub async fn update_prosecution_file(
         return Err(DomainError::NotFound("File not found.".to_string()));
     }
 
-    Ok(get_prosecution_file(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?)
+    Ok(get_prosecution_file(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?)
 }
 
 /// Applies a decision's effect on the cached status — see docs/dpp/PRODUCT.md
@@ -175,8 +179,11 @@ pub(crate) fn status_for_decision(decision_type: &str) -> Option<&'static str> {
         "divert" => Some("diverted"),
         "return_for_investigation" => Some("returned_for_investigation"),
         "take_over" => Some("taken_over"),
-        "discontinue" | "nolle_prosequi" => Some("discontinued"),
-        "plea_bargain_accepted" => Some("plea_bargained"),
+        // Two different acts: a discontinuance (Constitution Art. 120(3)(d)) and a nolle prosequi (Trial on Indictments Act s.134, after committal).
+        // Neither is an acquittal, and the nolle prosequi does not bar later proceedings on the same facts.
+        "discontinue" => Some("discontinued"),
+        "nolle_prosequi" => Some("nolle_prosequi"),
+        // A plea bargain is a negotiation record, not a decision: see recompute_status.
         _ => None,
     }
 }
@@ -202,7 +209,10 @@ pub fn reference_of(file: &ProsecutionFile) -> String {
 /// Police outranks everything, then any count still undecided, then any count
 /// proceeding to court, and otherwise the latest concluded outcome. A file
 /// whose returned decision has been followed by a resubmission is `resubmitted`.
-pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) -> Result<&'static str, sqlx::Error> {
+pub(crate) async fn recompute_status(
+    tx: &mut sqlx::SqliteConnection,
+    id: &str,
+) -> Result<&'static str, sqlx::Error> {
     let decisions: Vec<(String, i64, Option<String>)> = sqlx::query_as(
         "SELECT decision_type, decided_at, charge_id FROM decisions
          WHERE prosecution_file_id = ? ORDER BY decided_at ASC, created_at ASC, rowid ASC",
@@ -210,10 +220,11 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
     .bind(id)
     .fetch_all(&mut *tx)
     .await?;
-    let charges: Vec<String> = sqlx::query_scalar("SELECT id FROM charges WHERE prosecution_file_id = ?")
-        .bind(id)
-        .fetch_all(&mut *tx)
-        .await?;
+    let charges: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM charges WHERE prosecution_file_id = ?")
+            .bind(id)
+            .fetch_all(&mut *tx)
+            .await?;
 
     // Latest status-affecting decision covering a count (or the whole file).
     let effective = |charge: Option<&str>| {
@@ -223,7 +234,9 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
                 (Some(s), Some(c)) => s == c,
                 (Some(_), None) => false,
             };
-            covers.then(|| status_for_decision(kind).map(|status| (status, *at))).flatten()
+            covers
+                .then(|| status_for_decision(kind).map(|status| (status, *at)))
+                .flatten()
         })
     };
 
@@ -233,7 +246,12 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
         charges.iter().map(|c| effective(Some(c))).collect()
     };
 
-    let returned_at = per_count.iter().flatten().filter(|(s, _)| *s == "returned_for_investigation").map(|(_, at)| *at).max();
+    let returned_at = per_count
+        .iter()
+        .flatten()
+        .filter(|(s, _)| *s == "returned_for_investigation")
+        .map(|(_, at)| *at)
+        .max();
     let status = if let Some(returned_at) = returned_at {
         let resubmitted: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM referrals WHERE prosecution_file_id = ? AND is_resubmission = 1 AND received_at >= ?",
@@ -242,7 +260,11 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
         .bind(returned_at)
         .fetch_one(&mut *tx)
         .await?;
-        if resubmitted > 0 { "resubmitted" } else { "returned_for_investigation" }
+        if resubmitted > 0 {
+            "resubmitted"
+        } else {
+            "returned_for_investigation"
+        }
     } else if per_count.iter().any(Option::is_none) {
         "under_review"
     } else {
@@ -254,6 +276,18 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
             .unwrap_or("under_review")
     };
 
+    // A plea agreement the prosecution has signed makes the file plea bargained, until the court rejects it or a party withdraws.
+    // A proposal, or talks still going on, change nothing.
+    let status = if matches!(status, "sanctioned" | "under_review") {
+        let signed: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plea_negotiations WHERE prosecution_file_id = ? AND status IN ('agreed', 'with_court', 'accepted')").bind(id).fetch_one(&mut *tx).await?;
+        if signed > 0 {
+            "plea_bargained"
+        } else {
+            status
+        }
+    } else {
+        status
+    };
     sqlx::query("UPDATE prosecution_files SET current_status = ? WHERE id = ?")
         .bind(status)
         .bind(id)
@@ -262,7 +296,10 @@ pub(crate) async fn recompute_status(tx: &mut sqlx::SqliteConnection, id: &str) 
     Ok(status)
 }
 
-pub async fn list_prosecution_files(pool: &SqlitePool, query: &str) -> Result<Vec<ProsecutionFile>, sqlx::Error> {
+pub async fn list_prosecution_files(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<ProsecutionFile>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -372,7 +409,12 @@ fn view_filter(view: &str) -> Result<&'static str, DomainError> {
     })
 }
 
-pub async fn list_file_summaries(pool: &SqlitePool, query: &str, view: &str, limit: i64) -> Result<Vec<FileSummary>, DomainError> {
+pub async fn list_file_summaries(
+    pool: &SqlitePool,
+    query: &str,
+    view: &str,
+    limit: i64,
+) -> Result<Vec<FileSummary>, DomainError> {
     let filter = view_filter(view)?;
     let like = format!("%{}%", query.trim());
     let sql = format!(
@@ -385,14 +427,24 @@ pub async fn list_file_summaries(pool: &SqlitePool, query: &str, view: &str, lim
     );
     // Open work is oldest first; a register of concluded files reads newest first.
     let sql = if matches!(view, "closed" | "concluded" | "all" | "") {
-        sql.replace("ORDER BY awaiting_since ASC, f.received_at ASC", "ORDER BY last_activity_at DESC")
+        sql.replace(
+            "ORDER BY awaiting_since ASC, f.received_at ASC",
+            "ORDER BY last_activity_at DESC",
+        )
     } else {
         sql
     };
-    Ok(sqlx::query_as::<_, FileSummary>(sqlx::AssertSqlSafe(sql)).bind(like).bind(limit.clamp(1, 500)).fetch_all(pool).await?)
+    Ok(sqlx::query_as::<_, FileSummary>(sqlx::AssertSqlSafe(sql))
+        .bind(like)
+        .bind(limit.clamp(1, 500))
+        .fetch_all(pool)
+        .await?)
 }
 
-pub async fn get_prosecution_file(pool: &SqlitePool, id: &str) -> Result<Option<ProsecutionFile>, sqlx::Error> {
+pub async fn get_prosecution_file(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ProsecutionFile>, sqlx::Error> {
     sqlx::query_as::<_, ProsecutionFile>("SELECT * FROM prosecution_files WHERE id = ?")
         .bind(id)
         .fetch_optional(pool)
@@ -410,7 +462,10 @@ pub async fn link_person(
     if !FILE_PERSON_ROLES.contains(&role) {
         return invalid("That is not a role a person can hold on a file.");
     }
-    if get_prosecution_file(pool, prosecution_file_id).await?.is_none() {
+    if get_prosecution_file(pool, prosecution_file_id)
+        .await?
+        .is_none()
+    {
         return Err(DomainError::NotFound("File not found.".to_string()));
     }
     let person_exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people WHERE id = ?")
@@ -465,7 +520,10 @@ pub async fn unlink_person(pool: &SqlitePool, id: &str) -> Result<(), sqlx::Erro
     Ok(())
 }
 
-pub async fn list_file_people(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<ProsecutionFilePerson>, sqlx::Error> {
+pub async fn list_file_people(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<ProsecutionFilePerson>, sqlx::Error> {
     sqlx::query_as::<_, ProsecutionFilePerson>(
         "SELECT fp.id, fp.prosecution_file_id, fp.person_id, fp.role, fp.created_at,
                 p.first_name AS person_first_name, p.last_name AS person_last_name,

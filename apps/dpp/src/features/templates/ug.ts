@@ -57,6 +57,88 @@ export const ugandaTemplates: Template[] = [
       { type: 'signature', label: 'Received in court by', name: '', caption: 'Magistrate / Clerk' },
     ],
   },
+
+  {
+    id: 'notice_of_discontinuance',
+    title: 'Notice of Discontinuance',
+    about: 'The Director discontinues the proceedings before judgment (Constitution, Art. 120(3)(d)). Only the Director may do this (Art. 120(4)(b)).',
+    lang: 'en',
+    forDecisions: ['discontinue'],
+    build: (ctx) => {
+      const accused = ctx.accused.length ? ctx.accused : [DASH]
+      return [
+        { type: 'paragraph', text: `IN THE ${DASH} COURT OF UGANDA AT ${DASH}` },
+        header(ctx, [{ label: 'Court case no.', value: ctx.file.courtCaseNumber ?? DASH }]),
+        { type: 'heading', text: `Uganda versus ${accused.join(', ')}` },
+        { type: 'heading', text: 'Notice of discontinuance' },
+        { type: 'paragraph', text: `TAKE NOTICE that the Director of Public Prosecutions, in exercise of the power conferred by Article 120(3)(d) of the Constitution of the Republic of Uganda, discontinues the criminal proceedings against ${accused.join(', ')} in this case${ctx.charges.length ? `, in respect of ${ctx.charges.map((c) => `${c.offence}${c.section ? ` (${c.section})` : ''}`).join('; ')}` : ''}.` },
+        { type: 'paragraph', text: `Reasons: ${ctx.decision?.reasons ?? DASH}` },
+        { type: 'note', text: 'Where the proceedings were begun by another person or authority, the discontinuance takes effect with the consent of the court (Art. 120(3)(d)).' },
+        { type: 'signature', label: 'Director of Public Prosecutions', name: `${ctx.signer.name}${ctx.signer.rank ? `, ${ctx.signer.rank}` : ''}`, caption: `Dated ${day(ctx.decision?.decidedAt ?? ctx.today)}` },
+      ]
+    },
+  },
+  {
+    id: 'nolle_prosequi',
+    title: 'Nolle Prosequi',
+    about: 'Entered by the Director in a case committed for trial to the High Court, at any stage before verdict (Trial on Indictments Act, s. 134). The accused is discharged; it is not an acquittal.',
+    lang: 'en',
+    forDecisions: ['nolle_prosequi'],
+    build: (ctx) => {
+      const accused = ctx.accused.length ? ctx.accused : [DASH]
+      return [
+        { type: 'heading', text: `In the High Court of Uganda at ${DASH}` },
+        { type: 'heading', text: `Criminal Session Case No. ${DASH} of ${new Date(ctx.today).getFullYear()}` },
+        header(ctx, [{ label: 'Court case no.', value: ctx.file.courtCaseNumber ?? DASH }]),
+        { type: 'heading', text: `Uganda versus ${accused.join(', ')}` },
+        { type: 'heading', text: 'Nolle prosequi' },
+        { type: 'paragraph', text: `The Director of Public Prosecutions informs the court, under section 134 of the Trial on Indictments Act, that the State intends that the proceedings shall not continue against ${accused.join(', ')}${ctx.charges.length ? ` on the charge of ${ctx.charges.map((c) => c.offence).join('; ')}` : ''}, and enters a nolle prosequi.` },
+        { type: 'paragraph', text: `Reasons: ${ctx.decision?.reasons ?? DASH}` },
+        { type: 'note', text: 'On the entry of this nolle prosequi the accused is at once discharged on this charge and, if held, is to be released or the recognisances discharged. The discharge does not bar later proceedings on the same facts. The registrar gives notice in writing to the keeper of the prison and to the committing magistrates\' court (s. 134(2)).' },
+        { type: 'signature', label: 'Director of Public Prosecutions', name: `${ctx.signer.name}${ctx.signer.rank ? `, ${ctx.signer.rank}` : ''}`, caption: `Dated ${day(ctx.decision?.decidedAt ?? ctx.today)}` },
+      ]
+    },
+  },
+  {
+    id: 'plea_bargain_agreement',
+    title: 'Plea Bargain Agreement (office copy)',
+    about: 'The prosecution\'s copy of the agreement, set out as the Judicature (Plea Bargain) Rules, 2016 do in Schedule 1. The court\'s own form, filed and signed in court, is the one that goes on the record.',
+    lang: 'en',
+    forDecisions: ['plea_bargain_accepted'],
+    build: (ctx) => {
+      const p = ctx.plea
+      const accused = ctx.accused.length ? ctx.accused : [DASH]
+      const or = (v: string | null | undefined) => v?.trim() || DASH
+      return [
+        { type: 'paragraph', text: `IN THE ${DASH} COURT OF UGANDA AT ${DASH}` },
+        header(ctx, [{ label: 'Court case no.', value: ctx.file.courtCaseNumber ?? DASH }]),
+        { type: 'heading', text: `Uganda versus ${accused.join(', ')}` },
+        { type: 'heading', text: 'Plea bargain agreement' },
+        { type: 'note', text: p && p.status !== 'agreed' && p.status !== 'with_court' && p.status !== 'accepted' ? 'DRAFT TERMS. Not yet signed. A proposed agreement is not a plea.' : 'Office copy. The agreement is brought to the court for approval and recording; the court may reject it.' },
+        { type: 'heading', text: 'Charges and terms' },
+        { type: 'list', ordered: true, items: ctx.charges.map((c) => ({ title: null, text: `${c.offence}${c.section ? `, ${c.section}` : ''}` })) },
+        { type: 'fields', rows: [
+          { label: 'Charges dropped, reduced or pleaded to', value: or(p?.termsCharges) },
+          { label: 'Sentence the prosecution will recommend', value: or(p?.termsSentence) },
+          { label: 'Cooperation as a witness', value: or(p?.termsCooperation) },
+        ] },
+        { type: 'heading', text: 'Summary of the facts agreed' },
+        { type: 'paragraph', text: or(p?.agreedFacts) },
+        { type: 'heading', text: 'Aggravating factors' },
+        { type: 'paragraph', text: or(p?.aggravating) },
+        { type: 'heading', text: 'Mitigating factors' },
+        { type: 'paragraph', text: or(p?.mitigating) },
+        { type: 'heading', text: 'Statement of the accused' },
+        { type: 'paragraph', text: `I have read, or have had read to me, this agreement. It was explained to me by ${p?.explainedBy === 'justice_of_peace' ? 'a justice of the peace' : p?.explainedBy === 'advocate' ? 'my advocate' : DASH} in a language I understand. I sign it freely and voluntarily.` },
+        { type: 'signature', label: 'The accused', name: accused.join(', '), caption: 'Signature, date' },
+        { type: 'heading', text: 'Statement of advocate' },
+        { type: 'signature', label: 'Advocate for the accused', name: p?.advocateName ?? '', caption: 'Signature, date' },
+        { type: 'heading', text: 'Statement of the prosecuting agent' },
+        signature(ctx, 'Prosecuting agent', `for the Director of Public Prosecutions, ${day(p?.agreedAt ?? ctx.today)}`),
+        { type: 'note', text: 'Findings and order of the court: left for the court to complete on the court\'s own form.' },
+      ]
+    },
+  },
   {
     id: 'directions_to_police',
     title: 'Directions on Return for Further Investigation',

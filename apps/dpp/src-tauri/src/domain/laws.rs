@@ -51,7 +51,16 @@ pub struct ManualLaw {
     pub body: String,
 }
 
-async fn put(pool: &SqlitePool, jurisdiction: &str, title: &str, cite: Option<&str>, frbr: Option<&str>, source: &str, as_at: Option<&str>, body: &str) -> Result<(), sqlx::Error> {
+async fn put(
+    pool: &SqlitePool,
+    jurisdiction: &str,
+    title: &str,
+    cite: Option<&str>,
+    frbr: Option<&str>,
+    source: &str,
+    as_at: Option<&str>,
+    body: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO laws (id, jurisdiction, title, cite, frbr_uri, source, as_at, body, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(jurisdiction, title) DO UPDATE SET cite = excluded.cite, frbr_uri = excluded.frbr_uri, source = excluded.source,
@@ -75,12 +84,25 @@ pub async fn add_manual(pool: &SqlitePool, input: ManualLaw) -> Result<(), Domai
     if input.title.trim().is_empty() || input.body.trim().len() < 50 {
         return invalid("Give the law's title and paste its text.");
     }
-    put(pool, &input.jurisdiction, input.title.trim(), input.cite.as_deref(), None, "manual", input.as_at.as_deref(), &input.body).await?;
+    put(
+        pool,
+        &input.jurisdiction,
+        input.title.trim(),
+        input.cite.as_deref(),
+        None,
+        "manual",
+        input.as_at.as_deref(),
+        &input.body,
+    )
+    .await?;
     Ok(())
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
-    sqlx::query("DELETE FROM laws WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("DELETE FROM laws WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -99,7 +121,12 @@ fn text_of(html: &str) -> String {
             (true, '>') => {
                 in_tag = false;
                 let t = tag.to_lowercase();
-                if ["/p", "br", "br/", "/h1", "/h2", "/h3", "/h4", "/li", "/div", "/section", "/tr"].iter().any(|b| t.starts_with(b)) {
+                if [
+                    "/p", "br", "br/", "/h1", "/h2", "/h3", "/h4", "/li", "/div", "/section", "/tr",
+                ]
+                .iter()
+                .any(|b| t.starts_with(b))
+                {
                     out.push('\n');
                 }
             }
@@ -107,12 +134,30 @@ fn text_of(html: &str) -> String {
             (false, c) => out.push(c),
         }
     }
-    let out = out.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&#8212;", "-").replace("&mdash;", "-");
-    out.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+    let out = out
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#8212;", "-")
+        .replace("&mdash;", "-");
+    out.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn norm(s: &str) -> String {
-    s.to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    s.to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Debug, Serialize)]
@@ -124,12 +169,25 @@ pub struct SyncResult {
 
 /// Fetches the latest consolidated text of each named statute from
 /// Laws.Africa, matching by title among the country's works.
-pub async fn sync_laws_africa(pool: &SqlitePool, token: &str, jurisdiction: &str, titles: &[String]) -> Result<SyncResult, DomainError> {
+pub async fn sync_laws_africa(
+    pool: &SqlitePool,
+    token: &str,
+    jurisdiction: &str,
+    titles: &[String],
+) -> Result<SyncResult, DomainError> {
     if !(jurisdiction.len() == 2 && jurisdiction.chars().all(|c| c.is_ascii_lowercase())) {
         return invalid("Unknown country.");
     }
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(120)).build().map_err(|e| DomainError::Invalid(e.to_string()))?;
-    let get = |url: String| client.get(url).header("Authorization", format!("Token {token}")).send();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(|e| DomainError::Invalid(e.to_string()))?;
+    let get = |url: String| {
+        client
+            .get(url)
+            .header("Authorization", format!("Token {token}"))
+            .send()
+    };
 
     // Every work in the country, page by page.
     let mut works: Vec<Value> = Vec::new();
@@ -137,30 +195,53 @@ pub async fn sync_laws_africa(pool: &SqlitePool, token: &str, jurisdiction: &str
     let mut pages = 0;
     while let Some(u) = url.take() {
         pages += 1;
-        let res = get(u).await.map_err(|e| DomainError::Invalid(format!("Laws.Africa could not be reached: {e}")))?;
+        let res = get(u)
+            .await
+            .map_err(|e| DomainError::Invalid(format!("Laws.Africa could not be reached: {e}")))?;
         if res.status().as_u16() == 401 || res.status().as_u16() == 403 {
-            return Err(DomainError::Forbidden("Laws.Africa refused the token.".into()));
+            return Err(DomainError::Forbidden(
+                "Laws.Africa refused the token.".into(),
+            ));
         }
-        let v: Value = res.json().await.map_err(|e| DomainError::Invalid(format!("Laws.Africa answered in a way that could not be read: {e}")))?;
+        let v: Value = res.json().await.map_err(|e| {
+            DomainError::Invalid(format!(
+                "Laws.Africa answered in a way that could not be read: {e}"
+            ))
+        })?;
         works.extend(v["results"].as_array().cloned().unwrap_or_default());
-        url = v["next"].as_str().map(str::to_string).filter(|_| pages < 60);
+        url = v["next"]
+            .as_str()
+            .map(str::to_string)
+            .filter(|_| pages < 60);
     }
 
-    let mut result = SyncResult { updated: vec![], not_found: vec![] };
+    let mut result = SyncResult {
+        updated: vec![],
+        not_found: vec![],
+    };
     for title in titles {
         // "Penal Code Act (Cap. 120)" matches "Penal Code Act".
         let wanted = norm(title.split('(').next().unwrap_or(title));
-        let found = works.iter().filter(|w| w["language"].as_str().is_none_or(|l| l == "eng" || l == "fra")).find(|w| {
-            let t = norm(w["title"].as_str().unwrap_or(""));
-            t == wanted || t.starts_with(&wanted)
-        });
+        let found = works
+            .iter()
+            .filter(|w| {
+                w["language"]
+                    .as_str()
+                    .is_none_or(|l| l == "eng" || l == "fra")
+            })
+            .find(|w| {
+                let t = norm(w["title"].as_str().unwrap_or(""));
+                t == wanted || t.starts_with(&wanted)
+            });
         let Some(work) = found else {
             result.not_found.push(title.clone());
             continue;
         };
         let frbr = work["frbr_uri"].as_str().unwrap_or("");
         let lang = work["language"].as_str().unwrap_or("eng");
-        let res = get(format!("{API}{frbr}/{lang}.html")).await.map_err(|e| DomainError::Invalid(format!("Laws.Africa could not be reached: {e}")))?;
+        let res = get(format!("{API}{frbr}/{lang}.html"))
+            .await
+            .map_err(|e| DomainError::Invalid(format!("Laws.Africa could not be reached: {e}")))?;
         if !res.status().is_success() {
             result.not_found.push(title.clone());
             continue;
@@ -172,20 +253,49 @@ pub async fn sync_laws_africa(pool: &SqlitePool, token: &str, jurisdiction: &str
             continue;
         }
         let as_at = work["expression_date"].as_str().or(work["date"].as_str());
-        put(pool, jurisdiction, work["title"].as_str().unwrap_or(title), work["numbered_title"].as_str(), Some(frbr), "laws.africa", as_at, &body).await?;
-        result.updated.push(work["title"].as_str().unwrap_or(title).to_string());
+        put(
+            pool,
+            jurisdiction,
+            work["title"].as_str().unwrap_or(title),
+            work["numbered_title"].as_str(),
+            Some(frbr),
+            "laws.africa",
+            as_at,
+            &body,
+        )
+        .await?;
+        result
+            .updated
+            .push(work["title"].as_str().unwrap_or(title).to_string());
     }
-    let _ = super::audit::log(pool, super::audit::Entry::new("laws_synced").detail(format!("{jurisdiction}: {} updated, {} not found", result.updated.len(), result.not_found.len()))).await;
+    let _ = super::audit::log(
+        pool,
+        super::audit::Entry::new("laws_synced").detail(format!(
+            "{jurisdiction}: {} updated, {} not found",
+            result.updated.len(),
+            result.not_found.len()
+        )),
+    )
+    .await;
     Ok(result)
 }
 
 /// The passages of the stored law that bear on these words, each with the
 /// statute's name and date, up to `budget` characters in all.
-pub async fn excerpts(pool: &SqlitePool, jurisdiction: &str, words: &[String], budget: usize) -> Result<String, sqlx::Error> {
+pub async fn excerpts(
+    pool: &SqlitePool,
+    jurisdiction: &str,
+    words: &[String],
+    budget: usize,
+) -> Result<String, sqlx::Error> {
     if jurisdiction.is_empty() || words.is_empty() {
         return Ok(String::new());
     }
-    let rows: Vec<(String, Option<String>, Option<String>, String)> = sqlx::query_as("SELECT title, cite, as_at, body FROM laws WHERE jurisdiction = ?").bind(jurisdiction).fetch_all(pool).await?;
+    let rows: Vec<(String, Option<String>, Option<String>, String)> =
+        sqlx::query_as("SELECT title, cite, as_at, body FROM laws WHERE jurisdiction = ?")
+            .bind(jurisdiction)
+            .fetch_all(pool)
+            .await?;
     let mut out = String::new();
     for (title, cite, as_at, body) in rows {
         let lines: Vec<&str> = body.lines().collect();
@@ -208,7 +318,11 @@ pub async fn excerpts(pool: &SqlitePool, jurisdiction: &str, words: &[String], b
             }
         }
         if !chunk.is_empty() {
-            out.push_str(&format!("=== {title}{} (text as at {}) ===\n{chunk}\n", cite.map(|c| format!(", {c}")).unwrap_or_default(), as_at.unwrap_or_else(|| "unknown date".into())));
+            out.push_str(&format!(
+                "=== {title}{} (text as at {}) ===\n{chunk}\n",
+                cite.map(|c| format!(", {c}")).unwrap_or_default(),
+                as_at.unwrap_or_else(|| "unknown date".into())
+            ));
         }
         if out.len() > budget {
             out.truncate(budget);

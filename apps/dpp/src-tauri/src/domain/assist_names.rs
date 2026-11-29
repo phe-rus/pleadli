@@ -38,7 +38,8 @@ fn replace_ci(text: &str, needle: &str, with: &str) -> String {
         // A whole word only: "Ann" must not be taken out of "Annet" or "channel".
         let before = text[..start].chars().next_back();
         let after = text[end..].chars().next();
-        let inside = before.is_some_and(|c| c.is_alphanumeric()) || after.is_some_and(|c| c.is_alphanumeric());
+        let inside = before.is_some_and(|c| c.is_alphanumeric())
+            || after.is_some_and(|c| c.is_alphanumeric());
         out.push_str(&text[at..start]);
         out.push_str(if inside { &text[start..end] } else { with });
         at = end;
@@ -60,7 +61,14 @@ impl Aliases {
     /// Builds the stand-ins for the people on one file, in a fixed order so the same person has the same stand-in
     /// all through one conversation.
     pub async fn for_file(pool: &SqlitePool, file_id: &str) -> Result<Self, sqlx::Error> {
-        let rows: Vec<(String, String, String, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        let rows: Vec<(
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )> = sqlx::query_as(
             "SELECT fp.role, p.first_name, p.last_name, p.other_names, p.national_id, p.phone
                FROM prosecution_file_people fp JOIN people p ON p.id = fp.person_id
               WHERE fp.prosecution_file_id = ? ORDER BY fp.role, fp.created_at, p.id",
@@ -71,7 +79,16 @@ impl Aliases {
         Ok(Self::from_people(rows))
     }
 
-    fn from_people(rows: Vec<(String, String, String, Option<String>, Option<String>, Option<String>)>) -> Self {
+    fn from_people(
+        rows: Vec<(
+            String,
+            String,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        )>,
+    ) -> Self {
         let mut a = Self::default();
         let mut counts = std::collections::HashMap::<String, usize>::new();
         let mut ids = 0;
@@ -88,18 +105,39 @@ impl Aliases {
             let n = counts.entry(word.to_string()).or_insert(0);
             *n += 1;
             // Accused are lettered, everyone else numbered, the way the papers refer to them.
-            let alias = if word == "Accused" { format!("Accused {}", (b'A' + ((*n - 1) % 26) as u8) as char) } else { format!("{word} {n}") };
+            let alias = if word == "Accused" {
+                format!("Accused {}", (b'A' + ((*n - 1) % 26) as u8) as char)
+            } else {
+                format!("{word} {n}")
+            };
             let full = format!("{first} {last}");
-            let mut names = vec![full.clone(), format!("{last}, {first}"), format!("{last} {first}")];
-            names.extend([first.clone(), last.clone()].into_iter().filter(|x| x.chars().count() >= 3));
+            let mut names = vec![
+                full.clone(),
+                format!("{last}, {first}"),
+                format!("{last} {first}"),
+            ];
+            names.extend(
+                [first.clone(), last.clone()]
+                    .into_iter()
+                    .filter(|x| x.chars().count() >= 3),
+            );
             if let Some(o) = other.as_deref() {
-                names.extend(o.split(',').map(str::trim).filter(|x| x.chars().count() >= 3).map(str::to_string));
+                names.extend(
+                    o.split(',')
+                        .map(str::trim)
+                        .filter(|x| x.chars().count() >= 3)
+                        .map(str::to_string),
+                );
             }
             for name in names.into_iter().filter(|x| !x.trim().is_empty()) {
                 a.out.push((name, alias.clone()));
             }
             a.back.push((alias, full));
-            if let Some(id) = national_id.as_deref().map(str::trim).filter(|x| !x.is_empty()) {
+            if let Some(id) = national_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+            {
                 ids += 1;
                 a.out.push((id.to_string(), format!("ID {ids}")));
             }
@@ -110,13 +148,16 @@ impl Aliases {
         }
         a.out.sort_by_key(|(real, _)| std::cmp::Reverse(real.len()));
         a.out.dedup_by(|x, y| x.0.eq_ignore_ascii_case(&y.0));
-        a.back.sort_by_key(|(alias, _)| std::cmp::Reverse(alias.len()));
+        a.back
+            .sort_by_key(|(alias, _)| std::cmp::Reverse(alias.len()));
         a
     }
 
     /// The text as the model may see it.
     pub fn hide(&self, text: &str) -> String {
-        self.out.iter().fold(text.to_string(), |t, (real, alias)| replace_ci(&t, real, alias))
+        self.out.iter().fold(text.to_string(), |t, (real, alias)| {
+            replace_ci(&t, real, alias)
+        })
     }
 
     /// The model's answer with the stand-ins turned back into the people they stand for.
@@ -126,7 +167,11 @@ impl Aliases {
             t = replace_ci(&t, alias, real);
         }
         // National ID and phone stand-ins are restored too, in the same pass.
-        for (real, alias) in self.out.iter().filter(|(_, a)| a.starts_with("ID ") || a.starts_with("PHONE ")) {
+        for (real, alias) in self
+            .out
+            .iter()
+            .filter(|(_, a)| a.starts_with("ID ") || a.starts_with("PHONE "))
+        {
             t = replace_ci(&t, alias, real);
         }
         t
@@ -148,8 +193,22 @@ mod tests {
 
     fn sample() -> Aliases {
         Aliases::from_people(vec![
-            ("accused".into(), "John".into(), "Okello".into(), Some("Johnny".into()), Some("CM91034521XYZAB".into()), Some("0772 445 108".into())),
-            ("witness".into(), "Grace".into(), "Namutebi".into(), None, None, None),
+            (
+                "accused".into(),
+                "John".into(),
+                "Okello".into(),
+                Some("Johnny".into()),
+                Some("CM91034521XYZAB".into()),
+                Some("0772 445 108".into()),
+            ),
+            (
+                "witness".into(),
+                "Grace".into(),
+                "Namutebi".into(),
+                None,
+                None,
+                None,
+            ),
         ])
     }
 
@@ -157,14 +216,36 @@ mod tests {
     fn names_ids_and_phones_are_hidden_in_every_order_and_case() {
         let a = sample();
         let out = a.hide("Okello, John (CM91034521XYZAB, 0772 445 108) was seen by GRACE Namutebi. Okello fled; Johnny hid.");
-        assert!(!out.to_lowercase().contains("okello") && !out.contains("Grace") && !out.contains("CM91") && !out.contains("0772"), "{out}");
-        assert!(out.contains("Accused A") && out.contains("Witness 1") && out.contains("ID 1") && out.contains("PHONE 1"), "{out}");
+        assert!(
+            !out.to_lowercase().contains("okello")
+                && !out.contains("Grace")
+                && !out.contains("CM91")
+                && !out.contains("0772"),
+            "{out}"
+        );
+        assert!(
+            out.contains("Accused A")
+                && out.contains("Witness 1")
+                && out.contains("ID 1")
+                && out.contains("PHONE 1"),
+            "{out}"
+        );
     }
 
     #[test]
     fn a_name_inside_another_word_is_left_alone() {
-        let a = Aliases::from_people(vec![("witness".into(), "Ann".into(), "Lule".into(), None, None, None)]);
-        assert_eq!(a.hide("Annet met Ann on the channel."), "Annet met Witness 1 on the channel.");
+        let a = Aliases::from_people(vec![(
+            "witness".into(),
+            "Ann".into(),
+            "Lule".into(),
+            None,
+            None,
+            None,
+        )]);
+        assert_eq!(
+            a.hide("Annet met Ann on the channel."),
+            "Annet met Witness 1 on the channel."
+        );
     }
 
     #[test]

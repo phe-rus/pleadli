@@ -33,7 +33,11 @@ pub async fn overview() -> Result<Json<Library>, ApiError> {
         Attach::Foreign(f) => Some(f),
         _ => None,
     };
-    Ok(Json(Library { overview, locked: records_db::is_locked(&ctx.root, &ctx.data_dir), restore }))
+    Ok(Json(Library {
+        overview,
+        locked: records_db::is_locked(&ctx.root, &ctx.data_dir),
+        restore,
+    }))
 }
 
 /// Before setup: is there already an institution in the records folder?
@@ -42,16 +46,25 @@ pub async fn found(State(state): State<AppState>) -> Result<Json<Option<Found>>,
         return Ok(Json(None));
     }
     let ctx = records_dir::context().map_err(bad)?;
-    Ok(Json(match records_db::attach_state(&ctx.root, &ctx.data_dir) {
-        Attach::Foreign(f) => Some(f),
-        _ => None,
-    }))
+    Ok(Json(
+        match records_db::attach_state(&ctx.root, &ctx.data_dir) {
+            Attach::Foreign(f) => Some(f),
+            _ => None,
+        },
+    ))
 }
 
 /// Before setup: restore the institution from the folder instead of setting up a new one.
-pub async fn restore(State(state): State<AppState>, Json(i): Json<Recover>) -> Result<Json<RecoverReport>, ApiError> {
+pub async fn restore(
+    State(state): State<AppState>,
+    Json(i): Json<Recover>,
+) -> Result<Json<RecoverReport>, ApiError> {
     if state.security.is_installed() {
-        return Err(ApiError(StatusCode::FORBIDDEN, "records", "This office is already set up.".into()));
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "records",
+            "This office is already set up.".into(),
+        ));
     }
     let report = run_recover(&state, i.phrase, records_dir::RESTORE_REPLACES).await?;
     state.security.load(&state.pool).await.map_err(bad)?;
@@ -74,8 +87,18 @@ pub async fn sync_now(State(state): State<AppState>) -> Result<Json<SyncReport>,
         Some(o) => o.institution_key().await,
         None => None,
     }
-                    .or_else(pleadli_node_core::records_db::debug_institution_key);
-    records_db::sync(&state.pool, &ctx.vault_root, &ctx.root, &ctx.data_dir, &records_dir::layout(), key.as_ref()).await.map(Json).map_err(bad)
+    .or_else(pleadli_node_core::records_db::debug_institution_key);
+    records_db::sync(
+        &state.pool,
+        &ctx.vault_root,
+        &ctx.root,
+        &ctx.data_dir,
+        &records_dir::layout(),
+        key.as_ref(),
+    )
+    .await
+    .map(Json)
+    .map_err(bad)
 }
 
 #[derive(Deserialize)]
@@ -85,16 +108,32 @@ pub struct Recover {
 }
 
 /// Rebuilds the database from the folder. Never overwrites a row that is already there.
-pub async fn recover(State(state): State<AppState>, Json(i): Json<Recover>) -> Result<Json<RecoverReport>, ApiError> {
+pub async fn recover(
+    State(state): State<AppState>,
+    Json(i): Json<Recover>,
+) -> Result<Json<RecoverReport>, ApiError> {
     run_recover(&state, i.phrase, &[]).await.map(Json)
 }
 
-async fn run_recover(state: &AppState, phrase: Option<String>, replace: &[&str]) -> Result<RecoverReport, ApiError> {
+async fn run_recover(
+    state: &AppState,
+    phrase: Option<String>,
+    replace: &[&str],
+) -> Result<RecoverReport, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let rk = match phrase.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         Some(p) => records_db::unlock_with_phrase(&ctx.root, &ctx.data_dir, p),
         None => records_db::open_keys(&ctx.root, "dpp", &ctx.data_dir, None),
     }
     .map_err(bad)?;
-    records_db::recover(&state.pool, &ctx.vault_root, &ctx.root, &ctx.data_dir, &rk, replace).await.map_err(bad)
+    records_db::recover(
+        &state.pool,
+        &ctx.vault_root,
+        &ctx.root,
+        &ctx.data_dir,
+        &rk,
+        replace,
+    )
+    .await
+    .map_err(bad)
 }

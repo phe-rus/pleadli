@@ -20,15 +20,30 @@ pub struct ListItem {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Block {
-    Heading { text: String },
-    Paragraph { text: String },
+    Heading {
+        text: String,
+    },
+    Paragraph {
+        text: String,
+    },
     /// Labelled values, two to a row when shown.
-    Fields { rows: Vec<Field> },
-    List { ordered: bool, items: Vec<ListItem> },
+    Fields {
+        rows: Vec<Field>,
+    },
+    List {
+        ordered: bool,
+        items: Vec<ListItem>,
+    },
     /// A line to sign above, and who signs.
-    Signature { label: String, name: String, caption: Option<String> },
+    Signature {
+        label: String,
+        name: String,
+        caption: Option<String>,
+    },
     /// A remark set apart from the body (privilege, no charges recorded).
-    Note { text: String },
+    Note {
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -64,7 +79,10 @@ pub struct DocumentContent {
 pub const OFFICE: &str = "Office of the Director of Public Prosecutions";
 
 pub fn field(label: &str, value: impl Into<String>) -> Field {
-    Field { label: label.to_string(), value: value.into() }
+    Field {
+        label: label.to_string(),
+        value: value.into(),
+    }
 }
 
 /// The blocks a rich-text value (a Tiptap document as JSON, or plain text from
@@ -76,10 +94,19 @@ pub fn rich_text_blocks(value: Option<&str>) -> Vec<Block> {
     };
     let doc: Value = match serde_json::from_str::<Value>(raw) {
         Ok(doc) if doc.get("type").and_then(Value::as_str) == Some("doc") => doc,
-        _ => return vec![Block::Paragraph { text: raw.to_string() }],
+        _ => {
+            return vec![Block::Paragraph {
+                text: raw.to_string(),
+            }]
+        }
     };
     let mut out = Vec::new();
-    for node in doc.get("content").and_then(Value::as_array).into_iter().flatten() {
+    for node in doc
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         collect(node, &mut out);
     }
     out
@@ -87,9 +114,17 @@ pub fn rich_text_blocks(value: Option<&str>) -> Vec<Block> {
 
 fn text_of(node: &Value) -> String {
     match node.get("type").and_then(Value::as_str) {
-        Some("text") => node.get("text").and_then(Value::as_str).unwrap_or_default().to_string(),
+        Some("text") => node
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
         Some("hardBreak") => "\n".to_string(),
-        _ => node.get("content").and_then(Value::as_array).map(|c| c.iter().map(text_of).collect::<String>()).unwrap_or_default(),
+        _ => node
+            .get("content")
+            .and_then(Value::as_array)
+            .map(|c| c.iter().map(text_of).collect::<String>())
+            .unwrap_or_default(),
     }
 }
 
@@ -101,20 +136,33 @@ fn collect(node: &Value, out: &mut Vec<Block>) {
                 out.push(Block::Paragraph { text });
             }
         }
-        Some("heading") => out.push(Block::Heading { text: text_of(node) }),
+        Some("heading") => out.push(Block::Heading {
+            text: text_of(node),
+        }),
         Some(kind @ ("bulletList" | "orderedList")) => {
             let items = node
                 .get("content")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
-                .map(|item| ListItem { title: None, text: text_of(item) })
+                .map(|item| ListItem {
+                    title: None,
+                    text: text_of(item),
+                })
                 .collect();
-            out.push(Block::List { ordered: kind == "orderedList", items });
+            out.push(Block::List {
+                ordered: kind == "orderedList",
+                items,
+            });
         }
         // Quotes and anything else: their own paragraphs, in order.
         _ => {
-            for child in node.get("content").and_then(Value::as_array).into_iter().flatten() {
+            for child in node
+                .get("content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 collect(child, out);
             }
         }
@@ -131,9 +179,15 @@ mod tests {
             {"type":"paragraph","content":[{"type":"text","text":"On 3 May, "},{"type":"text","marks":[{"type":"bold"}],"text":"the accused"},{"type":"text","text":" was seen."}]},
             {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Item one"}]}]}]}]}"#;
         let blocks = rich_text_blocks(Some(doc));
-        assert!(matches!(&blocks[0], Block::Paragraph { text } if text == "On 3 May, the accused was seen."));
-        assert!(matches!(&blocks[1], Block::List { ordered: false, items } if items[0].text == "Item one"));
-        assert!(matches!(&rich_text_blocks(Some("Plain words."))[0], Block::Paragraph { text } if text == "Plain words."));
+        assert!(
+            matches!(&blocks[0], Block::Paragraph { text } if text == "On 3 May, the accused was seen.")
+        );
+        assert!(
+            matches!(&blocks[1], Block::List { ordered: false, items } if items[0].text == "Item one")
+        );
+        assert!(
+            matches!(&rich_text_blocks(Some("Plain words."))[0], Block::Paragraph { text } if text == "Plain words.")
+        );
         assert!(rich_text_blocks(None).is_empty());
     }
 }

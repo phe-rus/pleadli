@@ -11,29 +11,56 @@ use crate::db::Db;
 use crate::domain::attachments::{self, Attachment};
 
 #[tauri::command]
-pub async fn add_attachment(state: State<'_, Db>, entity_type: String, entity_id: String, source_path: String) -> Result<Attachment, String> {
+pub async fn add_attachment(
+    state: State<'_, Db>,
+    entity_type: String,
+    entity_id: String,
+    source_path: String,
+) -> Result<Attachment, String> {
     state.security.ensure_unlocked()?;
-    attachments::add_attachment_from_path(&state.pool, &state.vault_root, &entity_type, &entity_id, std::path::Path::new(&source_path))
-        .await
-        .map_err(|e| e.to_string())
+    attachments::add_attachment_from_path(
+        &state.pool,
+        &state.vault_root,
+        &entity_type,
+        &entity_id,
+        std::path::Path::new(&source_path),
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn get_attachment_data_url(state: State<'_, Db>, id: String) -> Result<Option<String>, String> {
+pub async fn get_attachment_data_url(
+    state: State<'_, Db>,
+    id: String,
+) -> Result<Option<String>, String> {
     state.security.ensure_unlocked()?;
-    attachments::get_attachment_data_url(&state.pool, &state.vault_root, &id).await.map_err(|e| e.to_string())
+    attachments::get_attachment_data_url(&state.pool, &state.vault_root, &id)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Opens the document in the program the system associates with it, from a
 /// readable copy in a private folder that is emptied when the app exits.
 #[tauri::command]
-pub async fn open_attachment(app: AppHandle, state: State<'_, Db>, id: String) -> Result<(), String> {
+pub async fn open_attachment(
+    app: AppHandle,
+    state: State<'_, Db>,
+    id: String,
+) -> Result<(), String> {
     state.security.ensure_unlocked()?;
-    let path = attachments::open_copy(&state.pool, &state.vault_root, &state.data_dir.join("opened"), &id)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "Attachment not found.".to_string())?;
-    app.opener().open_path(path.to_string_lossy().to_string(), None::<&str>).map_err(|e| e.to_string())
+    let path = attachments::open_copy(
+        &state.pool,
+        &state.vault_root,
+        &state.data_dir.join("opened"),
+        &id,
+    )
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "Attachment not found.".to_string())?;
+    app.opener()
+        .open_path(path.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// The scans in a folder or on a memory stick the prosecutor chose, in the
@@ -46,8 +73,17 @@ pub fn list_scans_in_folder(folder: String) -> Result<Vec<String>, String> {
     let mut found: Vec<(String, String)> = Vec::new();
     for entry in std::fs::read_dir(&folder).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
-        let scan = path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_lowercase().as_str(), "pdf" | "png" | "jpg" | "jpeg" | "webp" | "heic"));
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let scan = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            matches!(
+                e.to_lowercase().as_str(),
+                "pdf" | "png" | "jpg" | "jpeg" | "webp" | "heic"
+            )
+        });
         if path.is_file() && scan && !name.starts_with('.') {
             found.push((natural_key(&name), path.to_string_lossy().to_string()));
         }

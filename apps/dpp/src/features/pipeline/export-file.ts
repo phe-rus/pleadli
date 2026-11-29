@@ -25,6 +25,11 @@ export type CaseFileInput = {
 function safe(font: PDFFont, text: string) {
   let out = ''
   for (const ch of text.replace(/\t/g, '    ')) {
+    // A line break is not drawn, it is how the text is split into lines: never a stand-in.
+    if (ch === '\n') {
+      out += ch
+      continue
+    }
     try {
       font.encodeText(ch)
       out += ch

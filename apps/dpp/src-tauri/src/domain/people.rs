@@ -26,7 +26,10 @@ pub struct CreatePersonInput {
     pub address: Option<String>,
 }
 
-pub async fn create_person(pool: &SqlitePool, input: CreatePersonInput) -> Result<Person, sqlx::Error> {
+pub async fn create_person(
+    pool: &SqlitePool,
+    input: CreatePersonInput,
+) -> Result<Person, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -46,7 +49,11 @@ pub async fn create_person(pool: &SqlitePool, input: CreatePersonInput) -> Resul
     get_person(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
-pub async fn update_person(pool: &SqlitePool, id: &str, input: CreatePersonInput) -> Result<Person, sqlx::Error> {
+pub async fn update_person(
+    pool: &SqlitePool,
+    id: &str,
+    input: CreatePersonInput,
+) -> Result<Person, sqlx::Error> {
     sqlx::query(
         "UPDATE people
          SET first_name = ?, last_name = ?, other_names = ?, phone = ?, national_id = ?, address = ?
@@ -69,9 +76,11 @@ pub async fn search_people(pool: &SqlitePool, query: &str) -> Result<Vec<Person>
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
-        return sqlx::query_as::<_, Person>("SELECT * FROM people ORDER BY created_at DESC LIMIT 50")
-            .fetch_all(pool)
-            .await;
+        return sqlx::query_as::<_, Person>(
+            "SELECT * FROM people ORDER BY created_at DESC LIMIT 50",
+        )
+        .fetch_all(pool)
+        .await;
     }
 
     let like = format!("%{trimmed}%");
@@ -95,7 +104,9 @@ pub async fn get_person(pool: &SqlitePool, id: &str) -> Result<Option<Person>, s
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }

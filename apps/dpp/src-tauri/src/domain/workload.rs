@@ -98,7 +98,10 @@ pub struct Workload {
     pub threshold_reviews: Vec<ThresholdReview>,
 }
 
-pub async fn workload(pool: &SqlitePool, actor: Option<&super::staff::Actor>) -> Result<Workload, sqlx::Error> {
+pub async fn workload(
+    pool: &SqlitePool,
+    actor: Option<&super::staff::Actor>,
+) -> Result<Workload, sqlx::Error> {
     let now = chrono::Utc::now().timestamp_millis();
     let attention = super::attention::attention(pool, actor).await?;
 
@@ -130,7 +133,12 @@ pub async fn workload(pool: &SqlitePool, actor: Option<&super::staff::Actor>) ->
     )
     .fetch_all(pool)
     .await?;
-    let mut age_bands = AgeBands { under_a_week: 0, one_to_two_weeks: 0, two_to_four_weeks: 0, over_four_weeks: 0 };
+    let mut age_bands = AgeBands {
+        under_a_week: 0,
+        one_to_two_weeks: 0,
+        two_to_four_weeks: 0,
+        over_four_weeks: 0,
+    };
     for since in &awaiting_since {
         match (now - since) / DAY_MS {
             d if d < 7 => age_bands.under_a_week += 1,
@@ -149,12 +157,18 @@ pub async fn workload(pool: &SqlitePool, actor: Option<&super::staff::Actor>) ->
             .bind(to)
             .fetch_one(pool)
             .await?;
-        let decided: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decisions WHERE decided_at >= ? AND decided_at < ?")
-            .bind(from)
-            .bind(to)
-            .fetch_one(pool)
-            .await?;
-        weekly.push(WeekPoint { starts_at: from, received, decided });
+        let decided: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM decisions WHERE decided_at >= ? AND decided_at < ?",
+        )
+        .bind(from)
+        .bind(to)
+        .fetch_one(pool)
+        .await?;
+        weekly.push(WeekPoint {
+            starts_at: from,
+            received,
+            decided,
+        });
     }
 
     let mut threshold_reviews: Vec<ThresholdReview> = sqlx::query_as(
@@ -172,21 +186,33 @@ pub async fn workload(pool: &SqlitePool, actor: Option<&super::staff::Actor>) ->
         review.due_at = review.decided_at + THRESHOLD_REVIEW_DAYS * DAY_MS;
     }
 
-    let decisions_total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decisions").fetch_one(pool).await?;
-    let decisions_last_30_days: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decisions WHERE decided_at >= ?")
-        .bind(now - 30 * DAY_MS)
+    let decisions_total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM decisions")
         .fetch_one(pool)
         .await?;
-    let people: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people").fetch_one(pool).await?;
+    let decisions_last_30_days: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM decisions WHERE decided_at >= ?")
+            .bind(now - 30 * DAY_MS)
+            .fetch_one(pool)
+            .await?;
+    let people: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people")
+        .fetch_one(pool)
+        .await?;
     let stations: Vec<StationCount> = sqlx::query_as(
         "SELECT COALESCE(NULLIF(TRIM(police_station), ''), 'No station recorded') AS label, COUNT(*) AS count FROM prosecution_files
           WHERE current_status IN ('under_review', 'resubmitted', 'returned_for_investigation') GROUP BY label ORDER BY count DESC, label ASC LIMIT 8",
     )
     .fetch_all(pool)
     .await?;
-    let incoming_waiting: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM incoming_packages WHERE kind = 'referral' AND status = 'received'").fetch_one(pool).await?;
+    let incoming_waiting: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM incoming_packages WHERE kind = 'referral' AND status = 'received'",
+    )
+    .fetch_one(pool)
+    .await?;
     let outgoing_pending: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM outgoing_packages WHERE exported_at IS NULL AND kind != 'pairing_confirmation'").fetch_one(pool).await?;
-    let draft_documents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE status = 'draft'").fetch_one(pool).await?;
+    let draft_documents: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE status = 'draft'")
+            .fetch_one(pool)
+            .await?;
 
     Ok(Workload {
         total_files: counts.total_files,
@@ -231,7 +257,41 @@ pub struct ActivityEvent {
     pub detail: Option<String>,
 }
 
-pub async fn activity(pool: &SqlitePool, file_id: Option<&str>, limit: i64) -> Result<Vec<ActivityEvent>, sqlx::Error> {
+pub async fn activity(
+    pool: &SqlitePool,
+    file_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<ActivityEvent>, sqlx::Error> {
+    let mut events = activity_rows(pool, file_id, limit).await?;
+    // An evidence description is written in the rich-text editor: the history shows its words, never the stored JSON.
+    for e in events.iter_mut().filter(|e| e.kind == "evidence_added") {
+        e.detail = e.detail.as_deref().map(|d| {
+            super::document_content::rich_text_blocks(Some(d))
+                .into_iter()
+                .filter_map(|b| match b {
+                    super::document_content::Block::Paragraph { text }
+                    | super::document_content::Block::Heading { text } => Some(text),
+                    super::document_content::Block::List { items, .. } => Some(
+                        items
+                            .into_iter()
+                            .map(|i| i.text)
+                            .collect::<Vec<_>>()
+                            .join("; "),
+                    ),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
+    }
+    Ok(events)
+}
+
+async fn activity_rows(
+    pool: &SqlitePool,
+    file_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<ActivityEvent>, sqlx::Error> {
     sqlx::query_as::<_, ActivityEvent>(
         "WITH e AS (
             SELECT CASE r.is_resubmission WHEN 1 THEN 'resubmission_received' ELSE 'referral_received' END AS kind,
@@ -292,7 +352,11 @@ pub struct MaterialRow {
     pub detail: Option<String>,
 }
 
-pub async fn material(pool: &SqlitePool, kind: &str, limit: i64) -> Result<Vec<MaterialRow>, super::error::DomainError> {
+pub async fn material(
+    pool: &SqlitePool,
+    kind: &str,
+    limit: i64,
+) -> Result<Vec<MaterialRow>, super::error::DomainError> {
     let select = match kind {
         "statement" => {
             "SELECT 'statement' AS kind, s.id AS id, s.prosecution_file_id AS file_id, s.given_at AS at,
@@ -312,5 +376,8 @@ pub async fn material(pool: &SqlitePool, kind: &str, limit: i64) -> Result<Vec<M
                 m.at, m.subject, m.detail
            FROM m JOIN prosecution_files f ON f.id = m.file_id ORDER BY m.at DESC LIMIT ?"
     );
-    Ok(sqlx::query_as::<_, MaterialRow>(sqlx::AssertSqlSafe(sql)).bind(limit.clamp(1, 500)).fetch_all(pool).await?)
+    Ok(sqlx::query_as::<_, MaterialRow>(sqlx::AssertSqlSafe(sql))
+        .bind(limit.clamp(1, 500))
+        .fetch_all(pool)
+        .await?)
 }

@@ -53,7 +53,9 @@ pub fn require(actor: &Actor, set: &Set) -> Result<(), DomainError> {
     if actor.is_dpp || set.allocate_files || set.reassign_files {
         Ok(())
     } else {
-        Err(DomainError::Forbidden("How the work is spread is for the people who give it out.".to_string()))
+        Err(DomainError::Forbidden(
+            "How the work is spread is for the people who give it out.".to_string(),
+        ))
     }
 }
 
@@ -64,14 +66,24 @@ pub async fn overview(pool: &SqlitePool) -> Result<Overview, DomainError> {
     let mut files_overdue = 0;
     let mut unallocated_files = 0;
     for s in staff::list(pool).await?.into_iter().filter(|s| s.active) {
-        let Some(actor) = staff::actor(pool, &s.id).await? else { continue };
+        let Some(actor) = staff::actor(pool, &s.id).await? else {
+            continue;
+        };
         let set = capabilities::for_actor(pool, protection, &actor).await?;
         if !set.can_hold() {
             continue;
         }
         let a = attention::attention(pool, Some(&actor)).await?;
-        let held: Vec<_> = a.items.iter().filter(|n| n.held_by_me && n.action != attention::Action::Closed).collect();
-        let to_record = held.iter().flat_map(|n| n.obligations.iter()).filter(|o| o.kind == attention::Kind::RecordHearing).count() as i64;
+        let held: Vec<_> = a
+            .items
+            .iter()
+            .filter(|n| n.held_by_me && n.action != attention::Action::Closed)
+            .collect();
+        let to_record = held
+            .iter()
+            .flat_map(|n| n.obligations.iter())
+            .filter(|o| o.kind == attention::Kind::RecordHearing)
+            .count() as i64;
         let complaints: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM office_matters WHERE status = 'open' AND kind = 'complaint' AND assigned_to = ?").bind(&s.id).fetch_one(pool).await?;
         let advice: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM office_matters WHERE status = 'open' AND kind = 'advice' AND assigned_to = ?").bind(&s.id).fetch_one(pool).await?;
         // The same answers for every person, taken once.
@@ -86,7 +98,10 @@ pub async fn overview(pool: &SqlitePool) -> Result<Overview, DomainError> {
             files: held.len() as i64,
             needing: a.summary.total,
             overdue: a.summary.overdue,
-            in_court: held.iter().filter(|n| n.action == attention::Action::FollowCourt).count() as i64,
+            in_court: held
+                .iter()
+                .filter(|n| n.action == attention::Action::FollowCourt)
+                .count() as i64,
             complaints,
             advice,
             hearings_to_record: to_record,
@@ -101,5 +116,12 @@ pub async fn overview(pool: &SqlitePool) -> Result<Overview, DomainError> {
     files_overdue += people.iter().map(|p| p.overdue).sum::<i64>();
     let unassigned_complaints: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM office_matters WHERE status = 'open' AND kind = 'complaint' AND assigned_to IS NULL").fetch_one(pool).await?;
     let unassigned_advice: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM office_matters WHERE status = 'open' AND kind = 'advice' AND assigned_to IS NULL").fetch_one(pool).await?;
-    Ok(Overview { people, unallocated_files, unassigned_complaints, unassigned_advice, hearings_to_record, files_overdue })
+    Ok(Overview {
+        people,
+        unallocated_files,
+        unassigned_complaints,
+        unassigned_advice,
+        hearings_to_record,
+        files_overdue,
+    })
 }

@@ -2,12 +2,20 @@
 //! of each when the file came back.
 
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqlitePool, SqliteConnection};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use uuid::Uuid;
 
 use super::error::{clean, invalid, DomainError};
 
-pub const KINDS: &[&str] = &["missing_material", "investigation", "statement", "evidence", "clarification", "procedural", "other"];
+pub const KINDS: &[&str] = &[
+    "missing_material",
+    "investigation",
+    "statement",
+    "evidence",
+    "clarification",
+    "procedural",
+    "other",
+];
 const RESPONSES: &[&str] = &["open", "met", "not_met"];
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -84,7 +92,10 @@ pub async fn insert_for_decision(
     Ok(())
 }
 
-pub async fn list_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<Direction>, sqlx::Error> {
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    file_id: &str,
+) -> Result<Vec<Direction>, sqlx::Error> {
     sqlx::query_as::<_, Direction>(
         "SELECT dr.* FROM directions dr JOIN decisions d ON d.id = dr.decision_id
           WHERE dr.prosecution_file_id = ? ORDER BY d.decided_at ASC, dr.sort_order ASC, dr.rowid ASC",
@@ -96,7 +107,11 @@ pub async fn list_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<Direc
 
 /// Records whether Police did what a direction asked. Only once the file has
 /// come back after the return that carried the direction.
-pub async fn set_response(pool: &SqlitePool, id: &str, input: ResponseInput) -> Result<Direction, DomainError> {
+pub async fn set_response(
+    pool: &SqlitePool,
+    id: &str,
+    input: ResponseInput,
+) -> Result<Direction, DomainError> {
     if !RESPONSES.contains(&input.response.as_str()) {
         return invalid("A direction is met, not met, or still open.");
     }
@@ -121,12 +136,19 @@ pub async fn set_response(pool: &SqlitePool, id: &str, input: ResponseInput) -> 
 
     let now = chrono::Utc::now().timestamp_millis();
     let open = input.response == "open";
-    sqlx::query("UPDATE directions SET response = ?, response_note = ?, responded_at = ? WHERE id = ?")
-        .bind(&input.response)
-        .bind(if open { None } else { clean(input.note) })
-        .bind(if open { None } else { Some(now) })
-        .bind(id)
-        .execute(pool)
-        .await?;
-    Ok(sqlx::query_as::<_, Direction>("SELECT * FROM directions WHERE id = ?").bind(id).fetch_one(pool).await?)
+    sqlx::query(
+        "UPDATE directions SET response = ?, response_note = ?, responded_at = ? WHERE id = ?",
+    )
+    .bind(&input.response)
+    .bind(if open { None } else { clean(input.note) })
+    .bind(if open { None } else { Some(now) })
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(
+        sqlx::query_as::<_, Direction>("SELECT * FROM directions WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?,
+    )
 }

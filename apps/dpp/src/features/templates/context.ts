@@ -11,6 +11,9 @@ import { brandOptions, installationOptions } from '@/features/installation'
 import { listGuide } from '@/features/guide/data'
 import { filePeopleOptions, type personFullNameForRole, prosecutionFileOptions } from '@/features/prosecution-files'
 import { securityStatusOptions } from '@/features/security'
+import { pleaSchema } from '@/features/proceedings/data'
+import { api } from '@/lib/api'
+import * as z from 'zod'
 import { activeJurisdiction } from '@/lib/jurisdiction'
 import { prosecutionNames } from '@pleadli/setup'
 import type { QueryClient } from '@tanstack/react-query'
@@ -33,6 +36,8 @@ export async function templateContext(queryClient: QueryClient, fileId: string, 
     queryClient.fetchQuery(evidenceForFileOptions(fileId)),
   ])
   await queryClient.fetchQuery(brandOptions())
+  const pleas = await queryClient.fetchQuery({ queryKey: ['plea', fileId] as const, queryFn: async () => z.array(pleaSchema).parse(await api('GET', '/api/plea-negotiations', { query: { fileId } })) })
+  const plea = [...pleas].reverse().find((p) => !['accepted', 'rejected', 'withdrawn'].includes(p.status)) ?? pleas[pleas.length - 1] ?? null
   if (!file) throw new Error('File not found')
   const country = activeJurisdiction()
   const guide = !country ? [] : await queryClient.fetchQuery({ queryKey: ['guide', country?.code] as const, queryFn: () => listGuide(country!.code) }).catch(() => [])
@@ -63,6 +68,7 @@ export async function templateContext(queryClient: QueryClient, fileId: string, 
       .sort((a, b) => Number(a.statementRole === 'investigating_officer') - Number(b.statementRole === 'investigating_officer') || a.givenAt - b.givenAt)
       .map((st) => ({ name: [st.personLastName, st.personFirstName, st.personOtherNames].filter(Boolean).join(' '), role: statementRoleLabel(st.statementRole), madeOn: st.givenAt, text: plain(st.content) })),
     evidence: evidence.map((e) => ({ mark: e.identificationMark, kind: evidenceCategoryLabel(e.category), description: plain(e.description) })),
+    plea,
     signer: { name: status?.actor?.name ?? '', rank: status?.actor?.rank ?? null },
     today: Date.now(),
   }

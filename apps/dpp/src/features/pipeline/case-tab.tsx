@@ -40,13 +40,16 @@ import { buildCaseFile, emailCaseFile, printCaseFile, saveCaseFile } from './exp
 import { useAnswer, useHandovers, usePropose, useProposals, useRecordHandover, useSetStage } from './queries'
 
 const selectClass = 'h-9 rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40'
-const outcomes = ['convicted', 'acquitted', 'withdrawn', 'declined', 'diverted', 'returned_not_resubmitted', 'other'] as const
+const outcomes = ['convicted', 'convicted_on_plea', 'acquitted', 'discontinued', 'nolle_prosequi', 'withdrawn', 'declined', 'diverted', 'returned_not_resubmitted', 'other'] as const
 const methods = ['connection', 'email', 'print', 'collection', 'download', 'other'] as const
 
 export const outcomeLabel = (o: string) =>
   (
     ({
       convicted: m["outcome.convicted"],
+      convicted_on_plea: m["outcome.convicted_on_plea"],
+      discontinued: m["outcome.discontinued"],
+      nolle_prosequi: m["outcome.nolle_prosequi"],
       acquitted: m["outcome.acquitted"],
       withdrawn: m["outcome.withdrawn"],
       declined: m["outcome.declined"],
@@ -346,6 +349,7 @@ function documentText(doc: DocumentRecord) {
           return b.text
       }
     })
+    .concat(doc.status === 'issued' && doc.reference ? [`${doc.reference}${doc.author ? `, issued by ${doc.author}` : ''}${doc.content.verifyCode ? `. Verification ${doc.content.verifyCode}` : ''}`] : [])
     .join('\n\n')
 }
 

@@ -20,7 +20,8 @@ import { Checkbox } from '@pleadli/ui/checkbox'
 import type { DocumentContent } from './schema'
 import { assistContext } from '@/features/assist/context'
 import { api } from '@/lib/api'
-import { serviceNames } from '@/lib/jurisdiction'
+import { activeJurisdiction, serviceNames } from '@/lib/jurisdiction'
+import { buildContent, templateContext, templatesFor } from '@/features/templates'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import * as m from '@/paraglide/messages'
@@ -123,6 +124,36 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
   const [assisting, setAssisting] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fromTemplate = Boolean(doc.content.lang)
+  // What the paper still lacks. Only what the paper cannot stand without stops issue; blanks left elsewhere are shown, not forbidden.
+  const missing = doc.gaps.filter((g) => g.essential)
+  const blanks = doc.gaps.find((g) => !g.essential)?.blanks ?? 0
+  const gapText = (g: (typeof doc.gaps)[number]) => {
+    const count = g.count ? m["doc.gap_count"]({ n: g.count }) : ''
+    switch (g.code) {
+      case 'accused': return m["doc.gap_accused"]()
+      case 'no_counts': return m["doc.gap_no_counts"]()
+      case 'statement': return m["doc.gap_statement"]({ count })
+      case 'provision': return m["doc.gap_provision"]({ count })
+      case 'particulars': return m["doc.gap_particulars"]({ count })
+      case 'instruction': return m["doc.gap_instruction"]()
+      default: return m["doc.gap_reasons"]()
+    }
+  }
+  // A draft made from a template and a file can be made again from the file as it now is.
+  const template = fromTemplate ? templatesFor(activeJurisdiction()).find((tpl) => tpl.id === doc.kind) : undefined
+  const [rebuilding, setRebuilding] = useState(false)
+  const rebuild = async () => {
+    if (!template || !doc.prosecutionFileId) return
+    try {
+      const ctx = await templateContext(queryClient, doc.prosecutionFileId, doc.sourceDecisionId)
+      const content = buildContent(template, ctx)
+      await save.mutateAsync({ id: doc.id, title: content.title, content })
+      void queryClient.invalidateQueries({ queryKey: ['documents'] })
+    } catch (e) {
+      t.error(m["doc.rebuild_failed"](), { description: say(e) })
+    }
+    setRebuilding(false)
+  }
 
   // Every change on the page is kept, a moment after typing stops.
   const change = (content: DocumentContent) => {
@@ -216,6 +247,39 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
         </header>
         )}
 
+        {!draft && missing.length > 0 && (
+          <div className="rounded-md border border-border bg-muted/40 p-3 text-sm" role="status">
+            <p className="font-medium">{m["doc.issued_incomplete"]()}</p>
+            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+              {missing.map((g, i) => (
+                <li key={i}>{gapText(g)}</li>
+              ))}
+            </ul>
+            <p className="mt-1 text-muted-foreground">{m["doc.issued_incomplete_how"]()}</p>
+          </div>
+        )}
+
+        {draft && (missing.length > 0 || blanks > 0) && (
+          <div className="rounded-md border border-border bg-muted/40 p-3 text-sm" role="status">
+            {missing.length > 0 && (
+              <>
+                <p className="font-medium">{m["doc.not_ready"]()}</p>
+                <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                  {missing.map((g, i) => (
+                    <li key={i}>{gapText(g)}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {blanks > 0 && <p className="text-muted-foreground">{m["doc.blanks_left"]({ n: blanks })}</p>}
+            {template && doc.prosecutionFileId && (
+              <Button size="sm" variant="secondary" className="mt-2" onClick={() => setRebuilding(true)}>
+                {m["doc.rebuild"]()}
+              </Button>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2" role="toolbar" aria-label={m["doc.actions"]()}>
           {draft ? (
             <Segmented
@@ -246,7 +310,7 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
               {m["paper.print"]()}
             </Button>
             {draft && (
-              <Button size="sm" onClick={() => setConfirmIssue(true)}>
+              <Button size="sm" disabled={missing.length > 0} title={missing.length > 0 ? m["doc.not_ready"]() : undefined} onClick={() => setConfirmIssue(true)}>
                 {m["doc.issue"]()}
               </Button>
             )}
@@ -307,6 +371,21 @@ export function DocumentReader({ id, embedded = false, links }: { id: string; em
               >
                 {m["doc.issue_now"]()}
               </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={rebuilding} onOpenChange={setRebuilding}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>{m["doc.rebuild"]()}</DialogTitle>
+              <DialogDescription>{m["doc.rebuild_confirm"]()}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setRebuilding(false)}>
+                {m["common.cancel"]()}
+              </Button>
+              <Button onClick={() => void rebuild()}>{m["doc.rebuild"]()}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

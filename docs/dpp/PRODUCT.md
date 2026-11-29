@@ -87,7 +87,7 @@ Not final navigation categories or tables — work capabilities, per the Police 
   | Committal for trial / venue decision | Filing delegable; DPP decides venue |
   | Take over prosecution | Yes (Art. 120(3)(c)) |
   | **Discontinue proceedings** | **No — DPP personally, exclusively** (Art. 120(3)(d)/(4)) |
-  | **Nolle prosequi** | **No — DPP only** (Trial on Indictments Act §135, explicit carve-out) |
+  | **Nolle prosequi** | **No — DPP only** (Constitution Art. 120(4)(b) read verbatim 2026-11-29; the earlier TIA §135 citation was not confirmed) |
   | Plea bargain / accept guilty plea | Delegable in practice (dedicated Plea Bargain Unit) |
   | Direct alternative/amended charges | Delegable |
 

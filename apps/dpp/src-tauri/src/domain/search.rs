@@ -20,7 +20,12 @@ enum FieldKind {
     Name,
 }
 
-fn field_match(query_lower: &str, kind: FieldKind, field_name: &str, value: Option<&str>) -> Option<(String, String, i32)> {
+fn field_match(
+    query_lower: &str,
+    kind: FieldKind,
+    field_name: &str,
+    value: Option<&str>,
+) -> Option<(String, String, i32)> {
     let value = value?;
     if value.is_empty() {
         return None;
@@ -40,7 +45,11 @@ fn field_match(query_lower: &str, kind: FieldKind, field_name: &str, value: Opti
 }
 
 fn best_match(candidates: Vec<Option<(String, String, i32)>>) -> (String, Option<String>, i32) {
-    match candidates.into_iter().flatten().max_by_key(|(_, _, score)| *score) {
+    match candidates
+        .into_iter()
+        .flatten()
+        .max_by_key(|(_, _, score)| *score)
+    {
         Some((field, value, score)) => (field, Some(value), score),
         None => ("id".to_string(), None, PARTIAL),
     }
@@ -88,8 +97,18 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
         .map(|p| {
             let name = full_name(&p.first_name, &p.last_name, p.other_names.as_deref());
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "nationalId", p.national_id.as_deref()),
-                field_match(&query_lower, FieldKind::Identifier, "phone", p.phone.as_deref()),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "nationalId",
+                    p.national_id.as_deref(),
+                ),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "phone",
+                    p.phone.as_deref(),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             (
@@ -98,7 +117,10 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
                     id: p.id.clone(),
                     entity_type: "person".to_string(),
                     title: name,
-                    subtitle: p.phone.clone().unwrap_or_else(|| p.national_id.clone().unwrap_or_default()),
+                    subtitle: p
+                        .phone
+                        .clone()
+                        .unwrap_or_else(|| p.national_id.clone().unwrap_or_default()),
                     matched_on: MatchedOn { field, value },
                     route: format!("/people?open={}", p.id),
                 },
@@ -108,29 +130,48 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<SearchResult>,
     people_results.truncate(PER_DOMAIN_CAP);
     scored.extend(people_results);
 
-    let mut file_results: Vec<(i32, SearchResult)> = prosecution_files::list_prosecution_files(pool, trimmed)
-        .await?
-        .into_iter()
-        .map(|f| {
-            let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "odppRegistrationNumber", f.odpp_registration_number.as_deref()),
-                field_match(&query_lower, FieldKind::Identifier, "policeReference", f.police_reference.as_deref()),
-                field_match(&query_lower, FieldKind::Identifier, "courtCaseNumber", f.court_case_number.as_deref()),
-                field_match(&query_lower, FieldKind::Name, "title", Some(&f.title)),
-            ]);
-            (
-                score,
-                SearchResult {
-                    id: f.id.clone(),
-                    entity_type: "prosecution_file".to_string(),
-                    title: f.title.clone(),
-                    subtitle: f.odpp_registration_number.clone().unwrap_or_else(|| f.current_status.clone()),
-                    matched_on: MatchedOn { field, value },
-                    route: format!("/files?open={}", f.id),
-                },
-            )
-        })
-        .collect();
+    let mut file_results: Vec<(i32, SearchResult)> =
+        prosecution_files::list_prosecution_files(pool, trimmed)
+            .await?
+            .into_iter()
+            .map(|f| {
+                let (field, value, score) = best_match(vec![
+                    field_match(
+                        &query_lower,
+                        FieldKind::Identifier,
+                        "odppRegistrationNumber",
+                        f.odpp_registration_number.as_deref(),
+                    ),
+                    field_match(
+                        &query_lower,
+                        FieldKind::Identifier,
+                        "policeReference",
+                        f.police_reference.as_deref(),
+                    ),
+                    field_match(
+                        &query_lower,
+                        FieldKind::Identifier,
+                        "courtCaseNumber",
+                        f.court_case_number.as_deref(),
+                    ),
+                    field_match(&query_lower, FieldKind::Name, "title", Some(&f.title)),
+                ]);
+                (
+                    score,
+                    SearchResult {
+                        id: f.id.clone(),
+                        entity_type: "prosecution_file".to_string(),
+                        title: f.title.clone(),
+                        subtitle: f
+                            .odpp_registration_number
+                            .clone()
+                            .unwrap_or_else(|| f.current_status.clone()),
+                        matched_on: MatchedOn { field, value },
+                        route: format!("/files?open={}", f.id),
+                    },
+                )
+            })
+            .collect();
     file_results.truncate(PER_DOMAIN_CAP);
     scored.extend(file_results);
 

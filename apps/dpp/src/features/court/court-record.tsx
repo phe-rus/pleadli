@@ -9,6 +9,8 @@ import { Input } from '@pleadli/ui/input'
 import { Textarea } from '@pleadli/ui/textarea'
 import { t } from '@pleadli/ui/goey-toaster'
 import { useClocks } from '@/features/clocks'
+import { AppealPanel, OutcomesPanel, PleaPanel, useOutcomes, usePleas } from '@/features/proceedings'
+import { useProsecutionFile } from '@/features/prosecution-files'
 import { LinkedFiles } from '@/features/prosecution-files/linked-files'
 import { adjournmentCauses, useMinutes, useSaveMinute, useSendMinute, type AdjournmentCause, type Minute, type Witness } from './minutes'
 import { cn } from '@pleadli/ui/lib/utils'
@@ -384,6 +386,9 @@ export function CourtRecord({ fileId }: { fileId: string }) {
   const { data: filings = [] } = useFilings(fileId)
   const { data: minutes = [] } = useMinutes(fileId)
   const { data: clocks = [] } = useClocks()
+  const { data: file } = useProsecutionFile(fileId)
+  const { data: pleas = [] } = usePleas(fileId)
+  const { data: outcomes = [] } = useOutcomes(fileId)
   const removeHearing = useDeleteHearing()
   const removeFiling = useDeleteFiling()
   const [adding, setAdding] = useState<'hearing' | 'filing' | null>(null)
@@ -543,6 +548,9 @@ export function CourtRecord({ fileId }: { fileId: string }) {
             { id: 'hearings', label: m["court.all_hearings"](), count: hearings.length, content: hearingsTab },
             { id: 'filings', label: m["court.filings"](), count: filings.length, content: filingsTab },
             { id: 'happened', label: m["court.what_happened"](), count: timeline.length, content: timelineTab },
+            ...(file?.kind === 'appeal' || file?.kind === 'revision' ? [{ id: 'appeal', label: file.kind === 'appeal' ? m["proc.tab_appeal"]() : m["proc.tab_revision"](), content: <AppealPanel fileId={fileId} kind={file.kind} /> }] : []),
+            { id: 'decisions', label: m["proc.tab_outcomes"](), count: outcomes.length, content: <OutcomesPanel fileId={fileId} lastCourt={lastCourt} /> },
+            { id: 'plea', label: m["proc.tab_plea"](), count: pleas.length, content: <PleaPanel fileId={fileId} /> },
           ]}
         />
       </div>

@@ -50,7 +50,11 @@ fn admin(s: &AppState) -> Result<(), Response> {
     if is_admin(s) {
         Ok(())
     } else {
-        Err(refuse(StatusCode::FORBIDDEN, "FORBIDDEN", "Only an administrator can do that.".to_string()))
+        Err(refuse(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "Only an administrator can do that.".to_string(),
+        ))
     }
 }
 
@@ -77,7 +81,11 @@ struct ActivateInput {
     key: String,
 }
 
-async fn activate(State(s): State<AppState>, Extension(o): Shared, Json(input): Json<ActivateInput>) -> Answer<Status> {
+async fn activate(
+    State(s): State<AppState>,
+    Extension(o): Shared,
+    Json(input): Json<ActivateInput>,
+) -> Answer<Status> {
     admin(&s)?;
     o.activate(&input.key).await.map(Json).map_err(fail)
 }
@@ -87,7 +95,11 @@ struct OfficeInput {
     address: String,
 }
 
-async fn office(State(s): State<AppState>, Extension(o): Shared, Json(input): Json<OfficeInput>) -> Answer<Status> {
+async fn office(
+    State(s): State<AppState>,
+    Extension(o): Shared,
+    Json(input): Json<OfficeInput>,
+) -> Answer<Status> {
     admin(&s)?;
     o.set_office(&input.address).await.map(Json).map_err(fail)
 }
@@ -97,14 +109,24 @@ async fn back_up(State(s): State<AppState>, Extension(o): Shared) -> Answer<Vec<
     o.back_up_now().await.map(Json).map_err(fail)
 }
 
-async fn check_storage(State(s): State<AppState>, Extension(o): Shared, Path(id): Path<String>) -> Answer<Value> {
+async fn check_storage(
+    State(s): State<AppState>,
+    Extension(o): Shared,
+    Path(id): Path<String>,
+) -> Answer<Value> {
     admin(&s)?;
-    o.check_storage(&id).await.map(|_| Json(json!({ "ok": true }))).map_err(fail)
+    o.check_storage(&id)
+        .await
+        .map(|_| Json(json!({ "ok": true })))
+        .map_err(fail)
 }
 
 async fn send_papers(State(s): State<AppState>, Extension(o): Shared) -> Answer<Value> {
     admin(&s)?;
-    o.send_papers().await.map(|n| Json(json!({ "sent": n }))).map_err(fail)
+    o.send_papers()
+        .await
+        .map(|n| Json(json!({ "sent": n })))
+        .map_err(fail)
 }
 
 #[derive(Deserialize)]
@@ -113,25 +135,40 @@ struct RestoreInput {
     phrase: String,
 }
 
-async fn restore(State(s): State<AppState>, Extension(o): Shared, Json(input): Json<RestoreInput>) -> Answer<Staged> {
+async fn restore(
+    State(s): State<AppState>,
+    Extension(o): Shared,
+    Json(input): Json<RestoreInput>,
+) -> Answer<Staged> {
     admin(&s)?;
-    o.stage_restore(std::path::Path::new(&input.path), &input.phrase).await.map(Json).map_err(|e| {
-        let code = match &e {
-            RestoreError::Phrase => "restore_phrase",
-            RestoreError::Unreadable => "restore_unreadable",
-            RestoreError::WrongApp(_) => "restore_wrong_app",
-            RestoreError::Newer => "restore_newer",
-            RestoreError::Io(_) => "restore_io",
-        };
-        refuse(StatusCode::UNPROCESSABLE_ENTITY, code, e.to_string())
-    })
+    o.stage_restore(std::path::Path::new(&input.path), &input.phrase)
+        .await
+        .map(Json)
+        .map_err(|e| {
+            let code = match &e {
+                RestoreError::Phrase => "restore_phrase",
+                RestoreError::Unreadable => "restore_unreadable",
+                RestoreError::WrongApp(_) => "restore_wrong_app",
+                RestoreError::Newer => "restore_newer",
+                RestoreError::Io(_) => "restore_io",
+            };
+            refuse(StatusCode::UNPROCESSABLE_ENTITY, code, e.to_string())
+        })
 }
 
 /// Throws away a staged restore, of either kind (passphrase or Orchestra):
 /// both wait in the same place.
 async fn cancel_restore(State(s): State<AppState>, Extension(o): Shared) -> Answer<Value> {
     admin(&s)?;
-    o.cancel_restore().map(|_| Json(json!({ "ok": true }))).map_err(|e| refuse(StatusCode::INTERNAL_SERVER_ERROR, "restore_io", e.to_string()))
+    o.cancel_restore()
+        .map(|_| Json(json!({ "ok": true })))
+        .map_err(|e| {
+            refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "restore_io",
+                e.to_string(),
+            )
+        })
 }
 
 /// Nested at `/api/orchestra`, behind the same gate as the rest of the API.

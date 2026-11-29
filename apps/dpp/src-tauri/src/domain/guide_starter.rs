@@ -669,9 +669,24 @@ mod tests {
         let mut keys = std::collections::HashSet::new();
         for s in STARTER_UG {
             assert!(keys.insert(s.key), "{} is repeated", s.key);
-            assert!(s.proving.len() >= 3 && !s.papers.is_empty() && !s.gaps.is_empty() && !s.words.is_empty(), "{} is thin", s.key);
-            assert!(s.proving.iter().all(|p| !p.contains('\u{2014}')), "{} has an em-dash", s.key);
-            assert!(s.wording.contains("Penal Code Act") && s.particulars.starts_with("[Accused]"), "{} wording", s.key);
+            assert!(
+                s.proving.len() >= 3
+                    && !s.papers.is_empty()
+                    && !s.gaps.is_empty()
+                    && !s.words.is_empty(),
+                "{} is thin",
+                s.key
+            );
+            assert!(
+                s.proving.iter().all(|p| !p.contains('\u{2014}')),
+                "{} has an em-dash",
+                s.key
+            );
+            assert!(
+                s.wording.contains("Penal Code Act") && s.particulars.starts_with("[Accused]"),
+                "{} wording",
+                s.key
+            );
         }
     }
 }

@@ -21,6 +21,8 @@ export type TemplateContext = {
   statements: { name: string; role: string; madeOn: number; text: string }[]
   /** Exhibits Police listed, with the mark they carry (e.g. P. Exh. 1). */
   evidence: { mark: string | null; kind: string; description: string }[]
+  /** The plea negotiation now open on the file, else the latest one. */
+  plea: { status: string; initiatedBy: string; advocateName: string | null; termsCharges: string | null; termsSentence: string | null; termsCooperation: string | null; agreedFacts: string | null; aggravating: string | null; mitigating: string | null; explainedBy: string | null; agreedAt: number | null } | null
   signer: { name: string; rank: string | null }
   today: number
 }

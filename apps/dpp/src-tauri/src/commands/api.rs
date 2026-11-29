@@ -28,11 +28,15 @@ pub struct ApiResponse {
 }
 
 #[tauri::command]
-pub async fn api_request(api: tauri::State<'_, LocalApi>, req: ApiRequest) -> Result<ApiResponse, String> {
+pub async fn api_request(
+    api: tauri::State<'_, LocalApi>,
+    req: ApiRequest,
+) -> Result<ApiResponse, String> {
     if !req.path.starts_with("/api/") || req.path.contains("..") {
         return Err("Not an API path.".to_string());
     }
-    let method = Method::from_bytes(req.method.to_uppercase().as_bytes()).map_err(|_| "Bad method.".to_string())?;
+    let method = Method::from_bytes(req.method.to_uppercase().as_bytes())
+        .map_err(|_| "Bad method.".to_string())?;
     let body = match &req.body {
         Some(value) => Body::from(serde_json::to_vec(value).map_err(|e| e.to_string())?),
         None => Body::empty(),
@@ -44,13 +48,21 @@ pub async fn api_request(api: tauri::State<'_, LocalApi>, req: ApiRequest) -> Re
         .body(body)
         .map_err(|e| e.to_string())?;
 
-    let response = api.0.clone().oneshot(request).await.map_err(|e| e.to_string())?;
+    let response = api
+        .0
+        .clone()
+        .oneshot(request)
+        .await
+        .map_err(|e| e.to_string())?;
     let status = response.status().as_u16();
-    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024).await.map_err(|e| e.to_string())?;
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .map_err(|e| e.to_string())?;
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
     };
     Ok(ApiResponse { status, body })
 }

@@ -13,9 +13,21 @@ use tauri::Manager;
 pub async fn run_headless(data_dir: std::path::PathBuf) -> Result<(), String> {
     let router = match db::startup(&data_dir, None).await {
         Ok(db) => {
-            let orchestra = domain::orchestra::start(db.pool.clone(), db.data_dir.clone(), db.vault_root.clone());
+            let orchestra = domain::orchestra::start(
+                db.pool.clone(),
+                db.data_dir.clone(),
+                db.vault_root.clone(),
+            );
             tokio::spawn(orchestra.clone().run());
-            api::router(api::AppState { pool: db.pool, vault_root: db.vault_root, data_dir: db.data_dir, security: db.security }, Some(orchestra))
+            api::router(
+                api::AppState {
+                    pool: db.pool,
+                    vault_root: db.vault_root,
+                    data_dir: db.data_dir,
+                    security: db.security,
+                },
+                Some(orchestra),
+            )
         }
         Err(db::StartupError::Recovery(reason)) => api::recovery_router(data_dir, reason),
         Err(db::StartupError::Fatal(reason)) => return Err(reason),
@@ -45,7 +57,9 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .targets([
-                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir { file_name: None }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: None,
+                    }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .build(),
@@ -79,33 +93,51 @@ pub fn run() {
                 .ok()
                 .map(|dir| dir.join("Pleadli DPP"));
 
-            let router = match tauri::async_runtime::block_on(db::startup(&data_dir, legacy_vault.as_deref())) {
+            let router = match tauri::async_runtime::block_on(db::startup(
+                &data_dir,
+                legacy_vault.as_deref(),
+            )) {
                 Ok(db) => {
                     #[cfg(debug_assertions)]
                     if std::env::var("PLEADLI_DEV_RESET_LOGINS").is_ok() {
-                        match tauri::async_runtime::block_on(domain::staff::dev_reset_logins(&db.pool)) {
-                            Ok(names) => log::warn!("development: logins reset to 000000 / password123 for {}", names.join(", ")),
+                        match tauri::async_runtime::block_on(domain::staff::dev_reset_logins(
+                            &db.pool,
+                        )) {
+                            Ok(names) => log::warn!(
+                                "development: logins reset to 000000 / password123 for {}",
+                                names.join(", ")
+                            ),
                             Err(e) => log::error!("development: login reset failed: {e}"),
                         }
                     }
                     // Pleadli Orchestra: the trial and licence, papers to /verify, daily backups.
-                    let orchestra = domain::orchestra::start(db.pool.clone(), db.data_dir.clone(), db.vault_root.clone());
+                    let orchestra = domain::orchestra::start(
+                        db.pool.clone(),
+                        db.data_dir.clone(),
+                        db.vault_root.clone(),
+                    );
                     tauri::async_runtime::spawn(orchestra.clone().run());
                     // The office's records folder: its prosecution files as folders in Documents, kept
                     // up to date from the database, and the way back if the database is ever lost.
                     domain::records_dir::install(domain::records_dir::Context {
-                        root: domain::records_dir::home(app.path().document_dir().ok(), &db.data_dir),
+                        root: domain::records_dir::home(
+                            app.path().document_dir().ok(),
+                            &db.data_dir,
+                        ),
                         data_dir: db.data_dir.clone(),
                         vault_root: db.vault_root.clone(),
                         orchestra: Some(orchestra.clone()),
                     });
                     domain::records_dir::start_mirror(db.pool.clone());
-                    let router = api::router(api::AppState {
-                        pool: db.pool.clone(),
-                        vault_root: db.vault_root.clone(),
-                        data_dir: db.data_dir.clone(),
-                        security: db.security.clone(),
-                    }, Some(orchestra));
+                    let router = api::router(
+                        api::AppState {
+                            pool: db.pool.clone(),
+                            vault_root: db.vault_root.clone(),
+                            data_dir: db.data_dir.clone(),
+                            security: db.security.clone(),
+                        },
+                        Some(orchestra),
+                    );
                     app.manage(db);
                     router
                 }
@@ -126,7 +158,9 @@ pub fn run() {
             // deliberately the only native menu surface, same as Police.
             let show_item = MenuItemBuilder::with_id("show", "Show Pleadli DPP").build(app)?;
             let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let tray_menu = MenuBuilder::new(app).items(&[&show_item, &quit_item]).build()?;
+            let tray_menu = MenuBuilder::new(app)
+                .items(&[&show_item, &quit_item])
+                .build()?;
 
             let mut tray_builder = TrayIconBuilder::new().menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
@@ -204,11 +238,17 @@ pub fn run() {
 /// width and height, never cramped and never larger than is comfortable, then
 /// centred. A fixed size looked small on a big screen and could overflow a small one.
 fn fit_window_to_screen(window: &tauri::WebviewWindow) {
-    let Ok(Some(monitor)) = window.current_monitor().or_else(|_| window.primary_monitor()) else {
+    let Ok(Some(monitor)) = window
+        .current_monitor()
+        .or_else(|_| window.primary_monitor())
+    else {
         return;
     };
     let scale = monitor.scale_factor();
-    let (screen_w, screen_h) = (monitor.size().width as f64 / scale, monitor.size().height as f64 / scale);
+    let (screen_w, screen_h) = (
+        monitor.size().width as f64 / scale,
+        monitor.size().height as f64 / scale,
+    );
     let width = (screen_w * 0.82).clamp(1100.0, 1680.0).min(screen_w);
     let height = (screen_h * 0.84).clamp(700.0, 1050.0).min(screen_h);
     let _ = window.set_size(tauri::LogicalSize::new(width, height));

@@ -29,7 +29,11 @@ use super::interchange;
 const EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The court registries this office exchanges filings with: where each answers on the relay.
-pub const COURTS: Links = Links { table: "court_links", peer_col: "court_id", peer: IdentityKind::CourtRegistry };
+pub const COURTS: Links = Links {
+    table: "court_links",
+    peer_col: "court_id",
+    peer: IdentityKind::CourtRegistry,
+};
 
 pub struct Relay {
     pool: SqlitePool,
@@ -103,7 +107,9 @@ fn stage(status: &str) -> &'static str {
 
 fn human(e: &PostboxError) -> String {
     match e {
-        PostboxError::Api { error, message, .. } if error == "not_connected" => format!("Not connected yet: {message}"),
+        PostboxError::Api { error, message, .. } if error == "not_connected" => {
+            format!("Not connected yet: {message}")
+        }
         other => other.to_string(),
     }
 }
@@ -111,7 +117,13 @@ fn human(e: &PostboxError) -> String {
 impl Relay {
     pub fn new(pool: SqlitePool, vault_root: PathBuf, orchestra: Arc<Orchestra>) -> Arc<Relay> {
         let postbox = Postbox::new(pool.clone(), &pleadli_node_core::site::base());
-        Arc::new(Relay { pool, vault_root, orchestra, postbox, last: Mutex::new(Round::default()) })
+        Arc::new(Relay {
+            pool,
+            vault_root,
+            orchestra,
+            postbox,
+            last: Mutex::new(Round::default()),
+        })
     }
 
     /// For the life of the application: a round every ten minutes.
@@ -125,9 +137,37 @@ impl Relay {
 
     pub async fn status(&self) -> Status {
         let access = self.orchestra.relay_access().await;
-        let why_not = if access.is_none() { Some("This computer needs a Pleadli licence for an office before it can use the postbox.".to_string()) } else { None };
-        let sent = self.postbox.sent().await.unwrap_or_default().into_iter().map(|s| SentView { stage: stage(&s.status).to_string(), id: s.id, to: s.to, kind: s.kind, error: s.error, attempts: s.attempts, queued_at: s.queued_at, posted_at: s.posted_at, acked_at: s.acked_at }).collect();
-        let waiting: std::collections::HashMap<String, Arrived> = self.postbox.unread().await.unwrap_or_default().into_iter().map(|a| (a.id.clone(), a)).collect();
+        let why_not = if access.is_none() {
+            Some("This computer needs a Pleadli licence for an office before it can use the postbox.".to_string())
+        } else {
+            None
+        };
+        let sent = self
+            .postbox
+            .sent()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| SentView {
+                stage: stage(&s.status).to_string(),
+                id: s.id,
+                to: s.to,
+                kind: s.kind,
+                error: s.error,
+                attempts: s.attempts,
+                queued_at: s.queued_at,
+                posted_at: s.posted_at,
+                acked_at: s.acked_at,
+            })
+            .collect();
+        let waiting: std::collections::HashMap<String, Arrived> = self
+            .postbox
+            .unread()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| (a.id.clone(), a))
+            .collect();
         let received = self
             .postbox
             .received()
@@ -135,25 +175,60 @@ impl Relay {
             .unwrap_or_default()
             .into_iter()
             .map(|r| {
-                let invitation = waiting.get(&r.id).filter(|a| a.kind == KIND_INVITE).and_then(describe_court_invite);
-                ReceivedView { id: r.id, from: r.from, kind: r.kind, size: r.size, status: r.status, reason: r.note, arrived_at: r.arrived_at, handled_at: r.handled_at, invitation }
+                let invitation = waiting
+                    .get(&r.id)
+                    .filter(|a| a.kind == KIND_INVITE)
+                    .and_then(describe_court_invite);
+                ReceivedView {
+                    id: r.id,
+                    from: r.from,
+                    kind: r.kind,
+                    size: r.size,
+                    status: r.status,
+                    reason: r.note,
+                    arrived_at: r.arrived_at,
+                    handled_at: r.handled_at,
+                    invitation,
+                }
             })
             .collect();
-        Status { ready: access.is_some(), why_not, address: access.as_ref().map(|a| a.address.clone()), name: access.as_ref().and_then(|a| a.name.clone()).filter(|n| !n.is_empty()), site: pleadli_node_core::site::base(), last: self.last.lock().unwrap().clone(), sent, received }
+        Status {
+            ready: access.is_some(),
+            why_not,
+            address: access.as_ref().map(|a| a.address.clone()),
+            name: access
+                .as_ref()
+                .and_then(|a| a.name.clone())
+                .filter(|n| !n.is_empty()),
+            site: pleadli_node_core::site::base(),
+            last: self.last.lock().unwrap().clone(),
+            sent,
+            received,
+        }
     }
 
     /// One round: send what is waiting, collect what has come, open it, send
     /// what opening it produced (the "received" receipt), update progress.
     pub async fn sync(&self) -> Result<(), String> {
         let result = self.round().await;
-        *self.last.lock().unwrap() = Round { at: Some(chrono::Utc::now().timestamp_millis()), error: result.as_ref().err().cloned() };
+        *self.last.lock().unwrap() = Round {
+            at: Some(chrono::Utc::now().timestamp_millis()),
+            error: result.as_ref().err().cloned(),
+        };
         result
     }
 
     async fn round(&self) -> Result<(), String> {
-        let Some(RelayAccess { token, .. }) = self.orchestra.relay_access().await else { return Err("licence_needed".to_string()) };
+        let Some(RelayAccess { token, .. }) = self.orchestra.relay_access().await else {
+            return Err("licence_needed".to_string());
+        };
         self.queue_outgoing().await.map_err(|e| e.to_string())?;
-        let first = self.postbox.retry_now(None).await.map_err(|e| e.to_string()).err();
+        let first = self
+            .postbox
+            .retry_now(None)
+            .await
+            .map_err(|e| e.to_string())
+            .err();
         let tick = self.postbox.tick(&token).await;
         self.process_inbox().await;
         self.queue_outgoing().await.map_err(|e| e.to_string())?;
@@ -184,17 +259,33 @@ impl Relay {
         let now = chrono::Utc::now().timestamp_millis();
         for (id, address, reason, revoked_at) in rows {
             let revoked_at = revoked_at.unwrap_or(0);
-            let told = sent.iter().any(|s| s.to == address && s.kind == KIND_CONFIRMATION && s.queued_at >= revoked_at && matches!(s.status.as_str(), "delivered" | "acked"));
+            let told = sent.iter().any(|s| {
+                s.to == address
+                    && s.kind == KIND_CONFIRMATION
+                    && s.queued_at >= revoked_at
+                    && matches!(s.status.as_str(), "delivered" | "acked")
+            });
             if !told && now - revoked_at < WAIT {
                 continue;
             }
-            let why = reason.filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "This office ended the connection.".to_string());
+            let why = reason
+                .filter(|r| !r.trim().is_empty())
+                .unwrap_or_else(|| "This office ended the connection.".to_string());
             match self.postbox.end_connection(token, &address, &why).await {
                 // Ended, or there was no live link left to end: either way the relay will refuse this station.
                 Ok(_) | Err(PostboxError::Api { status: 404, .. }) => {
-                    let _ = sqlx::query("UPDATE police_connections SET relay_ended_at = ? WHERE id = ?").bind(now).bind(&id).execute(&self.pool).await;
+                    let _ = sqlx::query(
+                        "UPDATE police_connections SET relay_ended_at = ? WHERE id = ?",
+                    )
+                    .bind(now)
+                    .bind(&id)
+                    .execute(&self.pool)
+                    .await;
                 }
-                Err(e) => log::warn!("postbox: could not end the relay link with {address}: {}", human(&e)),
+                Err(e) => log::warn!(
+                    "postbox: could not end the relay link with {address}: {}",
+                    human(&e)
+                ),
             }
         }
     }
@@ -218,15 +309,29 @@ impl Relay {
                     continue;
                 }
             };
-            let package_id = envelope::peek(&bytes).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
+            let package_id = envelope::peek(&bytes)
+                .map(|p| p.header.id.clone())
+                .map_err(|e| DomainError::Invalid(e.to_string()))?;
             if bytes.len() > 24 * 1024 * 1024 {
-                sqlx::query("UPDATE outgoing_packages SET exported_at = NULL WHERE id = ?").bind(&id).execute(&self.pool).await?;
-                return Err(DomainError::Invalid("A package is too large for the postbox (over 24 MB).".to_string()));
+                sqlx::query("UPDATE outgoing_packages SET exported_at = NULL WHERE id = ?")
+                    .bind(&id)
+                    .execute(&self.pool)
+                    .await?;
+                return Err(DomainError::Invalid(
+                    "A package is too large for the postbox (over 24 MB).".to_string(),
+                ));
             }
-            sqlx::query("UPDATE outgoing_packages SET relay_package_id = ? WHERE id = ?").bind(&package_id).bind(&id).execute(&self.pool).await?;
+            sqlx::query("UPDATE outgoing_packages SET relay_package_id = ? WHERE id = ?")
+                .bind(&package_id)
+                .bind(&id)
+                .execute(&self.pool)
+                .await?;
             if let Err(e) = self.postbox.queue(&package_id, &to, &kind, &bytes).await {
                 // Not queued: put it back so the next round seals and queues it again.
-                sqlx::query("UPDATE outgoing_packages SET exported_at = NULL WHERE id = ?").bind(&id).execute(&self.pool).await?;
+                sqlx::query("UPDATE outgoing_packages SET exported_at = NULL WHERE id = ?")
+                    .bind(&id)
+                    .execute(&self.pool)
+                    .await?;
                 return Err(DomainError::Invalid(e.to_string()));
             }
         }
@@ -252,11 +357,21 @@ impl Relay {
                 Err(DomainError::Db(e)) => log::warn!("postbox: {} not opened yet: {e}", item.id),
                 // The same package arriving again is not a failure: it is already kept, and no second case is made.
                 Err(DomainError::Invalid(m)) if m.contains("already been received") => {
-                    let _ = audit::log(&self.pool, Entry::new("postbox_duplicate").detail(format!("{} from {}", item.kind, item.from))).await;
+                    let _ = audit::log(
+                        &self.pool,
+                        Entry::new("postbox_duplicate")
+                            .detail(format!("{} from {}", item.kind, item.from)),
+                    )
+                    .await;
                     let _ = self.postbox.handled(&item.id).await;
                 }
                 Err(e) => {
-                    let _ = audit::log(&self.pool, Entry::new("postbox_refused").detail(format!("{} from {}: {e}", item.kind, item.from))).await;
+                    let _ = audit::log(
+                        &self.pool,
+                        Entry::new("postbox_refused")
+                            .detail(format!("{} from {}: {e}", item.kind, item.from)),
+                    )
+                    .await;
                     let _ = self.postbox.refused(&item.id, &e.to_string()).await;
                 }
             }
@@ -265,88 +380,143 @@ impl Relay {
 
     async fn open(&self, item: &Arrived) -> Result<(), DomainError> {
         // A package from a court registry has its own links, its own permission, and its own import.
-        if envelope::peek(&item.bytes).is_ok_and(|p| p.header.from.kind == IdentityKind::CourtRegistry) {
+        if envelope::peek(&item.bytes)
+            .is_ok_and(|p| p.header.from.kind == IdentityKind::CourtRegistry)
+        {
             return self.open_court(item).await;
         }
         match item.kind.as_str() {
             KIND_RESPONSE => {
                 // The answer must come from the address the invitation went to.
-                let response = pairing::read_response(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
-                let sent_to: Option<Option<String>> = sqlx::query_scalar("SELECT station_address FROM police_connections WHERE id = ?").bind(&response.invite_id).fetch_optional(&self.pool).await?;
+                let response = pairing::read_response(&item.bytes)
+                    .map_err(|e| DomainError::Invalid(e.to_string()))?;
+                let sent_to: Option<Option<String>> = sqlx::query_scalar(
+                    "SELECT station_address FROM police_connections WHERE id = ?",
+                )
+                .bind(&response.invite_id)
+                .fetch_optional(&self.pool)
+                .await?;
                 match sent_to {
                     Some(Some(address)) if address != item.from => {
                         return Err(DomainError::Forbidden(format!("This answer came from {}, but the invitation was sent to {address}. Nothing was kept.", item.from)));
                     }
                     _ => {}
                 }
-                let done = interchange::import_package(&self.pool, &self.vault_root, &item.bytes).await?;
+                let done =
+                    interchange::import_package(&self.pool, &self.vault_root, &item.bytes).await?;
                 sqlx::query("UPDATE police_connections SET station_address = COALESCE(station_address, ?) WHERE id = ?").bind(&item.from).bind(&done.connection_id).execute(&self.pool).await?;
                 Ok(())
             }
             KIND_REFERRAL => {
-                let peeked = envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
+                let peeked =
+                    envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
                 let bound: Option<Option<String>> = sqlx::query_scalar("SELECT station_address FROM police_connections WHERE station_id = ? AND status = 'trusted'").bind(&peeked.header.from.id).fetch_optional(&self.pool).await?;
                 if let Some(Some(address)) = bound {
                     if address != item.from {
                         return Err(DomainError::Forbidden(format!("This referral came from {}, but that station answered from {address}. Nothing was kept.", item.from)));
                     }
                 }
-                let done = interchange::import_package(&self.pool, &self.vault_root, &item.bytes).await?;
+                let done =
+                    interchange::import_package(&self.pool, &self.vault_root, &item.bytes).await?;
                 if let Some(package_id) = &done.package_id {
                     interchange::acknowledge_opened(&self.pool, package_id).await?;
                 }
                 Ok(())
             }
             KIND_SERVICE_REPORT => {
-                let peeked = envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
+                let peeked =
+                    envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
                 let bound: Option<Option<String>> = sqlx::query_scalar("SELECT station_address FROM police_connections WHERE station_id = ? AND status = 'trusted'").bind(&peeked.header.from.id).fetch_optional(&self.pool).await?;
                 if let Some(Some(address)) = bound {
                     if address != item.from {
                         return Err(DomainError::Forbidden(format!("This report came from {}, but that station answered from {address}. Nothing was kept.", item.from)));
                     }
                 }
-                interchange::import_package(&self.pool, &self.vault_root, &item.bytes).await.map(|_| ())
+                interchange::import_package(&self.pool, &self.vault_root, &item.bytes)
+                    .await
+                    .map(|_| ())
             }
-            other => Err(DomainError::Invalid(format!("This office does not receive packages of kind '{other}' through the postbox."))),
+            other => Err(DomainError::Invalid(format!(
+                "This office does not receive packages of kind '{other}' through the postbox."
+            ))),
         }
     }
 
     /// Offers an invitation to a station through the postbox. The station's
     /// administrator answers it in their own app.
-    pub async fn send_invite(&self, connection_id: &str, station_address: &str) -> Result<(), DomainError> {
+    pub async fn send_invite(
+        &self,
+        connection_id: &str,
+        station_address: &str,
+    ) -> Result<(), DomainError> {
         let access = self.orchestra.relay_access().await.ok_or_else(|| DomainError::Invalid("This computer needs a Pleadli licence for an office before it can use the postbox.".to_string()))?;
         let address = station_address.trim().to_lowercase();
         if address.is_empty() || address == access.address {
-            return Err(DomainError::Invalid("Give the station's postbox address, for example ug.police.hoima.central.".to_string()));
+            return Err(DomainError::Invalid(
+                "Give the station's postbox address, for example ug.police.hoima.central."
+                    .to_string(),
+            ));
         }
         let bytes = interchange::invite_file(&self.pool, connection_id).await?;
         // The relay's introduction rule: an office must be connected before it can post to it.
-        match self.postbox.request_connection(&access.token, &address).await {
+        match self
+            .postbox
+            .request_connection(&access.token, &address)
+            .await
+        {
             Ok(_) => {}
-            Err(PostboxError::Api { status: 404, .. }) => return Err(DomainError::NotFound("No office has that postbox address.".to_string())),
+            Err(PostboxError::Api { status: 404, .. }) => {
+                return Err(DomainError::NotFound(
+                    "No office has that postbox address.".to_string(),
+                ))
+            }
             Err(e) => return Err(DomainError::Invalid(human(&e))),
         }
-        let package_id = envelope::peek(&bytes).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
-        sqlx::query("UPDATE police_connections SET station_address = ? WHERE id = ?").bind(&address).bind(connection_id).execute(&self.pool).await?;
-        self.postbox.queue(&package_id, &address, KIND_INVITE, &bytes).await.map_err(|e| DomainError::Invalid(e.to_string()))?;
-        audit::log(&self.pool, Entry::new("postbox_invite_queued").subject("connection", connection_id).detail(address)).await.ok();
+        let package_id = envelope::peek(&bytes)
+            .map(|p| p.header.id.clone())
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        sqlx::query("UPDATE police_connections SET station_address = ? WHERE id = ?")
+            .bind(&address)
+            .bind(connection_id)
+            .execute(&self.pool)
+            .await?;
+        self.postbox
+            .queue(&package_id, &address, KIND_INVITE, &bytes)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        audit::log(
+            &self.pool,
+            Entry::new("postbox_invite_queued")
+                .subject("connection", connection_id)
+                .detail(address),
+        )
+        .await
+        .ok();
         Ok(())
     }
 
     pub async fn retry(&self, id: Option<&str>) -> Result<u64, DomainError> {
-        self.postbox.retry_now(id).await.map_err(|e| DomainError::Invalid(e.to_string()))
+        self.postbox
+            .retry_now(id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 
     pub async fn reopen(&self, id: &str) -> Result<bool, DomainError> {
-        self.postbox.reopen(id).await.map_err(|e| DomainError::Invalid(e.to_string()))
+        self.postbox
+            .reopen(id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 
     pub async fn connections(&self) -> Result<Value, DomainError> {
         let access = self.orchestra.relay_access().await.ok_or_else(|| DomainError::Invalid("This computer needs a Pleadli licence for an office before it can use the postbox.".to_string()))?;
-        self.postbox.connections(&access.token).await.map_err(|e| DomainError::Invalid(human(&e)))
+        self.postbox
+            .connections(&access.token)
+            .await
+            .map_err(|e| DomainError::Invalid(human(&e)))
     }
 }
-
 
 /// What a person is shown about an invitation from a court registry, or None if it is anything else.
 pub fn describe_court_invite(item: &Arrived) -> Option<Value> {
@@ -354,7 +524,12 @@ pub fn describe_court_invite(item: &Arrived) -> Option<Value> {
     if invite.office.kind != IdentityKind::CourtRegistry {
         return None;
     }
-    pleadli_interchange::authorization::check(invite.office.kind, IdentityKind::DppOffice, KIND_INVITE).ok()?;
+    pleadli_interchange::authorization::check(
+        invite.office.kind,
+        IdentityKind::DppOffice,
+        KIND_INVITE,
+    )
+    .ok()?;
     Some(serde_json::json!({
         "fingerprint": invite.office.fingerprint(),
         "name": invite.office.name,
@@ -375,20 +550,58 @@ impl Relay {
 
     /// The administrator answers a court registry's invitation that arrived: the answer is sealed by the exchange,
     /// bound to the address the invitation came from, and posted.
-    pub async fn answer_court_invitation(&self, inbox_id: &str, contact: Option<&str>) -> Result<(), DomainError> {
-        let item = self.postbox.unread().await.map_err(|e| DomainError::Invalid(e.to_string()))?.into_iter().find(|a| a.id == inbox_id && a.kind == KIND_INVITE && describe_court_invite(a).is_some()).ok_or_else(|| DomainError::NotFound("No such invitation is waiting.".into()))?;
-        let (link, response) = super::court_exchange::accept_invite(&self.pool, &item.bytes, contact).await?;
+    pub async fn answer_court_invitation(
+        &self,
+        inbox_id: &str,
+        contact: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let item = self
+            .postbox
+            .unread()
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?
+            .into_iter()
+            .find(|a| {
+                a.id == inbox_id && a.kind == KIND_INVITE && describe_court_invite(a).is_some()
+            })
+            .ok_or_else(|| DomainError::NotFound("No such invitation is waiting.".into()))?;
+        let (link, response) =
+            super::court_exchange::accept_invite(&self.pool, &item.bytes, contact).await?;
         hub::bind(&self.pool, COURTS, &link.id, &item.from).await?;
-        let package_id = envelope::peek(&response).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
-        self.postbox.queue(&package_id, &item.from, KIND_RESPONSE, &response).await.map_err(|e| DomainError::Invalid(e.to_string()))?;
-        self.postbox.handled(&item.id).await.map_err(|e| DomainError::Invalid(e.to_string()))?;
-        audit::log(&self.pool, Entry::new("postbox_court_invitation_answered").subject("court_link", &link.id)).await.ok();
+        let package_id = envelope::peek(&response)
+            .map(|p| p.header.id.clone())
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        self.postbox
+            .queue(&package_id, &item.from, KIND_RESPONSE, &response)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        self.postbox
+            .handled(&item.id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        audit::log(
+            &self.pool,
+            Entry::new("postbox_court_invitation_answered").subject("court_link", &link.id),
+        )
+        .await
+        .ok();
         Ok(())
     }
 
-    pub async fn decline_court_invitation(&self, inbox_id: &str, reason: &str) -> Result<(), DomainError> {
-        let reason = if reason.trim().is_empty() { "Declined by this office." } else { reason.trim() };
-        self.postbox.refused(inbox_id, reason).await.map_err(|e| DomainError::Invalid(e.to_string()))
+    pub async fn decline_court_invitation(
+        &self,
+        inbox_id: &str,
+        reason: &str,
+    ) -> Result<(), DomainError> {
+        let reason = if reason.trim().is_empty() {
+            "Declined by this office."
+        } else {
+            reason.trim()
+        };
+        self.postbox
+            .refused(inbox_id, reason)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 
     /// Hands a filing or a withdrawal the exchange has just sealed to the postbox, if the registry it is for answers on the
@@ -397,8 +610,18 @@ impl Relay {
         if self.orchestra.relay_access().await.is_none() {
             return serde_json::json!({ "route": "fileOnly" });
         }
-        match hub::dispatch_to(IdentityKind::DppOffice, &self.pool, &self.postbox, bytes, &[COURTS]).await {
-            Ok(Dispatched::Queued { package_id, to }) => serde_json::json!({ "route": "queued", "packageId": package_id, "to": to }),
+        match hub::dispatch_to(
+            IdentityKind::DppOffice,
+            &self.pool,
+            &self.postbox,
+            bytes,
+            &[COURTS],
+        )
+        .await
+        {
+            Ok(Dispatched::Queued { package_id, to }) => {
+                serde_json::json!({ "route": "queued", "packageId": package_id, "to": to })
+            }
             Ok(Dispatched::FileOnly) => serde_json::json!({ "route": "fileOnly" }),
             Err(e) => serde_json::json!({ "route": "refused", "reason": e }),
         }
@@ -410,7 +633,11 @@ pub async fn open_court_package(pool: &SqlitePool, item: &Arrived) -> Result<(),
     match hub::admit(IdentityKind::DppOffice, pool, &[COURTS], item).await {
         Ok(_) => {}
         Err(Reject::Refuse(m)) => return Err(DomainError::Forbidden(m)),
-        Err(Reject::Duplicate) => return Err(DomainError::Invalid("This package has already been received.".to_string())),
+        Err(Reject::Duplicate) => {
+            return Err(DomainError::Invalid(
+                "This package has already been received.".to_string(),
+            ))
+        }
         Err(Reject::Retry(m)) => return Err(DomainError::Db(sqlx::Error::Protocol(m))),
     }
     match item.kind.as_str() {
@@ -428,66 +655,201 @@ mod tests {
     use pleadli_node_core::postbox::Postbox;
 
     fn arrived(kind: &str, from: &str, bytes: Vec<u8>) -> Arrived {
-        Arrived { id: uuid::Uuid::new_v4().to_string(), from: from.to_string(), kind: kind.to_string(), sha256: String::new(), bytes, arrived_at: 1 }
+        Arrived {
+            id: uuid::Uuid::new_v4().to_string(),
+            from: from.to_string(),
+            kind: kind.to_string(),
+            sha256: String::new(),
+            bytes,
+            arrived_at: 1,
+        }
     }
 
     /// The court path of the DPP's postbox: the registry's confirmation and receipts are taken in only from the
     /// address the registry invited from, a registry cannot send what its kind has no path for even with a valid
     /// signature, and a filing is queued for the registry's address only once the registry is trusted.
     #[tokio::test]
-    async fn the_court_path_checks_address_and_permission_and_queues_filings_only_for_a_trusted_registry() {
-        let dir = std::env::temp_dir().join(format!("pleadli-dpp-courtpostbox-{}", uuid::Uuid::new_v4()));
+    async fn the_court_path_checks_address_and_permission_and_queues_filings_only_for_a_trusted_registry(
+    ) {
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-dpp-courtpostbox-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let pool = crate::db::startup(&dir, None).await.ok().unwrap().pool;
-        interchange::create_identity(&pool, "Court Postbox Test DPP", Some("Kampala".to_string())).await.unwrap();
+        interchange::create_identity(&pool, "Court Postbox Test DPP", Some("Kampala".to_string()))
+            .await
+            .unwrap();
         let me_identity = interchange::require_identity(&pool).await.unwrap();
         let me = me_identity.public.clone();
         let postbox = Postbox::new(pool.clone(), "http://127.0.0.1:1");
 
-        let court = Identity::generate(IdentityKind::CourtRegistry, "Court Postbox Test Registry", Some("Kampala"));
-        let (invite_file, invite) = pairing::make_invite(&court, "Court Postbox Test DPP", i64::MAX).unwrap();
-        let (link, answer) = super::super::court_exchange::accept_invite(&pool, &invite_file, None).await.unwrap();
-        hub::bind(&pool, COURTS, &link.id, "ug.court.real").await.unwrap();
+        let court = Identity::generate(
+            IdentityKind::CourtRegistry,
+            "Court Postbox Test Registry",
+            Some("Kampala"),
+        );
+        let (invite_file, invite) =
+            pairing::make_invite(&court, "Court Postbox Test DPP", i64::MAX).unwrap();
+        let (link, answer) = super::super::court_exchange::accept_invite(&pool, &invite_file, None)
+            .await
+            .unwrap();
+        hub::bind(&pool, COURTS, &link.id, "ug.court.real")
+            .await
+            .unwrap();
         let response = pairing::read_response(&answer).unwrap();
 
         // Not trusted yet: nothing is queued, the file is the only carrier.
-        let filing_for_court = || envelope::seal(&me_identity, &court.public, KIND_FILING, 1, None, &Body::new(serde_json::to_value(FilingPayload::default()).unwrap())).unwrap().0;
-        assert_eq!(hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &filing_for_court(), &[COURTS]).await.unwrap(), Dispatched::FileOnly);
+        let filing_for_court = || {
+            envelope::seal(
+                &me_identity,
+                &court.public,
+                KIND_FILING,
+                1,
+                None,
+                &Body::new(serde_json::to_value(FilingPayload::default()).unwrap()),
+            )
+            .unwrap()
+            .0
+        };
+        assert_eq!(
+            hub::dispatch_to(
+                IdentityKind::DppOffice,
+                &pool,
+                &postbox,
+                &filing_for_court(),
+                &[COURTS]
+            )
+            .await
+            .unwrap(),
+            Dispatched::FileOnly
+        );
 
-        let confirmation = pairing::make_confirmation(&court, &response.station, &invite.invite_id, "trusted", None).unwrap();
-        let from_elsewhere = open_court_package(&pool, &arrived(KIND_CONFIRMATION, "ug.court.impostor", confirmation.clone())).await.unwrap_err();
-        assert!(matches!(from_elsewhere, DomainError::Forbidden(ref m) if m.contains("answered from ug.court.real")), "{from_elsewhere}");
-        let status = || sqlx::query_scalar::<_, String>("SELECT status FROM court_links WHERE id = ?").bind(link.id.clone()).fetch_one(&pool);
-        assert_eq!(status().await.unwrap(), "answered", "a confirmation from the wrong address changed nothing");
-        open_court_package(&pool, &arrived(KIND_CONFIRMATION, "ug.court.real", confirmation)).await.unwrap();
+        let confirmation = pairing::make_confirmation(
+            &court,
+            &response.station,
+            &invite.invite_id,
+            "trusted",
+            None,
+        )
+        .unwrap();
+        let from_elsewhere = open_court_package(
+            &pool,
+            &arrived(KIND_CONFIRMATION, "ug.court.impostor", confirmation.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(from_elsewhere, DomainError::Forbidden(ref m) if m.contains("answered from ug.court.real")),
+            "{from_elsewhere}"
+        );
+        let status = || {
+            sqlx::query_scalar::<_, String>("SELECT status FROM court_links WHERE id = ?")
+                .bind(link.id.clone())
+                .fetch_one(&pool)
+        };
+        assert_eq!(
+            status().await.unwrap(),
+            "answered",
+            "a confirmation from the wrong address changed nothing"
+        );
+        open_court_package(
+            &pool,
+            &arrived(KIND_CONFIRMATION, "ug.court.real", confirmation),
+        )
+        .await
+        .unwrap();
         assert_eq!(status().await.unwrap(), "trusted");
 
         // A trusted registry: the filing is queued for its relay address, and sending it again adds nothing.
         let sent = filing_for_court();
-        match hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &sent, &[COURTS]).await.unwrap() {
+        match hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &sent, &[COURTS])
+            .await
+            .unwrap()
+        {
             Dispatched::Queued { to, .. } => assert_eq!(to, "ug.court.real"),
             other => panic!("{other:?}"),
         }
-        hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &sent, &[COURTS]).await.unwrap();
-        let queued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM postbox_outbox WHERE kind = 'case_filing'").fetch_one(&pool).await.unwrap();
+        hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &sent, &[COURTS])
+            .await
+            .unwrap();
+        let queued: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM postbox_outbox WHERE kind = 'case_filing'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(queued, 1);
 
         // This office never sends what it has no path to send to a registry: a referral is not for a court.
-        let referral = envelope::seal(&me_identity, &court.public, KIND_REFERRAL, 2, None, &Body::new(serde_json::json!({}))).unwrap().0;
-        let err = hub::dispatch_to(IdentityKind::DppOffice, &pool, &postbox, &referral, &[COURTS]).await.unwrap_err();
+        let referral = envelope::seal(
+            &me_identity,
+            &court.public,
+            KIND_REFERRAL,
+            2,
+            None,
+            &Body::new(serde_json::json!({})),
+        )
+        .unwrap()
+        .0;
+        let err = hub::dispatch_to(
+            IdentityKind::DppOffice,
+            &pool,
+            &postbox,
+            &referral,
+            &[COURTS],
+        )
+        .await
+        .unwrap_err();
         assert!(err.contains("DPP office is not allowed"), "{err}");
 
         // The trusted registry, validly signed, sends what a registry has no path to send a DPP office.
-        let order = envelope::seal(&court, &me, KIND_CUSTODY_ORDER, 7, None, &Body::new(serde_json::json!({}))).unwrap().0;
-        let refused = open_court_package(&pool, &arrived(KIND_CUSTODY_ORDER, "ug.court.real", order.clone())).await.unwrap_err();
-        assert!(matches!(refused, DomainError::Forbidden(ref m) if m.contains("court registry is not allowed")), "{refused}");
+        let order = envelope::seal(
+            &court,
+            &me,
+            KIND_CUSTODY_ORDER,
+            7,
+            None,
+            &Body::new(serde_json::json!({})),
+        )
+        .unwrap()
+        .0;
+        let refused = open_court_package(
+            &pool,
+            &arrived(KIND_CUSTODY_ORDER, "ug.court.real", order.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            matches!(refused, DomainError::Forbidden(ref m) if m.contains("court registry is not allowed")),
+            "{refused}"
+        );
         // ... and by calling the import directly, as a modified client of the file route would.
-        assert!(super::super::court_exchange::import_package(&pool, &order).await.is_err());
+        assert!(super::super::court_exchange::import_package(&pool, &order)
+            .await
+            .is_err());
 
         // A receipt from the registry for a filing this office never sent is refused, not applied.
-        let stray = FilingReceiptPayload { filing_package_id: "never-sent".into(), dpp_file_key: "f".into(), outcome: "accepted".into(), court_number: Some("X".into()), ..Default::default() };
-        let receipt = envelope::seal(&court, &me, KIND_FILING_RECEIPT, 8, None, &Body::new(serde_json::to_value(stray).unwrap())).unwrap().0;
-        assert!(open_court_package(&pool, &arrived(KIND_FILING_RECEIPT, "ug.court.real", receipt)).await.is_err());
+        let stray = FilingReceiptPayload {
+            filing_package_id: "never-sent".into(),
+            dpp_file_key: "f".into(),
+            outcome: "accepted".into(),
+            court_number: Some("X".into()),
+            ..Default::default()
+        };
+        let receipt = envelope::seal(
+            &court,
+            &me,
+            KIND_FILING_RECEIPT,
+            8,
+            None,
+            &Body::new(serde_json::to_value(stray).unwrap()),
+        )
+        .unwrap()
+        .0;
+        assert!(open_court_package(
+            &pool,
+            &arrived(KIND_FILING_RECEIPT, "ug.court.real", receipt)
+        )
+        .await
+        .is_err());
         pool.close().await;
     }
 }

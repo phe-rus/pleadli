@@ -9,7 +9,19 @@ use uuid::Uuid;
 
 use super::error::{clean, invalid, DomainError};
 
-pub const KINDS: &[&str] = &["arrest", "court_production", "remand", "remand_both", "remand_high_court", "map", "odp", "odp_extension", "bail", "release", "trial_start"];
+pub const KINDS: &[&str] = &[
+    "arrest",
+    "court_production",
+    "remand",
+    "remand_both",
+    "remand_high_court",
+    "map",
+    "odp",
+    "odp_extension",
+    "bail",
+    "release",
+    "trial_start",
+];
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +48,10 @@ pub struct CustodyEventInput {
 }
 
 pub async fn list(pool: &SqlitePool, file_id: &str) -> Result<Vec<CustodyEvent>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM custody_events WHERE prosecution_file_id = ? ORDER BY at").bind(file_id).fetch_all(pool).await
+    sqlx::query_as("SELECT * FROM custody_events WHERE prosecution_file_id = ? ORDER BY at")
+        .bind(file_id)
+        .fetch_all(pool)
+        .await
 }
 
 /// Every event on files still open, for the clocks on Today and the board.
@@ -46,7 +61,12 @@ pub async fn open_files(pool: &SqlitePool) -> Result<Vec<CustodyEvent>, sqlx::Er
         .await
 }
 
-pub async fn create(pool: &SqlitePool, input: CustodyEventInput, source: &str, actor: Option<&str>) -> Result<CustodyEvent, DomainError> {
+pub async fn create(
+    pool: &SqlitePool,
+    input: CustodyEventInput,
+    source: &str,
+    actor: Option<&str>,
+) -> Result<CustodyEvent, DomainError> {
     if !KINDS.contains(&input.kind.as_str()) {
         return invalid("That is not a custody event.");
     }
@@ -65,10 +85,16 @@ pub async fn create(pool: &SqlitePool, input: CustodyEventInput, source: &str, a
         .bind(now)
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM custody_events WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM custody_events WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?)
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
-    sqlx::query("DELETE FROM custody_events WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("DELETE FROM custody_events WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }

@@ -42,7 +42,9 @@ pub fn unbase32(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let (mut buffer, mut bits) = (0u32, 0u32);
     for c in text.chars().filter(|c| !c.is_whitespace() && *c != '=') {
-        let v = ALPHABET.iter().position(|&a| a as char == c.to_ascii_uppercase())? as u32;
+        let v = ALPHABET
+            .iter()
+            .position(|&a| a as char == c.to_ascii_uppercase())? as u32;
         buffer = (buffer << 5) | v;
         bits += 5;
         if bits >= 8 {
@@ -56,7 +58,9 @@ pub fn unbase32(text: &str) -> Option<Vec<u8>> {
 fn percent(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()
@@ -68,8 +72,16 @@ pub fn enrol(issuer: &str, account: &str) -> Result<Enrolment, String> {
     OsRng.fill_bytes(&mut key);
     let secret = base32(&key);
     let label = percent(&format!("{issuer}:{account}"));
-    let uri = format!("otpauth://totp/{label}?secret={secret}&issuer={}&algorithm=SHA1&digits=6&period=30", percent(issuer));
-    let svg = QrCode::new(uri.as_bytes()).map_err(|e| e.to_string())?.render::<svg::Color>().quiet_zone(false).min_dimensions(200, 200).build();
+    let uri = format!(
+        "otpauth://totp/{label}?secret={secret}&issuer={}&algorithm=SHA1&digits=6&period=30",
+        percent(issuer)
+    );
+    let svg = QrCode::new(uri.as_bytes())
+        .map_err(|e| e.to_string())?
+        .render::<svg::Color>()
+        .quiet_zone(false)
+        .min_dimensions(200, 200)
+        .build();
     Ok(Enrolment { secret, uri, svg })
 }
 
@@ -78,15 +90,24 @@ fn code_at(key: &[u8], counter: u64) -> u32 {
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
     let offset = (digest[19] & 0x0f) as usize;
-    let value = u32::from_be_bytes([digest[offset] & 0x7f, digest[offset + 1], digest[offset + 2], digest[offset + 3]]);
+    let value = u32::from_be_bytes([
+        digest[offset] & 0x7f,
+        digest[offset + 1],
+        digest[offset + 2],
+        digest[offset + 3],
+    ]);
     value % 1_000_000
 }
 
 /// Whether `code` is right for this key now, allowing one step either side
 /// for a phone whose clock is slightly off.
 pub fn verify_at(secret: &str, code: &str, unix_seconds: i64) -> bool {
-    let Some(key) = unbase32(secret) else { return false };
-    let Ok(given) = code.trim().parse::<u32>() else { return false };
+    let Some(key) = unbase32(secret) else {
+        return false;
+    };
+    let Ok(given) = code.trim().parse::<u32>() else {
+        return false;
+    };
     if code.trim().len() != 6 {
         return false;
     }
@@ -126,7 +147,9 @@ mod tests {
         let bytes = [0u8, 1, 2, 250, 255, 17, 99];
         assert_eq!(unbase32(&base32(&bytes)).unwrap(), bytes);
         let e = enrol("Pleadli DPP", "A. Prosecutor").unwrap();
-        assert!(e.uri.starts_with("otpauth://totp/Pleadli%20DPP%3AA.%20Prosecutor?secret="));
+        assert!(e
+            .uri
+            .starts_with("otpauth://totp/Pleadli%20DPP%3AA.%20Prosecutor?secret="));
         assert!(e.svg.contains("<svg"));
     }
 }

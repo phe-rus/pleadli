@@ -54,11 +54,23 @@ fn spread(mut durations_ms: Vec<i64>) -> Spread {
     durations_ms.sort_unstable();
     let days = |ms: i64| ms as f64 / DAY_MS as f64;
     let n = durations_ms.len();
-    let median = if n % 2 == 1 { days(durations_ms[n / 2]) } else { (days(durations_ms[n / 2 - 1]) + days(durations_ms[n / 2])) / 2.0 };
+    let median = if n % 2 == 1 {
+        days(durations_ms[n / 2])
+    } else {
+        (days(durations_ms[n / 2 - 1]) + days(durations_ms[n / 2])) / 2.0
+    };
     let mut bands = [0; 4];
     for ms in &durations_ms {
         let d = days(*ms);
-        bands[if d <= 7.0 { 0 } else if d <= 14.0 { 1 } else if d <= 28.0 { 2 } else { 3 }] += 1;
+        bands[if d <= 7.0 {
+            0
+        } else if d <= 14.0 {
+            1
+        } else if d <= 28.0 {
+            2
+        } else {
+            3
+        }] += 1;
     }
     Spread {
         count: n as i64,
@@ -118,12 +130,18 @@ enum State {
 }
 
 fn month_start(year: i32, month: u32) -> i64 {
-    Utc.with_ymd_and_hms(year, month, 1, 0, 0, 0).single().map(|d| d.timestamp_millis()).unwrap_or(0)
+    Utc.with_ymd_and_hms(year, month, 1, 0, 0, 0)
+        .single()
+        .map(|d| d.timestamp_millis())
+        .unwrap_or(0)
 }
 
 /// The starts of the last `count` calendar months, oldest first, ending with the current one.
 fn month_starts(now: i64, count: u32) -> Vec<i64> {
-    let today = Utc.timestamp_millis_opt(now).single().unwrap_or_else(Utc::now);
+    let today = Utc
+        .timestamp_millis_opt(now)
+        .single()
+        .unwrap_or_else(Utc::now);
     let mut year = today.year();
     let mut month = today.month() as i32;
     let mut out = Vec::new();
@@ -144,7 +162,11 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
     let now = Utc::now().timestamp_millis();
     let starts = month_starts(now, months);
     let window_start = starts[0];
-    let charging: Vec<&str> = decisions::DECISION_TYPES.iter().copied().filter(|t| super::charging_reviews::charging_decision_types().contains(t)).collect();
+    let charging: Vec<&str> = decisions::DECISION_TYPES
+        .iter()
+        .copied()
+        .filter(|t| super::charging_reviews::charging_decision_types().contains(t))
+        .collect();
 
     // ---- the replay: each file's events in time order.
     #[derive(Clone, Copy)]
@@ -154,16 +176,33 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
         Decision(State),
     }
     let mut events: HashMap<String, Vec<(i64, Event)>> = HashMap::new();
-    let referrals: Vec<(String, i64, bool)> = sqlx::query_as("SELECT prosecution_file_id, received_at, is_resubmission FROM referrals").fetch_all(pool).await?;
+    let referrals: Vec<(String, i64, bool)> =
+        sqlx::query_as("SELECT prosecution_file_id, received_at, is_resubmission FROM referrals")
+            .fetch_all(pool)
+            .await?;
     for (file, at, resub) in referrals {
-        events.entry(file).or_default().push((at, if resub { Event::Resubmission } else { Event::Referral }));
+        events.entry(file).or_default().push((
+            at,
+            if resub {
+                Event::Resubmission
+            } else {
+                Event::Referral
+            },
+        ));
     }
     let all_decisions: Vec<(String, String, i64)> =
         sqlx::query_as("SELECT prosecution_file_id, decision_type, decided_at FROM decisions ORDER BY decided_at ASC, rowid ASC").fetch_all(pool).await?;
     for (file, kind, at) in &all_decisions {
         if let Some(status) = status_for_decision(kind) {
-            let state = if status == "returned_for_investigation" { State::WithPolice } else { State::Concluded };
-            events.entry(file.clone()).or_default().push((*at, Event::Decision(state)));
+            let state = if status == "returned_for_investigation" {
+                State::WithPolice
+            } else {
+                State::Concluded
+            };
+            events
+                .entry(file.clone())
+                .or_default()
+                .push((*at, Event::Decision(state)));
         }
     }
     for list in events.values_mut() {
@@ -190,7 +229,13 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
         let received: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals WHERE is_resubmission = 0 AND received_at >= ? AND received_at < ?").bind(start).bind(end).fetch_one(pool).await?;
         let resubmitted: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals WHERE is_resubmission = 1 AND received_at >= ? AND received_at < ?").bind(start).bind(end).fetch_one(pool).await?;
         let returned: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT prosecution_file_id || ':' || decided_at) FROM decisions WHERE decision_type = 'return_for_investigation' AND decided_at >= ? AND decided_at < ?").bind(start).bind(end).fetch_one(pool).await?;
-        let documents_issued: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM documents WHERE issued_at >= ? AND issued_at < ?").bind(start).bind(end).fetch_one(pool).await?;
+        let documents_issued: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM documents WHERE issued_at >= ? AND issued_at < ?",
+        )
+        .bind(start)
+        .bind(end)
+        .fetch_one(pool)
+        .await?;
         let files_decided = {
             let mut seen = std::collections::HashSet::new();
             for (file, kind, at) in &all_decisions {
@@ -210,7 +255,17 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
                 _ => {}
             }
         }
-        points.push(MonthPoint { starts_at: *start, partial, received, resubmitted, files_decided, returned, documents_issued, awaiting_at_end: awaiting, with_police_at_end: with_police });
+        points.push(MonthPoint {
+            starts_at: *start,
+            partial,
+            received,
+            resubmitted,
+            files_decided,
+            returned,
+            documents_issued,
+            awaiting_at_end: awaiting,
+            with_police_at_end: with_police,
+        });
     }
 
     // ---- turnaround, over the period.
@@ -222,8 +277,13 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
     }
     let mut to_decision = Vec::new();
     for (file, list) in &events {
-        let first_referral = list.iter().find(|(_, e)| matches!(e, Event::Referral)).map(|(at, _)| *at);
-        if let (Some(referral), Some(decided)) = (first_referral, first_charging.get(file.as_str()).copied()) {
+        let first_referral = list
+            .iter()
+            .find(|(_, e)| matches!(e, Event::Referral))
+            .map(|(at, _)| *at);
+        if let (Some(referral), Some(decided)) =
+            (first_referral, first_charging.get(file.as_str()).copied())
+        {
             if decided >= window_start && decided >= referral {
                 to_decision.push(decided - referral);
             }
@@ -239,7 +299,10 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
     let to_issue: Vec<i64> = sqlx::query_scalar("SELECT issued_at - created_at FROM documents WHERE issued_at IS NOT NULL AND issued_at >= ?").bind(window_start).fetch_all(pool).await?;
 
     let count_of = |response: &'static str| async move {
-        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM directions WHERE response = ?").bind(response).fetch_one(pool).await
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM directions WHERE response = ?")
+            .bind(response)
+            .fetch_one(pool)
+            .await
     };
 
     let mix: Vec<(String, i64)> = sqlx::query_as(
@@ -275,14 +338,26 @@ pub async fn capacity(pool: &SqlitePool, months: u32) -> Result<Capacity, sqlx::
         months: points,
         turnaround: Turnaround {
             referral_to_decision: spread(to_decision),
-            time_with_police: spread(with_police.into_iter().map(|(d, _)| d).filter(|d| *d >= 0).collect()),
+            time_with_police: spread(
+                with_police
+                    .into_iter()
+                    .map(|(d, _)| d)
+                    .filter(|d| *d >= 0)
+                    .collect(),
+            ),
             document_to_issue: spread(to_issue.into_iter().filter(|d| *d >= 0).collect()),
         },
         directions_met: count_of("met").await?,
         directions_not_met: count_of("not_met").await?,
         directions_open: count_of("open").await?,
-        decision_mix: mix.into_iter().map(|(label, count)| Count { label, count }).collect(),
-        by_offence: offences.into_iter().map(|(label, count)| Count { label, count }).collect(),
+        decision_mix: mix
+            .into_iter()
+            .map(|(label, count)| Count { label, count })
+            .collect(),
+        by_offence: offences
+            .into_iter()
+            .map(|(label, count)| Count { label, count })
+            .collect(),
         longest_waiting,
         longest_with_police,
     })

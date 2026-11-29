@@ -64,7 +64,10 @@ impl std::fmt::Display for BackupError {
         match self {
             BackupError::Io(e) => write!(f, "{e}"),
             BackupError::Db(e) => write!(f, "{e}"),
-            BackupError::Unreadable => write!(f, "The passphrase is wrong, or this is not an intact backup."),
+            BackupError::Unreadable => write!(
+                f,
+                "The passphrase is wrong, or this is not an intact backup."
+            ),
             BackupError::Refused(why) => write!(f, "{why}"),
         }
     }
@@ -83,7 +86,8 @@ impl From<sqlx::Error> for BackupError {
 }
 
 fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], BackupError> {
-    let params = argon2::Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| BackupError::Unreadable)?;
+    let params =
+        argon2::Params::new(64 * 1024, 3, 1, Some(32)).map_err(|_| BackupError::Unreadable)?;
     let mut key = [0u8; 32];
     argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)
@@ -109,21 +113,44 @@ impl<W: Write> SealWriter<W> {
         out.write_all(MAGIC)?;
         out.write_all(&salt)?;
         out.write_all(&nonce)?;
-        Ok(SealWriter { out, enc: Some(EncryptorBE32::from_aead(ChaCha20Poly1305::new((&key).into()), &nonce.into())), pending: Vec::with_capacity(CHUNK * 2) })
+        Ok(SealWriter {
+            out,
+            enc: Some(EncryptorBE32::from_aead(
+                ChaCha20Poly1305::new((&key).into()),
+                &nonce.into(),
+            )),
+            pending: Vec::with_capacity(CHUNK * 2),
+        })
     }
 
     /// Chunks are sealed once more data has arrived, so the last one is known.
     fn flush_full(&mut self) -> io::Result<()> {
         while self.pending.len() > CHUNK {
             let chunk: Vec<u8> = self.pending.drain(..CHUNK).collect();
-            let sealed = self.enc.as_mut().unwrap().encrypt_next(Payload { msg: &chunk, aad: AAD }).map_err(|_| io::Error::other("sealing failed"))?;
+            let sealed = self
+                .enc
+                .as_mut()
+                .unwrap()
+                .encrypt_next(Payload {
+                    msg: &chunk,
+                    aad: AAD,
+                })
+                .map_err(|_| io::Error::other("sealing failed"))?;
             self.out.write_all(&sealed)?;
         }
         Ok(())
     }
 
     fn finish(mut self) -> io::Result<W> {
-        let sealed = self.enc.take().unwrap().encrypt_last(Payload { msg: &self.pending, aad: AAD }).map_err(|_| io::Error::other("sealing failed"))?;
+        let sealed = self
+            .enc
+            .take()
+            .unwrap()
+            .encrypt_last(Payload {
+                msg: &self.pending,
+                aad: AAD,
+            })
+            .map_err(|_| io::Error::other("sealing failed"))?;
         self.out.write_all(&sealed)?;
         self.out.flush()?;
         Ok(self.out)
@@ -176,16 +203,23 @@ fn read_frame<R: Read>(input: &mut R) -> io::Result<Vec<u8>> {
 impl<R: Read> SealReader<R> {
     fn open(mut input: R, passphrase: &str) -> Result<Self, BackupError> {
         let mut head = [0u8; 8 + SALT_LEN + NONCE_LEN];
-        input.read_exact(&mut head).map_err(|_| BackupError::Unreadable)?;
+        input
+            .read_exact(&mut head)
+            .map_err(|_| BackupError::Unreadable)?;
         if &head[..8] != MAGIC {
             return Err(BackupError::Unreadable);
         }
         let key = derive_key(passphrase, &head[8..8 + SALT_LEN])?;
-        let nonce: [u8; NONCE_LEN] = head[8 + SALT_LEN..].try_into().map_err(|_| BackupError::Unreadable)?;
+        let nonce: [u8; NONCE_LEN] = head[8 + SALT_LEN..]
+            .try_into()
+            .map_err(|_| BackupError::Unreadable)?;
         let ahead = read_frame(&mut input)?;
         Ok(SealReader {
             input,
-            dec: Some(DecryptorBE32::from_aead(ChaCha20Poly1305::new((&key).into()), &nonce.into())),
+            dec: Some(DecryptorBE32::from_aead(
+                ChaCha20Poly1305::new((&key).into()),
+                &nonce.into(),
+            )),
             frame: Vec::new(),
             ahead,
             plain: Vec::new(),
@@ -203,12 +237,21 @@ impl<R: Read> SealReader<R> {
         }
         self.frame = std::mem::take(&mut self.ahead);
         self.ahead = read_frame(&mut self.input)?;
-        let payload = Payload { msg: &self.frame, aad: AAD };
+        let payload = Payload {
+            msg: &self.frame,
+            aad: AAD,
+        };
         self.plain = if self.ahead.is_empty() {
             self.done = true;
-            self.dec.take().ok_or(BackupError::Unreadable)?.decrypt_last(payload)
+            self.dec
+                .take()
+                .ok_or(BackupError::Unreadable)?
+                .decrypt_last(payload)
         } else {
-            self.dec.as_mut().ok_or(BackupError::Unreadable)?.decrypt_next(payload)
+            self.dec
+                .as_mut()
+                .ok_or(BackupError::Unreadable)?
+                .decrypt_next(payload)
         }
         .map_err(|_| BackupError::Unreadable)?;
         self.at = 0;
@@ -247,25 +290,46 @@ pub struct BackupMeta {
 }
 
 fn migrator_latest() -> i64 {
-    sqlx::migrate!("./migrations").iter().map(|m| m.version).max().unwrap_or(0)
+    sqlx::migrate!("./migrations")
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap_or(0)
 }
 
 /// Writes a complete backup to `out`. The database is exported plain from the
 /// live, keyed connection; the temporary plain copy is destroyed as soon as it
 /// has been read.
-pub async fn write_backup<W: Write>(pool: &SqlitePool, vault_root: &Path, data_dir: &Path, passphrase: &str, out: W) -> Result<BackupMeta, BackupError> {
+pub async fn write_backup<W: Write>(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    data_dir: &Path,
+    passphrase: &str,
+    out: W,
+) -> Result<BackupMeta, BackupError> {
     if passphrase.chars().count() < MIN_PASSPHRASE {
-        return Err(BackupError::Refused(format!("A backup passphrase needs at least {MIN_PASSPHRASE} characters.")));
+        return Err(BackupError::Refused(format!(
+            "A backup passphrase needs at least {MIN_PASSPHRASE} characters."
+        )));
     }
     let tmp_dir = data_dir.join("backup-tmp");
     fs::create_dir_all(&tmp_dir)?;
     let tmp = tmp_dir.join(format!("export-{}.sqlite", uuid::Uuid::new_v4()));
     {
         let mut conn = pool.acquire().await?;
-        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut *conn).await;
-        sqlx::query("ATTACH DATABASE ?1 AS plain KEY ''").bind(tmp.to_string_lossy().to_string()).execute(&mut *conn).await?;
-        let exported = sqlx::query("SELECT sqlcipher_export('plain')").execute(&mut *conn).await;
-        let _ = sqlx::query("DETACH DATABASE plain").execute(&mut *conn).await;
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(&mut *conn)
+            .await;
+        sqlx::query("ATTACH DATABASE ?1 AS plain KEY ''")
+            .bind(tmp.to_string_lossy().to_string())
+            .execute(&mut *conn)
+            .await?;
+        let exported = sqlx::query("SELECT sqlcipher_export('plain')")
+            .execute(&mut *conn)
+            .await;
+        let _ = sqlx::query("DETACH DATABASE plain")
+            .execute(&mut *conn)
+            .await;
         exported?;
     }
     let db_bytes = fs::read(&tmp);
@@ -273,7 +337,10 @@ pub async fn write_backup<W: Write>(pool: &SqlitePool, vault_root: &Path, data_d
     let db_bytes = db_bytes?;
 
     let mut writer = SealWriter::new(out, passphrase)?;
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, stored_path FROM attachments ORDER BY created_at").fetch_all(pool).await?;
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, stored_path FROM attachments ORDER BY created_at")
+            .fetch_all(pool)
+            .await?;
     let mut missing = 0;
 
     // Meta first, so a reader can refuse before unpacking anything large. The
@@ -285,8 +352,18 @@ pub async fn write_backup<W: Write>(pool: &SqlitePool, vault_root: &Path, data_d
             _ => missing += 1,
         }
     }
-    let meta = BackupMeta { app: "dpp".into(), created_at: chrono::Utc::now().timestamp_millis(), documents: readable.len() as i64, missing, latest_migration: migrator_latest() };
-    writer.record(REC_META, "meta", &serde_json::to_vec(&meta).unwrap_or_default())?;
+    let meta = BackupMeta {
+        app: "dpp".into(),
+        created_at: chrono::Utc::now().timestamp_millis(),
+        documents: readable.len() as i64,
+        missing,
+        latest_migration: migrator_latest(),
+    };
+    writer.record(
+        REC_META,
+        "meta",
+        &serde_json::to_vec(&meta).unwrap_or_default(),
+    )?;
     writer.record(REC_DB, "db", &db_bytes)?;
     for (id, bytes) in readable {
         writer.record(REC_FILE, &id, &bytes)?;
@@ -298,7 +375,11 @@ pub async fn write_backup<W: Write>(pool: &SqlitePool, vault_root: &Path, data_d
         .bind(meta.created_at.to_string())
         .execute(pool)
         .await?;
-    let _ = audit::log(pool, Entry::new("backup_created").detail(format!("{} documents", meta.documents))).await;
+    let _ = audit::log(
+        pool,
+        Entry::new("backup_created").detail(format!("{} documents", meta.documents)),
+    )
+    .await;
     Ok(meta)
 }
 
@@ -314,7 +395,11 @@ pub struct Staged {
 
 /// Opens a backup, unpacks it into a staging folder, and checks that it can be
 /// restored here. Nothing live is touched. A restart applies it.
-pub async fn stage_restore<R: Read>(data_dir: &Path, input: R, passphrase: &str) -> Result<Staged, BackupError> {
+pub async fn stage_restore<R: Read>(
+    data_dir: &Path,
+    input: R,
+    passphrase: &str,
+) -> Result<Staged, BackupError> {
     let partial = data_dir.join(PENDING_PARTIAL);
     let pending = data_dir.join(PENDING);
     let _ = remove_tree(&partial);
@@ -325,7 +410,11 @@ pub async fn stage_restore<R: Read>(data_dir: &Path, input: R, passphrase: &str)
             let _ = remove_tree(&pending);
             fs::rename(&partial, &pending)?;
             fs::write(pending.join("ready"), b"1")?;
-            Ok(Staged { created_at: meta.created_at, documents: meta.documents, missing: meta.missing })
+            Ok(Staged {
+                created_at: meta.created_at,
+                documents: meta.documents,
+                missing: meta.missing,
+            })
         }
         Err(e) => {
             let _ = remove_tree(&partial);
@@ -334,18 +423,28 @@ pub async fn stage_restore<R: Read>(data_dir: &Path, input: R, passphrase: &str)
     }
 }
 
-async fn unpack<R: Read>(dir: &Path, input: R, passphrase: &str) -> Result<BackupMeta, BackupError> {
+async fn unpack<R: Read>(
+    dir: &Path,
+    input: R,
+    passphrase: &str,
+) -> Result<BackupMeta, BackupError> {
     let mut reader = SealReader::open(input, passphrase)?;
     let mut meta: Option<BackupMeta> = None;
     let mut have_db = false;
     loop {
         let kind = reader.take(1)?[0];
         let name_len = u16::from_be_bytes(reader.take(2)?.try_into().unwrap()) as usize;
-        let name = String::from_utf8(reader.take(name_len)?).map_err(|_| BackupError::Unreadable)?;
+        let name =
+            String::from_utf8(reader.take(name_len)?).map_err(|_| BackupError::Unreadable)?;
         let data_len = u64::from_be_bytes(reader.take(8)?.try_into().unwrap()) as usize;
         match kind {
             REC_END => break,
-            REC_META => meta = Some(serde_json::from_slice(&reader.take(data_len)?).map_err(|_| BackupError::Unreadable)?),
+            REC_META => {
+                meta = Some(
+                    serde_json::from_slice(&reader.take(data_len)?)
+                        .map_err(|_| BackupError::Unreadable)?,
+                )
+            }
             REC_DB => {
                 fs::write(dir.join("db.sqlite"), reader.take(data_len)?)?;
                 have_db = true;
@@ -364,18 +463,36 @@ async fn unpack<R: Read>(dir: &Path, input: R, passphrase: &str) -> Result<Backu
     }
     let meta = meta.ok_or(BackupError::Unreadable)?;
     if meta.app != "dpp" || !have_db {
-        return Err(BackupError::Refused("This is not a Pleadli DPP backup.".into()));
+        return Err(BackupError::Refused(
+            "This is not a Pleadli DPP backup.".into(),
+        ));
     }
     if meta.latest_migration > migrator_latest() {
-        return Err(BackupError::Refused("This backup was made by a newer version of Pleadli DPP. Update the application first.".into()));
+        return Err(BackupError::Refused(
+            "This backup was made by a newer version of Pleadli DPP. Update the application first."
+                .into(),
+        ));
     }
 
-    let mut conn = SqliteConnection::connect_with(&sqlx::sqlite::SqliteConnectOptions::new().filename(dir.join("db.sqlite")).create_if_missing(false).read_only(true)).await?;
-    let check: Vec<String> = sqlx::query_scalar("PRAGMA quick_check").fetch_all(&mut conn).await.map_err(|_| BackupError::Refused("The database inside the backup could not be read.".into()))?;
+    let mut conn = SqliteConnection::connect_with(
+        &sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(dir.join("db.sqlite"))
+            .create_if_missing(false)
+            .read_only(true),
+    )
+    .await?;
+    let check: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_all(&mut conn)
+        .await
+        .map_err(|_| {
+            BackupError::Refused("The database inside the backup could not be read.".into())
+        })?;
     let tables: Vec<String> = sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('prosecution_files', '_sqlx_migrations')").fetch_all(&mut conn).await?;
     let _ = conn.close().await;
     if check != ["ok"] || tables.len() != 2 {
-        return Err(BackupError::Refused("The database inside the backup is damaged or is not a Pleadli DPP database.".into()));
+        return Err(BackupError::Refused(
+            "The database inside the backup is damaged or is not a Pleadli DPP database.".into(),
+        ));
     }
     Ok(meta)
 }
@@ -406,7 +523,11 @@ fn keep_newest(dir: &Path) {
         entries.sort();
         while entries.len() > KEEP_PRE_RESTORE {
             let oldest = entries.remove(0);
-            let _ = if oldest.is_dir() { remove_tree(&oldest) } else { vault::shred_file(&oldest) };
+            let _ = if oldest.is_dir() {
+                remove_tree(&oldest)
+            } else {
+                vault::shred_file(&oldest)
+            };
         }
     }
 }
@@ -414,7 +535,12 @@ fn keep_newest(dir: &Path) {
 /// Runs first at start. Sets the current data aside (kept, encrypted) and puts
 /// the staged backup in place, plain: the ordinary startup then encrypts the
 /// database under this machine's key and seals the documents.
-pub fn apply_pending_restore(data_dir: &Path, db_path: &Path, vault_root: &Path, incoming: &Path) -> io::Result<Option<RestoreApplied>> {
+pub fn apply_pending_restore(
+    data_dir: &Path,
+    db_path: &Path,
+    vault_root: &Path,
+    incoming: &Path,
+) -> io::Result<Option<RestoreApplied>> {
     if !pending(data_dir) {
         // A staging folder that never became ready is only ever discarded.
         let _ = remove_tree(&data_dir.join(PENDING));
@@ -452,8 +578,15 @@ pub fn apply_pending_restore(data_dir: &Path, db_path: &Path, vault_root: &Path,
     Ok(Some(RestoreApplied { documents }))
 }
 
-pub async fn record_restore(pool: &SqlitePool, applied: &RestoreApplied) -> Result<(), sqlx::Error> {
-    audit::log(pool, Entry::new("backup_restored").detail(format!("{} documents", applied.documents))).await
+pub async fn record_restore(
+    pool: &SqlitePool,
+    applied: &RestoreApplied,
+) -> Result<(), sqlx::Error> {
+    audit::log(
+        pool,
+        Entry::new("backup_restored").detail(format!("{} documents", applied.documents)),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -477,7 +610,12 @@ mod tests {
 
             let mut r = SealReader::open(&sealed[..], "correct horse battery").unwrap();
             assert_eq!(r.take(len).unwrap(), plain, "length {len}");
-            assert!(SealReader::open(&sealed[..], "wrong passphrase!").and_then(|mut r| r.take(len.max(1))).is_err(), "a wrong passphrase must not open it (length {len})");
+            assert!(
+                SealReader::open(&sealed[..], "wrong passphrase!")
+                    .and_then(|mut r| r.take(len.max(1)))
+                    .is_err(),
+                "a wrong passphrase must not open it (length {len})"
+            );
         }
     }
 
@@ -489,17 +627,22 @@ mod tests {
         w.finish().unwrap();
 
         let truncated = &sealed[..sealed.len() - CHUNK - TAG];
-        assert!(SealReader::open(truncated, "correct horse battery").and_then(|mut r| r.take(3 * CHUNK)).is_err());
+        assert!(SealReader::open(truncated, "correct horse battery")
+            .and_then(|mut r| r.take(3 * CHUNK))
+            .is_err());
         let mut altered = sealed.clone();
         altered[40] ^= 1;
-        assert!(SealReader::open(&altered[..], "correct horse battery").and_then(|mut r| r.take(3 * CHUNK)).is_err());
+        assert!(SealReader::open(&altered[..], "correct horse battery")
+            .and_then(|mut r| r.take(3 * CHUNK))
+            .is_err());
         assert!(SealReader::open(&b"not a backup at all, just words"[..], "x").is_err());
     }
 
     #[test]
     fn restoring_sets_the_current_data_aside_and_puts_the_backup_in_place() {
         let d = dir();
-        let (db, vault_root, incoming) = (d.join("dpp.db"), d.join("vault"), d.join("vault-incoming"));
+        let (db, vault_root, incoming) =
+            (d.join("dpp.db"), d.join("vault"), d.join("vault-incoming"));
         fs::write(&db, b"current database").unwrap();
         fs::create_dir_all(vault_root.join("attachments")).unwrap();
         fs::write(vault_root.join("attachments/a.enc"), b"sealed").unwrap();
@@ -508,12 +651,17 @@ mod tests {
         fs::write(d.join(PENDING).join("files/doc-1"), b"restored doc").unwrap();
         fs::write(d.join(PENDING).join("ready"), b"1").unwrap();
 
-        let applied = apply_pending_restore(&d, &db, &vault_root, &incoming).unwrap().unwrap();
+        let applied = apply_pending_restore(&d, &db, &vault_root, &incoming)
+            .unwrap()
+            .unwrap();
         assert_eq!(applied.documents, 1);
         assert_eq!(fs::read(&db).unwrap(), b"restored database");
         assert_eq!(fs::read(incoming.join("doc-1")).unwrap(), b"restored doc");
         assert!(!pending(&d));
-        let kept: Vec<_> = fs::read_dir(d.join("pre-restore")).unwrap().flatten().collect();
+        let kept: Vec<_> = fs::read_dir(d.join("pre-restore"))
+            .unwrap()
+            .flatten()
+            .collect();
         assert_eq!(kept.len(), 2, "the old database and the old vault are kept");
     }
 
@@ -522,7 +670,14 @@ mod tests {
         let d = dir();
         fs::create_dir_all(d.join(PENDING)).unwrap();
         fs::write(d.join(PENDING).join("db.sqlite"), b"half").unwrap();
-        assert!(apply_pending_restore(&d, &d.join("dpp.db"), &d.join("vault"), &d.join("vault-incoming")).unwrap().is_none());
+        assert!(apply_pending_restore(
+            &d,
+            &d.join("dpp.db"),
+            &d.join("vault"),
+            &d.join("vault-incoming")
+        )
+        .unwrap()
+        .is_none());
         assert!(!d.join(PENDING).exists());
     }
 }

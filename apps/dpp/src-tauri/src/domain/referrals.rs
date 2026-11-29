@@ -37,7 +37,10 @@ pub struct CreateResubmissionInput {
 /// new prosecution_files row. It is only meaningful for a file that is
 /// currently with Police, and it moves the file back into review in the same
 /// transaction that records it.
-pub async fn create_resubmission(pool: &SqlitePool, input: CreateResubmissionInput) -> Result<Referral, DomainError> {
+pub async fn create_resubmission(
+    pool: &SqlitePool,
+    input: CreateResubmissionInput,
+) -> Result<Referral, DomainError> {
     check_timestamp(input.received_at, "The date received")?;
     let file = prosecution_files::get_prosecution_file(pool, &input.prosecution_file_id)
         .await?
@@ -78,13 +81,18 @@ pub async fn create_resubmission(pool: &SqlitePool, input: CreateResubmissionInp
     prosecution_files::recompute_status(&mut tx, &input.prosecution_file_id).await?;
     tx.commit().await?;
 
-    Ok(sqlx::query_as::<_, Referral>("SELECT * FROM referrals WHERE id = ?")
-        .bind(&id)
-        .fetch_one(pool)
-        .await?)
+    Ok(
+        sqlx::query_as::<_, Referral>("SELECT * FROM referrals WHERE id = ?")
+            .bind(&id)
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
-pub async fn list_for_file(pool: &SqlitePool, prosecution_file_id: &str) -> Result<Vec<Referral>, sqlx::Error> {
+pub async fn list_for_file(
+    pool: &SqlitePool,
+    prosecution_file_id: &str,
+) -> Result<Vec<Referral>, sqlx::Error> {
     sqlx::query_as::<_, Referral>(
         "SELECT * FROM referrals WHERE prosecution_file_id = ? ORDER BY received_at ASC",
     )

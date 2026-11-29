@@ -16,7 +16,9 @@ pub enum DomainError {
 impl fmt::Display for DomainError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            DomainError::Invalid(m) | DomainError::Forbidden(m) | DomainError::NotFound(m) => write!(f, "{m}"),
+            DomainError::Invalid(m) | DomainError::Forbidden(m) | DomainError::NotFound(m) => {
+                write!(f, "{m}")
+            }
             DomainError::Db(e) => write!(f, "{e}"),
         }
     }
@@ -37,7 +39,9 @@ pub fn invalid<T>(message: &str) -> Result<T, DomainError> {
 
 /// Trims, and turns an empty string into `None`.
 pub fn clean(value: Option<String>) -> Option<String> {
-    value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    value
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 /// A real-world timestamp (milliseconds) may be back-dated but not set in the

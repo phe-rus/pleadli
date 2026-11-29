@@ -35,6 +35,7 @@ export const documentSchema = z.object({
   issuedAt: z.number().nullable(),
   contentSha256: z.string().nullable(),
   integrity: z.string(),
+  gaps: z.array(z.object({ code: z.string(), count: z.number().nullable(), essential: z.boolean(), blanks: z.number().nullable() })).catch([]),
   content: z.object({
     office: z.string(),
     title: z.string(),

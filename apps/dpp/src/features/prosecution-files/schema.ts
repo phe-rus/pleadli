@@ -13,6 +13,7 @@ export const fileStatuses = [
   { value: 'returned_for_investigation', get label() { return m["file.status.returned_for_investigation"]() } },
   { value: 'taken_over', get label() { return m["file.status.taken_over"]() } },
   { value: 'discontinued', get label() { return m["file.status.discontinued"]() } },
+  { value: 'nolle_prosequi', get label() { return m["file.status.nolle_prosequi"]() } },
   { value: 'plea_bargained', get label() { return m["file.status.plea_bargained"]() } },
 ] as const
 

@@ -76,9 +76,15 @@ const ENTITY_TYPES: &[&str] = &["prosecution_file", "person", "statement", "evid
 /// to be a plain identifier of a kind of record that takes documents.
 fn validate_entity(entity_type: &str, entity_id: &str) -> Result<(), AttachmentError> {
     if !ENTITY_TYPES.contains(&entity_type) {
-        return Err(AttachmentError::Invalid("Documents can only be attached to a file, a person, a statement or an evidence item."));
+        return Err(AttachmentError::Invalid(
+            "Documents can only be attached to a file, a person, a statement or an evidence item.",
+        ));
     }
-    if entity_id.is_empty() || !entity_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    if entity_id.is_empty()
+        || !entity_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
         return Err(AttachmentError::Invalid("That is not a valid record id."));
     }
     Ok(())
@@ -111,7 +117,10 @@ pub async fn add_attachment_bytes(
     let id = Uuid::new_v4().to_string();
     let stored_path = vault::write(vault_root, &id, bytes)?;
 
-    let extension = Path::new(file_name).extension().and_then(|e| e.to_str()).unwrap_or("");
+    let extension = Path::new(file_name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     sqlx::query(
         "INSERT INTO attachments (id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, content_sha256)
@@ -127,10 +136,18 @@ pub async fn add_attachment_bytes(
     .bind(vault::sha256_hex(bytes))
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, Entry::new("attachment_added").subject("attachment", &id).detail(file_name.to_string())).await?;
+    audit::record(
+        &mut tx,
+        Entry::new("attachment_added")
+            .subject("attachment", &id)
+            .detail(file_name.to_string()),
+    )
+    .await?;
     tx.commit().await?;
 
-    get_attachment(pool, &id).await?.ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))
+    get_attachment(pool, &id)
+        .await?
+        .ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))
 }
 
 /// Tauri path: the frontend has a real filesystem path from the native
@@ -144,18 +161,29 @@ pub async fn add_attachment_from_path(
     source_path: &Path,
 ) -> Result<Attachment, AttachmentError> {
     let bytes = std::fs::read(source_path)?;
-    let file_name = source_path.file_name().and_then(|n| n.to_str()).unwrap_or("attachment").to_string();
+    let file_name = source_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("attachment")
+        .to_string();
     add_attachment_bytes(pool, vault_root, entity_type, entity_id, &file_name, &bytes).await
 }
 
-pub async fn get_attachment(pool: &SqlitePool, id: &str) -> Result<Option<Attachment>, sqlx::Error> {
+pub async fn get_attachment(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<Attachment>, sqlx::Error> {
     sqlx::query_as::<_, Attachment>("SELECT id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, created_at, content_sha256 FROM attachments WHERE id = ?")
         .bind(id)
         .fetch_optional(pool)
         .await
 }
 
-pub async fn list_attachments(pool: &SqlitePool, entity_type: &str, entity_id: &str) -> Result<Vec<Attachment>, sqlx::Error> {
+pub async fn list_attachments(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<Attachment>, sqlx::Error> {
     sqlx::query_as::<_, Attachment>(
         "SELECT id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, created_at, content_sha256
          FROM attachments WHERE entity_type = ? AND entity_id = ? ORDER BY created_at DESC",
@@ -168,10 +196,20 @@ pub async fn list_attachments(pool: &SqlitePool, entity_type: &str, entity_id: &
 
 /// The document's own bytes, opened from the vault and checked against the hash
 /// taken when it was sealed.
-pub async fn read_attachment(pool: &SqlitePool, vault_root: &Path, id: &str) -> Result<Option<(Attachment, Vec<u8>)>, AttachmentError> {
-    let Some(attachment) = get_attachment(pool, id).await? else { return Ok(None) };
+pub async fn read_attachment(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+) -> Result<Option<(Attachment, Vec<u8>)>, AttachmentError> {
+    let Some(attachment) = get_attachment(pool, id).await? else {
+        return Ok(None);
+    };
     let bytes = vault::read(vault_root, &attachment.stored_path, &attachment.id)?;
-    if attachment.content_sha256.as_deref().is_some_and(|expected| expected != vault::sha256_hex(&bytes)) {
+    if attachment
+        .content_sha256
+        .as_deref()
+        .is_some_and(|expected| expected != vault::sha256_hex(&bytes))
+    {
         return Err(AttachmentError::Vault(VaultError::Unreadable));
     }
     Ok(Some((attachment, bytes)))
@@ -179,25 +217,55 @@ pub async fn read_attachment(pool: &SqlitePool, vault_root: &Path, id: &str) -> 
 
 /// A `data:` URL for an attachment, the one way to show a file in the UI that
 /// works the same in a release build as in dev.
-pub async fn get_attachment_data_url(pool: &SqlitePool, vault_root: &Path, id: &str) -> Result<Option<String>, AttachmentError> {
-    let Some((attachment, bytes)) = read_attachment(pool, vault_root, id).await? else { return Ok(None) };
+pub async fn get_attachment_data_url(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+) -> Result<Option<String>, AttachmentError> {
+    let Some((attachment, bytes)) = read_attachment(pool, vault_root, id).await? else {
+        return Ok(None);
+    };
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(Some(format!("data:{};base64,{}", attachment.mime_type, encoded)))
+    Ok(Some(format!(
+        "data:{};base64,{}",
+        attachment.mime_type, encoded
+    )))
 }
 
 /// A readable copy in a private folder, for opening in the program the system
 /// associates with it. It exists only while it is being viewed: the folder is
 /// emptied when the app starts and when it exits.
-pub async fn open_copy(pool: &SqlitePool, vault_root: &Path, opened_dir: &Path, id: &str) -> Result<Option<PathBuf>, AttachmentError> {
-    let Some((attachment, bytes)) = read_attachment(pool, vault_root, id).await? else { return Ok(None) };
+pub async fn open_copy(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    opened_dir: &Path,
+    id: &str,
+) -> Result<Option<PathBuf>, AttachmentError> {
+    let Some((attachment, bytes)) = read_attachment(pool, vault_root, id).await? else {
+        return Ok(None);
+    };
     std::fs::create_dir_all(opened_dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(opened_dir, std::fs::Permissions::from_mode(0o700))?;
     }
-    let safe: String = attachment.file_name.chars().map(|c| if matches!(c, '/' | '\\' | ':') || c.is_control() { '-' } else { c }).collect();
-    let path = opened_dir.join(format!("{}-{}", &attachment.id[..8.min(attachment.id.len())], safe.trim_start_matches('.')));
+    let safe: String = attachment
+        .file_name
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':') || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let path = opened_dir.join(format!(
+        "{}-{}",
+        &attachment.id[..8.min(attachment.id.len())],
+        safe.trim_start_matches('.')
+    ));
     std::fs::write(&path, bytes)?;
     Ok(Some(path))
 }
@@ -211,12 +279,25 @@ pub fn clear_opened(opened_dir: &Path) {
     }
 }
 
-pub async fn delete_attachment(pool: &SqlitePool, vault_root: &Path, id: &str) -> Result<(), AttachmentError> {
+pub async fn delete_attachment(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+) -> Result<(), AttachmentError> {
     let attachment = get_attachment(pool, id).await?;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
-    sqlx::query("DELETE FROM attachments WHERE id = ?").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM attachments WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     if let Some(a) = &attachment {
-        audit::record(&mut tx, Entry::new("attachment_removed").subject("attachment", id).detail(a.file_name.clone())).await?;
+        audit::record(
+            &mut tx,
+            Entry::new("attachment_removed")
+                .subject("attachment", id)
+                .detail(a.file_name.clone()),
+        )
+        .await?;
     }
     tx.commit().await?;
     if let Some(a) = attachment {
@@ -233,7 +314,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -248,11 +333,23 @@ mod tests {
     async fn only_known_records_take_documents_and_only_by_plain_id() {
         let pool = pool().await;
         let root = vault_dir();
-        for (kind, id) in [("prosecution_file", "../evil"), ("person", "a/b"), ("person", ""), ("../etc", "abc"), ("secrets", "abc")] {
+        for (kind, id) in [
+            ("prosecution_file", "../evil"),
+            ("person", "a/b"),
+            ("person", ""),
+            ("../etc", "abc"),
+            ("secrets", "abc"),
+        ] {
             let result = add_attachment_bytes(&pool, &root, kind, id, "x.pdf", b"x").await;
-            assert!(matches!(result, Err(AttachmentError::Invalid(_))), "{kind}/{id} was accepted");
+            assert!(
+                matches!(result, Err(AttachmentError::Invalid(_))),
+                "{kind}/{id} was accepted"
+            );
         }
-        assert!(vault::walk(&root).unwrap().is_empty(), "nothing was written");
+        assert!(
+            vault::walk(&root).unwrap().is_empty(),
+            "nothing was written"
+        );
     }
 
     #[tokio::test]
@@ -260,13 +357,32 @@ mod tests {
         let pool = pool().await;
         let root = vault_dir();
         let plain = b"%PDF-1.4 statement of the complainant".to_vec();
-        let a = add_attachment_bytes(&pool, &root, "prosecution_file", "file-1", "Statement of Grace Namutebi.pdf", &plain).await.unwrap();
+        let a = add_attachment_bytes(
+            &pool,
+            &root,
+            "prosecution_file",
+            "file-1",
+            "Statement of Grace Namutebi.pdf",
+            &plain,
+        )
+        .await
+        .unwrap();
 
         let files = vault::walk(&root).unwrap();
         assert_eq!(files.len(), 1);
         let name = files[0].file_name().unwrap().to_string_lossy().to_string();
-        assert_eq!(name, format!("{}.enc", a.id), "the file name is the id and nothing else");
-        assert!(!std::fs::read(&files[0]).unwrap().windows(plain.len()).any(|w| w == &plain[..]), "the document is not readable on disk");
+        assert_eq!(
+            name,
+            format!("{}.enc", a.id),
+            "the file name is the id and nothing else"
+        );
+        assert!(
+            !std::fs::read(&files[0])
+                .unwrap()
+                .windows(plain.len())
+                .any(|w| w == &plain[..]),
+            "the document is not readable on disk"
+        );
 
         let (_, back) = read_attachment(&pool, &root, &a.id).await.unwrap().unwrap();
         assert_eq!(back, plain);
@@ -281,7 +397,9 @@ mod tests {
     async fn a_document_altered_in_the_vault_is_refused() {
         let pool = pool().await;
         let root = vault_dir();
-        let a = add_attachment_bytes(&pool, &root, "person", "p-1", "id.png", b"png bytes").await.unwrap();
+        let a = add_attachment_bytes(&pool, &root, "person", "p-1", "id.png", b"png bytes")
+            .await
+            .unwrap();
         let path = root.join(&a.stored_path);
         let mut sealed = std::fs::read(&path).unwrap();
         *sealed.last_mut().unwrap() ^= 1;

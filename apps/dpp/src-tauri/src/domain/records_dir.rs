@@ -19,17 +19,45 @@ pub fn layout() -> Layout {
     Layout {
         institution: "dpp",
         roots: vec![
-            Root { table: "prosecution_files", kind: "files", reference_cols: &["odpp_registration_number", "police_reference"], title_cols: &["title"], restricted_col: None },
-            Root { table: "people", kind: "people", reference_cols: &[], title_cols: &["first_name", "last_name"], restricted_col: None },
+            Root {
+                table: "prosecution_files",
+                kind: "files",
+                reference_cols: &["odpp_registration_number", "police_reference"],
+                title_cols: &["title"],
+                restricted_col: None,
+            },
+            Root {
+                table: "people",
+                kind: "people",
+                reference_cols: &[],
+                title_cols: &["first_name", "last_name"],
+                restricted_col: None,
+            },
         ],
         excluded: &[
-            "orchestra_state", "orchestra_papers", "orchestra_backups", "interchange_identity", "active_session", "security_settings",
-            "assist_settings", "court_links", "police_connections",
+            "orchestra_state",
+            "orchestra_papers",
+            "orchestra_backups",
+            "interchange_identity",
+            "active_session",
+            "security_settings",
+            "assist_settings",
+            "court_links",
+            "police_connections",
         ],
         station_only: &["audit_log"],
         open_tables: &[
-            "prosecution_files", "charges", "decisions", "directions", "documents", "hearings", "hearing_minutes", "filings", "file_items",
-            "referrals", "charging_reviews",
+            "prosecution_files",
+            "charges",
+            "decisions",
+            "directions",
+            "documents",
+            "hearings",
+            "hearing_minutes",
+            "filings",
+            "file_items",
+            "referrals",
+            "charging_reviews",
         ],
         redact_cols: &["secret", "api_key"],
         hidden_cols: &["created_by", "updated_by"],
@@ -64,7 +92,9 @@ pub fn install(ctx: Context) {
 }
 
 pub fn context() -> Result<&'static Context, String> {
-    CONTEXT.get().ok_or_else(|| "The records folder is not set up yet.".to_string())
+    CONTEXT
+        .get()
+        .ok_or_else(|| "The records folder is not set up yet.".to_string())
 }
 
 /// Writes saved work to the folder as soon as it is saved (see `request_save`), and reconciles every 45 s.
@@ -81,7 +111,16 @@ pub fn start_mirror(pool: SqlitePool) {
                         None => None,
                     }
                     .or_else(pleadli_node_core::records_db::debug_institution_key);
-                    if let Err(e) = pleadli_node_core::records_db::sync(&pool, &ctx.vault_root, &ctx.root, &ctx.data_dir, &layout(), key.as_ref()).await {
+                    if let Err(e) = pleadli_node_core::records_db::sync(
+                        &pool,
+                        &ctx.vault_root,
+                        &ctx.root,
+                        &ctx.data_dir,
+                        &layout(),
+                        key.as_ref(),
+                    )
+                    .await
+                    {
                         if !matches!(e, pleadli_node_core::records_db::Error::NotAttached) {
                             log::warn!("records folder: {e}");
                         }
@@ -89,7 +128,12 @@ pub fn start_mirror(pool: SqlitePool) {
                 }
             }
             if let Ok(ctx) = context() {
-                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>("SELECT office_name FROM installation LIMIT 1").fetch_optional(&pool).await {
+                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT office_name FROM installation LIMIT 1",
+                )
+                .fetch_optional(&pool)
+                .await
+                {
                     pleadli_node_core::records_db::set_name(&ctx.root, &name);
                 }
             }
@@ -118,7 +162,8 @@ mod tests {
     #[tokio::test]
     async fn an_office_is_rebuilt_from_its_records_folder() {
         let (a, a_dir) = office().await;
-        let records_root = std::env::temp_dir().join(format!("pleadli-dpp-folder-{}", Uuid::new_v4()));
+        let records_root =
+            std::env::temp_dir().join(format!("pleadli-dpp-folder-{}", Uuid::new_v4()));
         sqlx::query("INSERT INTO prosecution_files (id, odpp_registration_number, title, police_station, police_reference, current_status, received_at, notes) VALUES ('f-1', 'ODPP/KLA/412/2026', 'Uganda v. Kibuuka: theft of a motorcycle', 'Kisenyi', 'CRB 412/2026', 'under_review', 1760000000000, 'Sanction file received from Kisenyi.')")
             .execute(&a.pool)
             .await
@@ -126,16 +171,42 @@ mod tests {
 
         let entropy = backup::read_recovery_phrase(PHRASE).unwrap();
         let institution = records_db::InstitutionKey::from(&backup::institution_key(&entropy));
-        let report = records_db::sync(&a.pool, &a.vault_root, &records_root, &a_dir, &layout(), Some(&institution)).await.unwrap();
+        let report = records_db::sync(
+            &a.pool,
+            &a.vault_root,
+            &records_root,
+            &a_dir,
+            &layout(),
+            Some(&institution),
+        )
+        .await
+        .unwrap();
         assert!(report.records >= 1, "{report:?}");
-        let paper = records_db::read_paper(&records_root, "f-1").expect("the file has a readable paper");
-        assert!(paper.contains("ODPP/KLA/412/2026") && paper.contains("theft of a motorcycle"), "{paper}");
+        let paper =
+            records_db::read_paper(&records_root, "f-1").expect("the file has a readable paper");
+        assert!(
+            paper.contains("ODPP/KLA/412/2026") && paper.contains("theft of a motorcycle"),
+            "{paper}"
+        );
 
         let (b, b_dir) = office().await;
         let rk = records_db::unlock_with_phrase(&records_root, &b_dir, PHRASE).unwrap();
-        let rep = records_db::recover(&b.pool, &b.vault_root, &records_root, &std::env::temp_dir().join("dpp-recover-marker"), &rk, &[]).await.unwrap();
+        let rep = records_db::recover(
+            &b.pool,
+            &b.vault_root,
+            &records_root,
+            &std::env::temp_dir().join("dpp-recover-marker"),
+            &rk,
+            &[],
+        )
+        .await
+        .unwrap();
         assert!(rep.skipped.is_empty(), "{rep:?}");
-        let title: String = sqlx::query("SELECT title FROM prosecution_files WHERE id = 'f-1'").fetch_one(&b.pool).await.unwrap().get(0);
+        let title: String = sqlx::query("SELECT title FROM prosecution_files WHERE id = 'f-1'")
+            .fetch_one(&b.pool)
+            .await
+            .unwrap()
+            .get(0);
         assert_eq!(title, "Uganda v. Kibuuka: theft of a motorcycle");
         a.pool.close().await;
         b.pool.close().await;

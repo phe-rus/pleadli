@@ -23,9 +23,22 @@ struct AnswerInput {
     contact: Option<String>,
 }
 
-async fn answer(State(s): State<AppState>, Extension(r): Shared, Path(id): Path<String>, Json(input): Json<AnswerInput>) -> Result<Json<Value>, ApiError> {
+async fn answer(
+    State(s): State<AppState>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+    Json(input): Json<AnswerInput>,
+) -> Result<Json<Value>, ApiError> {
     admin(&s)?;
-    r.answer_court_invitation(&id, input.contact.as_deref().map(str::trim).filter(|c| !c.is_empty())).await?;
+    r.answer_court_invitation(
+        &id,
+        input
+            .contact
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty()),
+    )
+    .await?;
     let _ = r.sync().await;
     Ok(Json(json!({ "ok": true })))
 }
@@ -35,9 +48,15 @@ struct DeclineInput {
     reason: Option<String>,
 }
 
-async fn decline(State(s): State<AppState>, Extension(r): Shared, Path(id): Path<String>, Json(input): Json<DeclineInput>) -> Result<Json<Status>, ApiError> {
+async fn decline(
+    State(s): State<AppState>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+    Json(input): Json<DeclineInput>,
+) -> Result<Json<Status>, ApiError> {
     admin(&s)?;
-    r.decline_court_invitation(&id, input.reason.as_deref().unwrap_or("")).await?;
+    r.decline_court_invitation(&id, input.reason.as_deref().unwrap_or(""))
+        .await?;
     Ok(Json(r.status().await))
 }
 
@@ -45,7 +64,11 @@ fn admin(s: &AppState) -> Result<(), ApiError> {
     if s.security.actor().is_some_and(|a| a.is_administrator()) {
         Ok(())
     } else {
-        Err(ApiError(StatusCode::FORBIDDEN, "FORBIDDEN", "Only an administrator can do that.".to_string()))
+        Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "Only an administrator can do that.".to_string(),
+        ))
     }
 }
 
@@ -67,7 +90,12 @@ struct InviteInput {
     station_address: String,
 }
 
-async fn invite(State(s): State<AppState>, Extension(r): Shared, Path(id): Path<String>, Json(input): Json<InviteInput>) -> Result<Json<Value>, ApiError> {
+async fn invite(
+    State(s): State<AppState>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+    Json(input): Json<InviteInput>,
+) -> Result<Json<Value>, ApiError> {
     admin(&s)?;
     r.send_invite(&id, &input.station_address).await?;
     let _ = r.sync().await;
@@ -79,14 +107,22 @@ struct RetryInput {
     id: Option<String>,
 }
 
-async fn retry(State(s): State<AppState>, Extension(r): Shared, Json(input): Json<RetryInput>) -> Result<Json<Status>, ApiError> {
+async fn retry(
+    State(s): State<AppState>,
+    Extension(r): Shared,
+    Json(input): Json<RetryInput>,
+) -> Result<Json<Status>, ApiError> {
     admin(&s)?;
     r.retry(input.id.as_deref()).await?;
     let _ = r.sync().await;
     Ok(Json(r.status().await))
 }
 
-async fn reopen(State(s): State<AppState>, Extension(r): Shared, Path(id): Path<String>) -> Result<Json<Status>, ApiError> {
+async fn reopen(
+    State(s): State<AppState>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+) -> Result<Json<Status>, ApiError> {
     admin(&s)?;
     r.reopen(&id).await?;
     let _ = r.sync().await;

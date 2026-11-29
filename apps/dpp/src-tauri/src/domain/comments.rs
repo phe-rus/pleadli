@@ -28,30 +28,54 @@ pub struct CreateCommentInput {
     pub body: String,
 }
 
-pub async fn create_comment(pool: &SqlitePool, input: CreateCommentInput) -> Result<Comment, DomainError> {
-    if !["charge", "statement", "evidence_item", "review_note", "decision"].contains(&input.entity_type.as_str()) {
+pub async fn create_comment(
+    pool: &SqlitePool,
+    input: CreateCommentInput,
+) -> Result<Comment, DomainError> {
+    if ![
+        "charge",
+        "statement",
+        "evidence_item",
+        "review_note",
+        "decision",
+    ]
+    .contains(&input.entity_type.as_str())
+    {
         return invalid("Comments cannot be attached to that kind of record.");
     }
     if input.body.trim().is_empty() {
         return invalid("A comment cannot be empty.");
     }
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO comments (id, entity_type, entity_id, author, body) VALUES (?, ?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&input.entity_type)
-        .bind(&input.entity_id)
-        .bind(&input.author)
-        .bind(&input.body)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO comments (id, entity_type, entity_id, author, body) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&input.entity_type)
+    .bind(&input.entity_id)
+    .bind(&input.author)
+    .bind(&input.body)
+    .execute(pool)
+    .await?;
 
-    Ok(sqlx::query_as::<_, Comment>("SELECT * FROM comments WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(
+        sqlx::query_as::<_, Comment>("SELECT * FROM comments WHERE id = ?")
+            .bind(&id)
+            .fetch_one(pool)
+            .await?,
+    )
 }
 
-pub async fn list_for_entity(pool: &SqlitePool, entity_type: &str, entity_id: &str) -> Result<Vec<Comment>, sqlx::Error> {
-    sqlx::query_as::<_, Comment>("SELECT * FROM comments WHERE entity_type = ? AND entity_id = ? ORDER BY created_at ASC")
-        .bind(entity_type)
-        .bind(entity_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_entity(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<Comment>, sqlx::Error> {
+    sqlx::query_as::<_, Comment>(
+        "SELECT * FROM comments WHERE entity_type = ? AND entity_id = ? ORDER BY created_at ASC",
+    )
+    .bind(entity_type)
+    .bind(entity_id)
+    .fetch_all(pool)
+    .await
 }

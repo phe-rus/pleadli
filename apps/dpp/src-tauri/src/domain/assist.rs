@@ -117,7 +117,14 @@ fn env_key(provider: &str) -> Option<String> {
 }
 
 fn hint(key: &str) -> String {
-    let tail: String = key.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = key
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("…{tail}")
 }
 
@@ -139,7 +146,9 @@ pub async fn settings(pool: &SqlitePool) -> Result<AssistSettings, sqlx::Error> 
         base_url: r.base_url,
         key_source,
         key_hint,
-        laws_token_set: r.laws_token.is_some() || std::env::var("LAWS_AFRICA_TOKEN").is_ok_and(|t| !t.is_empty() && cfg!(debug_assertions)),
+        laws_token_set: r.laws_token.is_some()
+            || std::env::var("LAWS_AFRICA_TOKEN")
+                .is_ok_and(|t| !t.is_empty() && cfg!(debug_assertions)),
         hide_names: r.hide_names,
         acknowledged_by: r.acknowledged_by,
         acknowledged_at: r.acknowledged_at,
@@ -147,7 +156,11 @@ pub async fn settings(pool: &SqlitePool) -> Result<AssistSettings, sqlx::Error> 
     })
 }
 
-pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor: &str) -> Result<AssistSettings, DomainError> {
+pub async fn save_settings(
+    pool: &SqlitePool,
+    input: AssistSettingsInput,
+    actor: &str,
+) -> Result<AssistSettings, DomainError> {
     if !["off", "institution_key"].contains(&input.mode.as_str()) {
         return invalid("Unknown Assist mode.");
     }
@@ -156,13 +169,21 @@ pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor:
     if !PROVIDERS.contains(&provider.as_str()) {
         return invalid("Unknown provider.");
     }
-    let model = input.model.map(|m| m.trim().to_string()).unwrap_or(r.model.clone());
-    if !model.chars().all(|c| c.is_ascii_alphanumeric() || "-._/:".contains(c)) {
+    let model = input
+        .model
+        .map(|m| m.trim().to_string())
+        .unwrap_or(r.model.clone());
+    if !model
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-._/:".contains(c))
+    {
         return invalid("That is not a model name.");
     }
     let base_url = match input.base_url {
         Some(u) if u.trim().is_empty() => None,
-        Some(u) if u.trim().starts_with("http://") || u.trim().starts_with("https://") => Some(u.trim().trim_end_matches('/').to_string()),
+        Some(u) if u.trim().starts_with("http://") || u.trim().starts_with("https://") => {
+            Some(u.trim().trim_end_matches('/').to_string())
+        }
         Some(_) => return invalid("The server address must start with http:// or https://."),
         None => r.base_url.clone(),
     };
@@ -170,7 +191,11 @@ pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor:
         return invalid("Give the server's address, for example http://localhost:11434/v1.");
     }
     // A different provider's key is no use to this one.
-    let old_key = if provider == r.provider { r.api_key.clone() } else { None };
+    let old_key = if provider == r.provider {
+        r.api_key.clone()
+    } else {
+        None
+    };
     let key = match input.api_key {
         Some(k) if k.trim().is_empty() => None,
         Some(k) => Some(k.trim().to_string()),
@@ -183,7 +208,13 @@ pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor:
     };
     let auto_model = input.auto_model.unwrap_or(r.auto_model);
     let hide_names = input.hide_names.unwrap_or(r.hide_names);
-    let (by, at) = if input.acknowledge { (Some(actor.to_string()), Some(now())) } else if input.mode == "off" { (None, None) } else { (r.acknowledged_by, r.acknowledged_at) };
+    let (by, at) = if input.acknowledge {
+        (Some(actor.to_string()), Some(now()))
+    } else if input.mode == "off" {
+        (None, None)
+    } else {
+        (r.acknowledged_by, r.acknowledged_at)
+    };
     sqlx::query(
         "INSERT INTO assist_settings (id, mode, provider, model, api_key, acknowledged_by, acknowledged_at, base_url, auto_model, laws_token, hide_names, updated_at)
          VALUES ('this', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -206,7 +237,12 @@ pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor:
     .await?;
     let _ = super::audit::log(
         pool,
-        super::audit::Entry::new("assist_settings_changed").detail(format!("mode {}, provider {provider}, model {}, names {}", input.mode, if auto_model { "automatic" } else { &model }, if hide_names { "hidden" } else { "shown" })),
+        super::audit::Entry::new("assist_settings_changed").detail(format!(
+            "mode {}, provider {provider}, model {}, names {}",
+            input.mode,
+            if auto_model { "automatic" } else { &model },
+            if hide_names { "hidden" } else { "shown" }
+        )),
     )
     .await;
     Ok(settings(pool).await?)
@@ -215,7 +251,15 @@ pub async fn save_settings(pool: &SqlitePool, input: AssistSettingsInput, actor:
 /// The Laws.Africa token, if one is set.
 pub async fn laws_token(pool: &SqlitePool) -> Result<Option<String>, sqlx::Error> {
     let r = row(pool).await?;
-    Ok(r.laws_token.or_else(|| if cfg!(debug_assertions) { std::env::var("LAWS_AFRICA_TOKEN").ok().filter(|t| !t.is_empty()) } else { None }))
+    Ok(r.laws_token.or_else(|| {
+        if cfg!(debug_assertions) {
+            std::env::var("LAWS_AFRICA_TOKEN")
+                .ok()
+                .filter(|t| !t.is_empty())
+        } else {
+            None
+        }
+    }))
 }
 
 /// Development builds read `src-tauri/.env.local` (git-ignored) so a
@@ -225,7 +269,9 @@ pub fn load_dev_env() {
         return;
     }
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/.env.local");
-    let Ok(text) = std::fs::read_to_string(path) else { return };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') {
@@ -252,15 +298,28 @@ pub fn is_online(e: &Engine) -> bool {
             let rest = u.split_once("://").map_or(u, |(_, r)| r);
             let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
             let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-            let host = if host.starts_with('[') { host.split_once(']').map_or(host, |(h, _)| &h[1..]) } else { host.split(':').next().unwrap_or(host) };
-            matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "::1")
+            let host = if host.starts_with('[') {
+                host.split_once(']').map_or(host, |(h, _)| &h[1..])
+            } else {
+                host.split(':').next().unwrap_or(host)
+            };
+            matches!(
+                host.to_ascii_lowercase().as_str(),
+                "localhost" | "127.0.0.1" | "::1"
+            )
         });
     !local
 }
 
 /// The stand-ins for the people on this file when they are to be used: names hidden is on and the model is online.
-pub async fn aliases_for(pool: &SqlitePool, e: &Engine, file_id: Option<&str>) -> Result<super::assist_names::Aliases, DomainError> {
-    let (Some(file_id), true) = (file_id, is_online(e)) else { return Ok(super::assist_names::Aliases::none()) };
+pub async fn aliases_for(
+    pool: &SqlitePool,
+    e: &Engine,
+    file_id: Option<&str>,
+) -> Result<super::assist_names::Aliases, DomainError> {
+    let (Some(file_id), true) = (file_id, is_online(e)) else {
+        return Ok(super::assist_names::Aliases::none());
+    };
     if !row(pool).await?.hide_names {
         return Ok(super::assist_names::Aliases::none());
     }
@@ -278,32 +337,67 @@ pub async fn engine_for(pool: &SqlitePool, chosen: Option<&str>) -> Result<Engin
 pub async fn engine(pool: &SqlitePool) -> Result<Engine, DomainError> {
     let r = row(pool).await?;
     if r.mode == "off" {
-        return Err(DomainError::Forbidden("Assist is off. An administrator can turn it on in Settings.".into()));
+        return Err(DomainError::Forbidden(
+            "Assist is off. An administrator can turn it on in Settings.".into(),
+        ));
     }
     if r.acknowledged_at.is_none() {
-        return Err(DomainError::Forbidden("An administrator must first confirm where Assist sends the file.".into()));
+        return Err(DomainError::Forbidden(
+            "An administrator must first confirm where Assist sends the file.".into(),
+        ));
     }
     let key = r.api_key.clone().or_else(|| env_key(&r.provider));
     let key = match (key, r.provider.as_str(), &r.base_url) {
         (Some(k), _, _) => k,
         (None, "openai_compatible", Some(_)) => String::new(),
-        _ => return Err(DomainError::Forbidden("Assist has no provider key yet.".into())),
+        _ => {
+            return Err(DomainError::Forbidden(
+                "Assist has no provider key yet.".into(),
+            ))
+        }
     };
-    let fixed = if r.auto_model || r.model.is_empty() { None } else { Some(r.model.clone()) };
-    Ok(Engine { provider: r.provider, key, base_url: r.base_url, fixed_model: fixed })
+    let fixed = if r.auto_model || r.model.is_empty() {
+        None
+    } else {
+        Some(r.model.clone())
+    };
+    Ok(Engine {
+        provider: r.provider,
+        key,
+        base_url: r.base_url,
+        fixed_model: fixed,
+    })
 }
 
 /// The provider's own model list, marked with what automatic choice would use.
 pub async fn models(pool: &SqlitePool) -> Result<Vec<ai::ModelInfo>, DomainError> {
     let r = row(pool).await?;
-    let key = r.api_key.clone().or_else(|| env_key(&r.provider)).unwrap_or_default();
+    let key = r
+        .api_key
+        .clone()
+        .or_else(|| env_key(&r.provider))
+        .unwrap_or_default();
     if key.is_empty() && r.provider != "openai_compatible" && r.provider != "openrouter" {
         return invalid("Add the provider key first.");
     }
-    ai::list_models(&Engine { provider: r.provider, key, base_url: r.base_url, fixed_model: None }).await
+    ai::list_models(&Engine {
+        provider: r.provider,
+        key,
+        base_url: r.base_url,
+        fixed_model: None,
+    })
+    .await
 }
 
-pub(crate) async fn log(pool: &SqlitePool, file_id: Option<&str>, purpose: &str, model: &str, actor: Option<&str>, ok: bool, detail: &str) {
+pub(crate) async fn log(
+    pool: &SqlitePool,
+    file_id: Option<&str>,
+    purpose: &str,
+    model: &str,
+    actor: Option<&str>,
+    ok: bool,
+    detail: &str,
+) {
     let _ = sqlx::query("INSERT INTO assist_log (id, prosecution_file_id, purpose, model, requested_by, ok, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(Uuid::new_v4().to_string())
         .bind(file_id)
@@ -363,7 +457,11 @@ pub(crate) fn country_lines(c: &CountryContext) -> String {
     } else {
         format!("\nLEGAL CLOCKS COMPUTED BY THE APP FROM THE CUSTODY RECORD (authoritative: rely on these, do not recount; raise any that is overdue first):\n- {}", c.clocks.join("\n- "))
     };
-    let service = if c.institution.is_empty() { String::new() } else { format!("\nThe prosecution service here is the {}. Always call it and its head by these names, never by another country's.", c.institution) };
+    let service = if c.institution.is_empty() {
+        String::new()
+    } else {
+        format!("\nThe prosecution service here is the {}. Always call it and its head by these names, never by another country's.", c.institution)
+    };
     extra + &clocks + &service + &format!(
         "\nCountry: {}. Answer in this language: {}.\nThe office works under: {}.\nThe decisions a prosecutor here can take (kind: name): {}.",
         c.country,
@@ -394,7 +492,10 @@ fn plain(text: &str) -> String {
                 if let Some(c) = m.get("content") {
                     walk(c, out);
                 }
-                if m.get("type").and_then(Value::as_str).is_some_and(|t| t == "paragraph" || t == "heading") {
+                if m.get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t == "paragraph" || t == "heading")
+                {
                     out.push('\n');
                 }
             }
@@ -451,8 +552,13 @@ pub(crate) async fn file_text(pool: &SqlitePool, file_id: &str) -> Result<String
     .await?;
     out.push_str("\nSTATEMENTS\n");
     for (who, role, content, at) in statements {
-        let date = chrono::DateTime::from_timestamp_millis(at).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
-        out.push_str(&format!("--- {who}, {role}, {date}\n{}\n", plain(&content.unwrap_or_default())));
+        let date = chrono::DateTime::from_timestamp_millis(at)
+            .map(|d| d.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "--- {who}, {role}, {date}\n{}\n",
+            plain(&content.unwrap_or_default())
+        ));
     }
 
     let evidence: Vec<(String, Option<String>, Option<String>, Option<String>)> =
@@ -462,22 +568,39 @@ pub(crate) async fn file_text(pool: &SqlitePool, file_id: &str) -> Result<String
             .await?;
     out.push_str("\nEVIDENCE\n");
     for (cat, desc, mark, place) in evidence {
-        out.push_str(&format!("- {cat}: {} (mark {}, from {})\n", desc.unwrap_or_default(), mark.unwrap_or_default(), place.unwrap_or_default()));
+        out.push_str(&format!(
+            "- {cat}: {} (mark {}, from {})\n",
+            desc.unwrap_or_default(),
+            mark.unwrap_or_default(),
+            place.unwrap_or_default()
+        ));
     }
 
-    let charges: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as("SELECT offence, statutory_section, particulars FROM charges WHERE prosecution_file_id = ?")
-        .bind(file_id)
-        .fetch_all(pool)
-        .await?;
+    let charges: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT offence, statutory_section, particulars FROM charges WHERE prosecution_file_id = ?",
+    )
+    .bind(file_id)
+    .fetch_all(pool)
+    .await?;
     out.push_str("\nPROPOSED CHARGES\n");
     for (offence, section, particulars) in charges {
-        out.push_str(&format!("- {offence} {} : {}\n", section.unwrap_or_default(), particulars.unwrap_or_default()));
+        out.push_str(&format!(
+            "- {offence} {} : {}\n",
+            section.unwrap_or_default(),
+            particulars.unwrap_or_default()
+        ));
     }
 
     let items = file_items::list(pool, file_id).await?;
     out.push_str("\nDOCUMENTS IN THE FILE\n");
     for i in items {
-        out.push_str(&format!("--- [{}] {}\n{}\n{}\n", i.kind, i.title, i.summary.unwrap_or_default(), i.body.map(|b| plain(&b)).unwrap_or_default()));
+        out.push_str(&format!(
+            "--- [{}] {}\n{}\n{}\n",
+            i.kind,
+            i.title,
+            i.summary.unwrap_or_default(),
+            i.body.map(|b| plain(&b)).unwrap_or_default()
+        ));
     }
 
     let decisions: Vec<(String, Option<String>)> = sqlx::query_as("SELECT decision_type, reasons FROM decisions WHERE prosecution_file_id = ? ORDER BY decided_at")
@@ -526,14 +649,34 @@ pub struct Brief {
     pub brief: Value,
 }
 
-pub async fn brief(pool: &SqlitePool, file_id: &str, context: &CountryContext, model: Option<&str>, actor: Option<&str>) -> Result<Brief, DomainError> {
+pub async fn brief(
+    pool: &SqlitePool,
+    file_id: &str,
+    context: &CountryContext,
+    model: Option<&str>,
+    actor: Option<&str>,
+) -> Result<Brief, DomainError> {
     let e = engine_for(pool, model).await?;
     let text = file_text(pool, file_id).await?;
     let guide = super::guide::context_for_file(pool, file_id, &context.code).await?;
-    let guide = if guide.is_empty() { "(no guide entry fits this file's offence yet: say so, and do not invent elements)".to_string() } else { guide };
+    let guide = if guide.is_empty() {
+        "(no guide entry fits this file's offence yet: say so, and do not invent elements)"
+            .to_string()
+    } else {
+        guide
+    };
     let system = format!("{RULES}\n{}\n\nTHE OFFICE'S LEGAL GUIDE FOR THIS FILE'S OFFENCES (check the file against these elements):\n{guide}", country_lines(context));
     let aliases = aliases_for(pool, &e, Some(file_id)).await?;
-    let result = ai::generate_json_tier(&e, ai::Tier::Routine, &aliases.hide(&system), &[Part::Text(aliases.hide(&format!("Prepare a brief on this file.\n\n{text}")))], &brief_schema()).await;
+    let result = ai::generate_json_tier(
+        &e,
+        ai::Tier::Routine,
+        &aliases.hide(&system),
+        &[Part::Text(aliases.hide(&format!(
+            "Prepare a brief on this file.\n\n{text}"
+        )))],
+        &brief_schema(),
+    )
+    .await;
     match result {
         Ok((mut value, model)) => {
             aliases.show_value(&mut value);
@@ -548,10 +691,25 @@ pub async fn brief(pool: &SqlitePool, file_id: &str, context: &CountryContext, m
                 .bind(at)
                 .execute(pool)
                 .await?;
-            Ok(Brief { id, model, created_at: at, requested_by: actor.map(str::to_string), brief: value })
+            Ok(Brief {
+                id,
+                model,
+                created_at: at,
+                requested_by: actor.map(str::to_string),
+                brief: value,
+            })
         }
         Err(err) => {
-            log(pool, Some(file_id), "brief", &e.provider, actor, false, &err.to_string()).await;
+            log(
+                pool,
+                Some(file_id),
+                "brief",
+                &e.provider,
+                actor,
+                false,
+                &err.to_string(),
+            )
+            .await;
             Err(err)
         }
     }
@@ -565,13 +723,17 @@ pub async fn latest_brief(pool: &SqlitePool, file_id: &str) -> Result<Option<Bri
     .bind(file_id)
     .fetch_optional(pool)
     .await?;
-    Ok(found.map(|(id, model, created_at, requested_by, detail)| Brief {
-        id,
-        model,
-        created_at,
-        requested_by,
-        brief: detail.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or(Value::Null),
-    }))
+    Ok(
+        found.map(|(id, model, created_at, requested_by, detail)| Brief {
+            id,
+            model,
+            created_at,
+            requested_by,
+            brief: detail
+                .and_then(|d| serde_json::from_str(&d).ok())
+                .unwrap_or(Value::Null),
+        }),
+    )
 }
 
 // ---------------------------------------------------------------- importing paper
@@ -663,23 +825,45 @@ pub async fn arrange(
             return invalid("These scans are too large to read in one go. Import fewer at a time.");
         }
         parts.push(Part::Text(format!("Upload {}: {}", i + 1, att.file_name)));
-        parts.push(Part::Doc { mime: mime.to_string(), name: att.file_name.clone(), bytes });
+        parts.push(Part::Doc {
+            mime: mime.to_string(),
+            name: att.file_name.clone(),
+            bytes,
+        });
     }
-    let system = format!("{RULES}\nYou are sorting paper into a case file.\n{}", country_lines(context));
+    let system = format!(
+        "{RULES}\nYou are sorting paper into a case file.\n{}",
+        country_lines(context)
+    );
     // Reading scans is the heaviest thing Assist does. If the office's provider
     // cannot finish it (free models are rate-limited), a Gemini key, when
     // there is one, reads them instead.
-    let mut result = ai::generate_json_tier(&e, ai::Tier::Routine, &system, &parts, &arrange_schema()).await;
+    let mut result =
+        ai::generate_json_tier(&e, ai::Tier::Routine, &system, &parts, &arrange_schema()).await;
     if result.is_err() && e.provider != "gemini" {
         if let Some(key) = env_key("gemini") {
-            let gemini = Engine { provider: "gemini".into(), key, base_url: None, fixed_model: None };
+            let gemini = Engine {
+                provider: "gemini".into(),
+                key,
+                base_url: None,
+                fixed_model: None,
+            };
             result = ai::generate_json(&gemini, &system, &parts, &arrange_schema()).await;
         }
     }
     let (value, model) = match result {
         Ok(v) => v,
         Err(err) => {
-            log(pool, Some(file_id), "arrange", &e.provider, actor, false, &err.to_string()).await;
+            log(
+                pool,
+                Some(file_id),
+                "arrange",
+                &e.provider,
+                actor,
+                false,
+                &err.to_string(),
+            )
+            .await;
             return Err(err);
         }
     };
@@ -687,8 +871,14 @@ pub async fn arrange(
     let mut created = Vec::new();
     for item in value["items"].as_array().cloned().unwrap_or_default() {
         let source = item["source"].as_u64().unwrap_or(1).max(1) as usize;
-        let Some(attachment_id) = attachment_ids.get(source - 1) else { continue };
-        let kind = item["kind"].as_str().filter(|k| KINDS.contains(k)).unwrap_or("other").to_string();
+        let Some(attachment_id) = attachment_ids.get(source - 1) else {
+            continue;
+        };
+        let kind = item["kind"]
+            .as_str()
+            .filter(|k| KINDS.contains(k))
+            .unwrap_or("other")
+            .to_string();
         let title = item["title"].as_str().unwrap_or("").trim().to_string();
         let date = item["date"]
             .as_str()
@@ -696,11 +886,18 @@ pub async fn arrange(
             .and_then(|d| d.and_hms_opt(12, 0, 0))
             .map(|d| d.and_utc().timestamp_millis());
         let from = item["pageFrom"].as_i64().filter(|p| *p >= 1);
-        let to = item["pageTo"].as_i64().filter(|p| from.is_some_and(|f| *p >= f)).or(from);
+        let to = item["pageTo"]
+            .as_i64()
+            .filter(|p| from.is_some_and(|f| *p >= f))
+            .or(from);
         let input = FileItemInput {
             prosecution_file_id: file_id.to_string(),
             kind,
-            title: if title.is_empty() { "Document".into() } else { title },
+            title: if title.is_empty() {
+                "Document".into()
+            } else {
+                title
+            },
             document_date: date,
             attachment_id: Some(attachment_id.clone()),
             page_from: from,
@@ -711,7 +908,20 @@ pub async fn arrange(
         };
         created.push(file_items::create(pool, input, "assist", actor).await?);
     }
-    log(pool, Some(file_id), "arrange", &model, actor, true, &format!("{} scans, {} documents", attachment_ids.len(), created.len())).await;
+    log(
+        pool,
+        Some(file_id),
+        "arrange",
+        &model,
+        actor,
+        true,
+        &format!(
+            "{} scans, {} documents",
+            attachment_ids.len(),
+            created.len()
+        ),
+    )
+    .await;
     Ok(Arranged {
         file_title: value["fileTitle"].as_str().unwrap_or("").to_string(),
         police_reference: value["policeReference"].as_str().unwrap_or("").to_string(),
@@ -746,17 +956,49 @@ mod online_tests {
     use super::*;
 
     fn engine(provider: &str, base_url: Option<&str>) -> Engine {
-        Engine { provider: provider.into(), key: String::new(), base_url: base_url.map(str::to_string), fixed_model: None }
+        Engine {
+            provider: provider.into(),
+            key: String::new(),
+            base_url: base_url.map(str::to_string),
+            fixed_model: None,
+        }
     }
 
     #[test]
     fn only_a_server_on_this_computer_counts_as_offline() {
-        assert!(!is_online(&engine("openai_compatible", Some("http://localhost:11434/v1"))));
-        assert!(!is_online(&engine("openai_compatible", Some("http://127.0.0.1:11434/v1"))));
+        assert!(!is_online(&engine(
+            "openai_compatible",
+            Some("http://localhost:11434/v1")
+        )));
+        assert!(!is_online(&engine(
+            "openai_compatible",
+            Some("http://127.0.0.1:11434/v1")
+        )));
         assert!(is_online(&engine("gemini", None)));
-        assert!(is_online(&engine("openai_compatible", Some("https://models.example.com/v1"))), "a server somewhere else is online");
-        assert!(is_online(&engine("openai_compatible", Some("http://localhost.evil.example/v1"))), "a name that only starts with localhost is not this computer");
-        assert!(is_online(&engine("openai_compatible", Some("http://localhost@evil.example/v1"))), "user info before the host does not make it local");
-        assert!(!is_online(&engine("openai_compatible", Some("http://[::1]:11434/v1"))));
+        assert!(
+            is_online(&engine(
+                "openai_compatible",
+                Some("https://models.example.com/v1")
+            )),
+            "a server somewhere else is online"
+        );
+        assert!(
+            is_online(&engine(
+                "openai_compatible",
+                Some("http://localhost.evil.example/v1")
+            )),
+            "a name that only starts with localhost is not this computer"
+        );
+        assert!(
+            is_online(&engine(
+                "openai_compatible",
+                Some("http://localhost@evil.example/v1")
+            )),
+            "user info before the host does not make it local"
+        );
+        assert!(!is_online(&engine(
+            "openai_compatible",
+            Some("http://[::1]:11434/v1")
+        )));
     }
 }

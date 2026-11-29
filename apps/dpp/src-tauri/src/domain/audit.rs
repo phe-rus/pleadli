@@ -36,7 +36,13 @@ pub struct Entry<'a> {
 
 impl<'a> Entry<'a> {
     pub fn new(action: &'a str) -> Self {
-        Entry { action, subject_type: None, subject_id: None, file_id: None, detail: None }
+        Entry {
+            action,
+            subject_type: None,
+            subject_id: None,
+            file_id: None,
+            detail: None,
+        }
     }
     pub fn subject(mut self, kind: &'a str, id: &'a str) -> Self {
         self.subject_type = Some(kind);
@@ -71,12 +77,18 @@ fn digest(prev: &str, e: &AuditEntry) -> String {
 /// Appends an entry on the connection given, so it commits or rolls back with
 /// the change it records.
 pub async fn record(conn: &mut SqliteConnection, entry: Entry<'_>) -> Result<(), sqlx::Error> {
-    let last: Option<(i64, String)> = sqlx::query_as("SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetch_optional(&mut *conn).await?;
+    let last: Option<(i64, String)> =
+        sqlx::query_as("SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await?;
     let (seq, prev) = match last {
         Some((seq, hash)) => (seq + 1, hash),
         None => (1, GENESIS.to_string()),
     };
-    let actor: Option<String> = sqlx::query_scalar("SELECT name FROM prosecutor_profile WHERE id = 'default'").fetch_optional(&mut *conn).await?;
+    let actor: Option<String> =
+        sqlx::query_scalar("SELECT name FROM prosecutor_profile WHERE id = 'default'")
+            .fetch_optional(&mut *conn)
+            .await?;
     let mut row = AuditEntry {
         seq,
         at: chrono::Utc::now().timestamp_millis(),
@@ -118,7 +130,10 @@ pub async fn log(pool: &SqlitePool, entry: Entry<'_>) -> Result<(), sqlx::Error>
 }
 
 pub async fn recent(pool: &SqlitePool, limit: i64) -> Result<Vec<AuditEntry>, sqlx::Error> {
-    sqlx::query_as::<_, AuditEntry>("SELECT * FROM audit_log ORDER BY seq DESC LIMIT ?").bind(limit.clamp(1, 500)).fetch_all(pool).await
+    sqlx::query_as::<_, AuditEntry>("SELECT * FROM audit_log ORDER BY seq DESC LIMIT ?")
+        .bind(limit.clamp(1, 500))
+        .fetch_all(pool)
+        .await
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -132,17 +147,27 @@ pub struct Verification {
 
 /// Walks the whole chain and recomputes every hash.
 pub async fn verify(pool: &SqlitePool) -> Result<Verification, sqlx::Error> {
-    let rows = sqlx::query_as::<_, AuditEntry>("SELECT * FROM audit_log ORDER BY seq ASC").fetch_all(pool).await?;
+    let rows = sqlx::query_as::<_, AuditEntry>("SELECT * FROM audit_log ORDER BY seq ASC")
+        .fetch_all(pool)
+        .await?;
     let mut prev = GENESIS.to_string();
     let mut expected_seq = rows.first().map(|r| r.seq).unwrap_or(1);
     for row in &rows {
         if row.seq != expected_seq || row.prev_hash != prev || digest(&prev, row) != row.hash {
-            return Ok(Verification { intact: false, entries: rows.len() as i64, broken_at: Some(row.seq) });
+            return Ok(Verification {
+                intact: false,
+                entries: rows.len() as i64,
+                broken_at: Some(row.seq),
+            });
         }
         prev = row.hash.clone();
         expected_seq += 1;
     }
-    Ok(Verification { intact: true, entries: rows.len() as i64, broken_at: None })
+    Ok(Verification {
+        intact: true,
+        entries: rows.len() as i64,
+        broken_at: None,
+    })
 }
 
 #[cfg(test)]
@@ -151,7 +176,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -160,8 +189,14 @@ mod tests {
     async fn the_database_refuses_to_edit_or_remove_an_entry() {
         let pool = pool().await;
         log(&pool, Entry::new("first")).await.unwrap();
-        assert!(sqlx::query("UPDATE audit_log SET action = 'other'").execute(&pool).await.is_err());
-        assert!(sqlx::query("DELETE FROM audit_log").execute(&pool).await.is_err());
+        assert!(sqlx::query("UPDATE audit_log SET action = 'other'")
+            .execute(&pool)
+            .await
+            .is_err());
+        assert!(sqlx::query("DELETE FROM audit_log")
+            .execute(&pool)
+            .await
+            .is_err());
         assert!(verify(&pool).await.unwrap().intact);
     }
 
@@ -173,8 +208,14 @@ mod tests {
         }
         assert_eq!(verify(&pool).await.unwrap().entries, 3);
         // Someone with the key drops the guard and rewrites history.
-        sqlx::query("DROP TRIGGER audit_log_no_update").execute(&pool).await.unwrap();
-        sqlx::query("UPDATE audit_log SET detail = 'changed' WHERE seq = 2").execute(&pool).await.unwrap();
+        sqlx::query("DROP TRIGGER audit_log_no_update")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE audit_log SET detail = 'changed' WHERE seq = 2")
+            .execute(&pool)
+            .await
+            .unwrap();
         let verdict = verify(&pool).await.unwrap();
         assert!(!verdict.intact);
         assert_eq!(verdict.broken_at, Some(2));

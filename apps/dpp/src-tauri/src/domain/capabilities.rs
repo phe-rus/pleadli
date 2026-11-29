@@ -14,7 +14,7 @@
 //!
 //! Two things are not in the table. Approving the decisions only the Director
 //! may take comes from the Director flag on the person (Constitution Art.
-//! 120(3)(d), Trial on Indictments Act s.135), and the Director also holds every
+//! 120(4)(b)), and the Director also holds every
 //! file power. Administering needs the administrator role.
 //!
 //! One installation with sign-in switched off has one person, always acting, so
@@ -30,7 +30,13 @@ use std::collections::HashSet;
 use super::error::{invalid, DomainError};
 use super::staff::{Actor, Protection};
 
-pub const CAPABILITIES: [&str; 5] = ["register_files", "allocate_files", "reassign_files", "self_assign", "review_files"];
+pub const CAPABILITIES: [&str; 5] = [
+    "register_files",
+    "allocate_files",
+    "reassign_files",
+    "self_assign",
+    "review_files",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
@@ -111,7 +117,10 @@ pub async fn grants(pool: &SqlitePool) -> Result<Vec<Grant>, sqlx::Error> {
 
 /// The grants as a set of `role:capability` pairs.
 async fn granted_pairs(pool: &SqlitePool) -> Result<HashSet<String>, sqlx::Error> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT role, capability FROM role_capabilities WHERE granted = 1").fetch_all(pool).await?;
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT role, capability FROM role_capabilities WHERE granted = 1")
+            .fetch_all(pool)
+            .await?;
     Ok(rows.into_iter().map(|(r, c)| format!("{r}:{c}")).collect())
 }
 
@@ -121,9 +130,18 @@ pub fn resolve(actor: &Actor, protection: Protection, grants: &HashSet<String>) 
     let administer = actor.role == "administrator";
     // One person, always acting: nobody to separate duties from.
     if protection == Protection::None {
-        return Set { register_files: true, allocate_files: true, reassign_files: true, self_assign: true, review_files: true, approve_director_decisions: actor.is_dpp || administer, administer };
+        return Set {
+            register_files: true,
+            allocate_files: true,
+            reassign_files: true,
+            self_assign: true,
+            review_files: true,
+            approve_director_decisions: actor.is_dpp || administer,
+            administer,
+        };
     }
-    let by_role = |c: Capability| actor.is_dpp || grants.contains(&format!("{}:{}", actor.role, c.key()));
+    let by_role =
+        |c: Capability| actor.is_dpp || grants.contains(&format!("{}:{}", actor.role, c.key()));
     Set {
         register_files: by_role(Capability::RegisterFiles),
         allocate_files: by_role(Capability::AllocateFiles),
@@ -137,17 +155,31 @@ pub fn resolve(actor: &Actor, protection: Protection, grants: &HashSet<String>) 
 
 /// How strictly this installation signs people in; it decides whether powers are kept apart.
 pub async fn protection(pool: &SqlitePool) -> Result<Protection, sqlx::Error> {
-    let level: Option<String> = sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'").fetch_optional(pool).await?;
-    Ok(level.as_deref().and_then(Protection::parse).unwrap_or(Protection::Basic))
+    let level: Option<String> =
+        sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'")
+            .fetch_optional(pool)
+            .await?;
+    Ok(level
+        .as_deref()
+        .and_then(Protection::parse)
+        .unwrap_or(Protection::Basic))
 }
 
-pub async fn for_actor(pool: &SqlitePool, protection: Protection, actor: &Actor) -> Result<Set, sqlx::Error> {
+pub async fn for_actor(
+    pool: &SqlitePool,
+    protection: Protection,
+    actor: &Actor,
+) -> Result<Set, sqlx::Error> {
     Ok(resolve(actor, protection, &granted_pairs(pool).await?))
 }
 
 /// What a member of staff could do if they were the one signed in, for the
 /// people on the list who are not (the person a file is given to).
-pub async fn for_staff(pool: &SqlitePool, protection: Protection, staff_id: &str) -> Result<Option<Set>, sqlx::Error> {
+pub async fn for_staff(
+    pool: &SqlitePool,
+    protection: Protection,
+    staff_id: &str,
+) -> Result<Option<Set>, sqlx::Error> {
     let actor = super::staff::actor(pool, staff_id).await?;
     match actor {
         Some(a) => Ok(Some(for_actor(pool, protection, &a).await?)),
@@ -160,7 +192,10 @@ pub fn require(set: &Set, c: Capability) -> Result<(), DomainError> {
     if set.has(c) {
         Ok(())
     } else {
-        Err(DomainError::Forbidden(format!("You are not set up to {}. An administrator can change who may, in Settings.", c.needs_words())))
+        Err(DomainError::Forbidden(format!(
+            "You are not set up to {}. An administrator can change who may, in Settings.",
+            c.needs_words()
+        )))
     }
 }
 
@@ -172,7 +207,11 @@ pub struct GrantInput {
     pub granted: bool,
 }
 
-pub async fn set_grant(pool: &SqlitePool, input: GrantInput, by: Option<&str>) -> Result<Vec<Grant>, DomainError> {
+pub async fn set_grant(
+    pool: &SqlitePool,
+    input: GrantInput,
+    by: Option<&str>,
+) -> Result<Vec<Grant>, DomainError> {
     if !super::staff::ROLES.contains(&input.role.as_str()) {
         return invalid("That role is not known.");
     }
@@ -188,7 +227,9 @@ pub async fn set_grant(pool: &SqlitePool, input: GrantInput, by: Option<&str>) -
         .fetch_one(pool)
         .await?;
         if others == 0 {
-            return invalid("That would leave nobody able to review files. Allow another role first.");
+            return invalid(
+                "That would leave nobody able to review files. Allow another role first.",
+            );
         }
     }
     let now = chrono::Utc::now().timestamp_millis();
@@ -208,18 +249,38 @@ mod tests {
     use super::*;
 
     fn actor(role: &str, is_dpp: bool) -> Actor {
-        Actor { id: role.into(), name: role.into(), rank: None, role: role.into(), is_dpp }
+        Actor {
+            id: role.into(),
+            name: role.into(),
+            rank: None,
+            role: role.into(),
+            is_dpp,
+        }
     }
 
     fn defaults() -> HashSet<String> {
-        ["prosecutor:self_assign", "prosecutor:review_files", "clerk:register_files", "clerk:allocate_files"].iter().map(|s| s.to_string()).collect()
+        [
+            "prosecutor:self_assign",
+            "prosecutor:review_files",
+            "clerk:register_files",
+            "clerk:allocate_files",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
     }
 
     #[test]
     fn administering_gives_no_prosecution_authority() {
-        let s = resolve(&actor("administrator", false), Protection::Basic, &defaults());
+        let s = resolve(
+            &actor("administrator", false),
+            Protection::Basic,
+            &defaults(),
+        );
         assert!(s.administer);
-        assert!(!s.review_files && !s.allocate_files && !s.self_assign && !s.approve_director_decisions);
+        assert!(
+            !s.review_files && !s.allocate_files && !s.self_assign && !s.approve_director_decisions
+        );
     }
 
     #[test]
@@ -238,13 +299,28 @@ mod tests {
 
     #[test]
     fn the_director_holds_every_file_power_whatever_the_table_says() {
-        let s = resolve(&actor("prosecutor", true), Protection::Basic, &HashSet::new());
-        assert!(s.register_files && s.allocate_files && s.reassign_files && s.self_assign && s.review_files && s.approve_director_decisions);
+        let s = resolve(
+            &actor("prosecutor", true),
+            Protection::Basic,
+            &HashSet::new(),
+        );
+        assert!(
+            s.register_files
+                && s.allocate_files
+                && s.reassign_files
+                && s.self_assign
+                && s.review_files
+                && s.approve_director_decisions
+        );
     }
 
     #[test]
     fn a_solo_installation_has_one_person_who_does_everything() {
-        let s = resolve(&actor("administrator", false), Protection::None, &HashSet::new());
+        let s = resolve(
+            &actor("administrator", false),
+            Protection::None,
+            &HashSet::new(),
+        );
         assert!(s.administer && s.review_files && s.allocate_files && s.approve_director_decisions);
     }
 

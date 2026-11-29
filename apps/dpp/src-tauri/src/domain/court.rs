@@ -8,7 +8,9 @@ use uuid::Uuid;
 
 use super::error::{clean, invalid, DomainError};
 
-pub const HEARING_KINDS: &[&str] = &["mention", "plea", "bail", "hearing", "trial", "ruling", "judgment", "sentence", "other"];
+pub const HEARING_KINDS: &[&str] = &[
+    "mention", "plea", "bail", "hearing", "trial", "ruling", "judgment", "sentence", "other",
+];
 const DAY_MS: i64 = 86_400_000;
 /// The Threshold Test decision is reviewed within 14 days (ODPP Decision to
 /// Charge Guidelines 2023; see workload.rs).
@@ -56,11 +58,21 @@ fn check_hearing(input: &HearingInput) -> Result<(), DomainError> {
     Ok(())
 }
 
-pub async fn hearings_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<Hearing>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM hearings WHERE prosecution_file_id = ? ORDER BY starts_at").bind(file_id).fetch_all(pool).await
+pub async fn hearings_for_file(
+    pool: &SqlitePool,
+    file_id: &str,
+) -> Result<Vec<Hearing>, sqlx::Error> {
+    sqlx::query_as("SELECT * FROM hearings WHERE prosecution_file_id = ? ORDER BY starts_at")
+        .bind(file_id)
+        .fetch_all(pool)
+        .await
 }
 
-pub async fn create_hearing(pool: &SqlitePool, input: HearingInput, actor: Option<&str>) -> Result<Hearing, DomainError> {
+pub async fn create_hearing(
+    pool: &SqlitePool,
+    input: HearingInput,
+    actor: Option<&str>,
+) -> Result<Hearing, DomainError> {
     check_hearing(&input)?;
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO hearings (id, prosecution_file_id, court, kind, starts_at, outcome, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -75,10 +87,17 @@ pub async fn create_hearing(pool: &SqlitePool, input: HearingInput, actor: Optio
         .bind(now())
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM hearings WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM hearings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?)
 }
 
-pub async fn update_hearing(pool: &SqlitePool, id: &str, input: HearingInput) -> Result<Hearing, DomainError> {
+pub async fn update_hearing(
+    pool: &SqlitePool,
+    id: &str,
+    input: HearingInput,
+) -> Result<Hearing, DomainError> {
     check_hearing(&input)?;
     let found = sqlx::query("UPDATE hearings SET court = ?, kind = ?, starts_at = ?, outcome = ?, note = ? WHERE id = ?")
         .bind(input.court.trim())
@@ -93,11 +112,17 @@ pub async fn update_hearing(pool: &SqlitePool, id: &str, input: HearingInput) ->
     if found == 0 {
         return Err(DomainError::NotFound("Hearing not found.".into()));
     }
-    Ok(sqlx::query_as("SELECT * FROM hearings WHERE id = ?").bind(id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM hearings WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await?)
 }
 
 pub async fn delete_hearing(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
-    sqlx::query("DELETE FROM hearings WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("DELETE FROM hearings WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -128,11 +153,21 @@ pub struct FilingInput {
     pub note: Option<String>,
 }
 
-pub async fn filings_for_file(pool: &SqlitePool, file_id: &str) -> Result<Vec<Filing>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM filings WHERE prosecution_file_id = ? ORDER BY filed_at DESC").bind(file_id).fetch_all(pool).await
+pub async fn filings_for_file(
+    pool: &SqlitePool,
+    file_id: &str,
+) -> Result<Vec<Filing>, sqlx::Error> {
+    sqlx::query_as("SELECT * FROM filings WHERE prosecution_file_id = ? ORDER BY filed_at DESC")
+        .bind(file_id)
+        .fetch_all(pool)
+        .await
 }
 
-pub async fn create_filing(pool: &SqlitePool, input: FilingInput, actor: Option<&str>) -> Result<Filing, DomainError> {
+pub async fn create_filing(
+    pool: &SqlitePool,
+    input: FilingInput,
+    actor: Option<&str>,
+) -> Result<Filing, DomainError> {
     if input.what.trim().is_empty() {
         return invalid("Say what was filed.");
     }
@@ -154,11 +189,17 @@ pub async fn create_filing(pool: &SqlitePool, input: FilingInput, actor: Option<
         .bind(now())
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM filings WHERE id = ?").bind(&id).fetch_one(pool).await?)
+    Ok(sqlx::query_as("SELECT * FROM filings WHERE id = ?")
+        .bind(&id)
+        .fetch_one(pool)
+        .await?)
 }
 
 pub async fn delete_filing(pool: &SqlitePool, id: &str) -> Result<(), DomainError> {
-    sqlx::query("DELETE FROM filings WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("DELETE FROM filings WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -180,7 +221,11 @@ pub struct CalendarEntry {
 }
 
 /// Everything dated between `from` and `to` (milliseconds).
-pub async fn calendar(pool: &SqlitePool, from: i64, to: i64) -> Result<Vec<CalendarEntry>, sqlx::Error> {
+pub async fn calendar(
+    pool: &SqlitePool,
+    from: i64,
+    to: i64,
+) -> Result<Vec<CalendarEntry>, sqlx::Error> {
     let mut entries: Vec<CalendarEntry> = sqlx::query_as(
         "SELECT 'hearing' AS source, h.id, h.starts_at AS at, h.kind, h.court AS title, h.outcome AS detail,
                 f.id AS file_id, f.title AS file_title, COALESCE(f.odpp_registration_number, f.police_reference) AS file_reference

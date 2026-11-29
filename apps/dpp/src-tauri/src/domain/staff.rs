@@ -10,7 +10,9 @@
 //! `prosecutor_profile` view by every rule, document and audit entry that
 //! names the prosecutor (migration 0020).
 
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
@@ -128,11 +130,22 @@ macro_rules! select_staff {
     };
 }
 
-pub fn hash_secret(protection: Protection, secret: &str) -> Result<Option<(&'static str, String)>, DomainError> {
-    let Some(kind) = protection.secret_kind() else { return Ok(None) };
+pub fn hash_secret(
+    protection: Protection,
+    secret: &str,
+) -> Result<Option<(&'static str, String)>, DomainError> {
+    let Some(kind) = protection.secret_kind() else {
+        return Ok(None);
+    };
     match kind {
-        "pin" if !(secret.len() == 6 && secret.bytes().all(|b| b.is_ascii_digit())) => return invalid("A PIN is exactly 6 digits."),
-        "password" if secret.chars().count() < MIN_PASSWORD => return invalid(&format!("A password needs at least {MIN_PASSWORD} characters.")),
+        "pin" if !(secret.len() == 6 && secret.bytes().all(|b| b.is_ascii_digit())) => {
+            return invalid("A PIN is exactly 6 digits.")
+        }
+        "password" if secret.chars().count() < MIN_PASSWORD => {
+            return invalid(&format!(
+                "A password needs at least {MIN_PASSWORD} characters."
+            ))
+        }
         _ => {}
     }
     let hash = Argon2::default()
@@ -143,7 +156,13 @@ pub fn hash_secret(protection: Protection, secret: &str) -> Result<Option<(&'sta
 }
 
 pub fn secret_matches(hash: &str, secret: &str) -> bool {
-    PasswordHash::new(hash).map(|parsed| Argon2::default().verify_password(secret.as_bytes(), &parsed).is_ok()).unwrap_or(false)
+    PasswordHash::new(hash)
+        .map(|parsed| {
+            Argon2::default()
+                .verify_password(secret.as_bytes(), &parsed)
+                .is_ok()
+        })
+        .unwrap_or(false)
 }
 
 fn check_person(name: &str, role: &str) -> Result<(), DomainError> {
@@ -157,15 +176,27 @@ fn check_person(name: &str, role: &str) -> Result<(), DomainError> {
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Staff>, sqlx::Error> {
-    sqlx::query_as::<_, Staff>(select_staff!("ORDER BY active DESC, role = 'administrator' DESC, name COLLATE NOCASE")).fetch_all(pool).await
+    sqlx::query_as::<_, Staff>(select_staff!(
+        "ORDER BY active DESC, role = 'administrator' DESC, name COLLATE NOCASE"
+    ))
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Staff>, sqlx::Error> {
-    sqlx::query_as::<_, Staff>(select_staff!("WHERE id = ?")).bind(id).fetch_optional(pool).await
+    sqlx::query_as::<_, Staff>(select_staff!("WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
 }
 
 pub async fn actor(pool: &SqlitePool, id: &str) -> Result<Option<Actor>, sqlx::Error> {
-    sqlx::query_as::<_, Actor>("SELECT id, name, rank, role, is_dpp FROM staff WHERE id = ? AND active = 1").bind(id).fetch_optional(pool).await
+    sqlx::query_as::<_, Actor>(
+        "SELECT id, name, rank, role, is_dpp FROM staff WHERE id = ? AND active = 1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// The first active administrator: the person acting when nobody signs in.
@@ -176,8 +207,13 @@ pub async fn first_administrator(pool: &SqlitePool) -> Result<Option<Actor>, sql
 }
 
 /// People who can sign in under this level: active, with the right kind of secret.
-pub async fn sign_in_list(pool: &SqlitePool, protection: Protection) -> Result<Vec<SignInPerson>, sqlx::Error> {
-    let Some(kind) = protection.secret_kind() else { return Ok(Vec::new()) };
+pub async fn sign_in_list(
+    pool: &SqlitePool,
+    protection: Protection,
+) -> Result<Vec<SignInPerson>, sqlx::Error> {
+    let Some(kind) = protection.secret_kind() else {
+        return Ok(Vec::new());
+    };
     let rows: Vec<(String, String, Option<String>, bool)> = sqlx::query_as(
         "SELECT id, name, rank, totp_secret IS NULL FROM staff WHERE active = 1 AND secret_kind = ? AND secret_hash IS NOT NULL ORDER BY name COLLATE NOCASE",
     )
@@ -186,7 +222,13 @@ pub async fn sign_in_list(pool: &SqlitePool, protection: Protection) -> Result<V
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, rank, no_factor)| SignInPerson { id, name, rank, secret_kind: kind.to_string(), needs_enrolment: protection == Protection::Full && no_factor })
+        .map(|(id, name, rank, no_factor)| SignInPerson {
+            id,
+            name,
+            rank,
+            secret_kind: kind.to_string(),
+            needs_enrolment: protection == Protection::Full && no_factor,
+        })
         .collect())
 }
 
@@ -197,20 +239,42 @@ pub struct Credentials {
 }
 
 pub async fn credentials(pool: &SqlitePool, id: &str) -> Result<Option<Credentials>, sqlx::Error> {
-    let row: Option<(Option<String>, Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT secret_kind, secret_hash, totp_secret FROM staff WHERE id = ? AND active = 1").bind(id).fetch_optional(pool).await?;
-    Ok(row.map(|(secret_kind, secret_hash, totp_secret)| Credentials { secret_kind, secret_hash, totp_secret }))
+    let row: Option<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT secret_kind, secret_hash, totp_secret FROM staff WHERE id = ? AND active = 1",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(
+        row.map(|(secret_kind, secret_hash, totp_secret)| Credentials {
+            secret_kind,
+            secret_hash,
+            totp_secret,
+        }),
+    )
 }
 
-pub async fn set_second_factor(pool: &SqlitePool, id: &str, secret: Option<&str>) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE staff SET totp_secret = ?, updated_at = ? WHERE id = ?").bind(secret).bind(chrono::Utc::now().timestamp_millis()).bind(id).execute(pool).await?;
+pub async fn set_second_factor(
+    pool: &SqlitePool,
+    id: &str,
+    secret: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE staff SET totp_secret = ?, updated_at = ? WHERE id = ?")
+        .bind(secret)
+        .bind(chrono::Utc::now().timestamp_millis())
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
 /// Adds a person inside a transaction the caller owns.
 /// A person's PIN or password, hashed. Hashing is slow on purpose, so callers do it BEFORE they open a
 /// write transaction (`insert_hashed` takes the result): the write lock is never held while it runs.
-pub fn prepare_secret(protection: Protection, input: &PersonInput) -> Result<Option<(&'static str, String)>, DomainError> {
+pub fn prepare_secret(
+    protection: Protection,
+    input: &PersonInput,
+) -> Result<Option<(&'static str, String)>, DomainError> {
     match (protection, input.secret.as_deref()) {
         (Protection::None, _) => Ok(None),
         (_, Some(s)) => hash_secret(protection, s),
@@ -218,7 +282,12 @@ pub fn prepare_secret(protection: Protection, input: &PersonInput) -> Result<Opt
     }
 }
 
-pub async fn insert_hashed(conn: &mut SqliteConnection, input: &PersonInput, secret: Option<(&'static str, String)>, totp: Option<&str>) -> Result<String, DomainError> {
+pub async fn insert_hashed(
+    conn: &mut SqliteConnection,
+    input: &PersonInput,
+    secret: Option<(&'static str, String)>,
+    totp: Option<&str>,
+) -> Result<String, DomainError> {
     check_person(&input.name, &input.role)?;
     let id = format!("staff-{}", uuid::Uuid::new_v4().simple());
     let now = chrono::Utc::now().timestamp_millis();
@@ -241,14 +310,23 @@ pub async fn insert_hashed(conn: &mut SqliteConnection, input: &PersonInput, sec
     Ok(id)
 }
 
-pub async fn create(pool: &SqlitePool, protection: Protection, input: PersonInput) -> Result<Staff, DomainError> {
+pub async fn create(
+    pool: &SqlitePool,
+    protection: Protection,
+    input: PersonInput,
+) -> Result<Staff, DomainError> {
     if protection == Protection::None {
-        return invalid("With no sign-in, only one person uses this copy. Choose a protection level first.");
+        return invalid(
+            "With no sign-in, only one person uses this copy. Choose a protection level first.",
+        );
     }
     check_person(&input.name, &input.role)?;
     let secret = prepare_secret(protection, &input)?;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
-    let current: Option<String> = sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'").fetch_optional(&mut *tx).await?;
+    let current: Option<String> =
+        sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'")
+            .fetch_optional(&mut *tx)
+            .await?;
     if current.as_deref() != Some(protection.as_str()) {
         return invalid("The sign-in settings changed. Try adding the person again.");
     }
@@ -257,7 +335,11 @@ pub async fn create(pool: &SqlitePool, protection: Protection, input: PersonInpu
     Ok(get(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?)
 }
 
-pub async fn update(pool: &SqlitePool, id: &str, input: UpdateStaffInput) -> Result<Staff, DomainError> {
+pub async fn update(
+    pool: &SqlitePool,
+    id: &str,
+    input: UpdateStaffInput,
+) -> Result<Staff, DomainError> {
     check_person(&input.name, &input.role)?;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     let found = sqlx::query("UPDATE staff SET name = ?, rank = ?, role = ?, is_dpp = ?, active = ?, updated_at = ? WHERE id = ?")
@@ -272,18 +354,29 @@ pub async fn update(pool: &SqlitePool, id: &str, input: UpdateStaffInput) -> Res
         .await?
         .rows_affected();
     if found == 0 {
-        return Err(DomainError::NotFound("That person is not on this installation.".to_string()));
+        return Err(DomainError::NotFound(
+            "That person is not on this installation.".to_string(),
+        ));
     }
     if input.active {
-        let protection: Option<String> = sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'").fetch_optional(&mut *tx).await?;
+        let protection: Option<String> =
+            sqlx::query_scalar("SELECT protection FROM installation WHERE id = 'this'")
+                .fetch_optional(&mut *tx)
+                .await?;
         if protection.as_deref() == Some("none") {
-            let active: i64 = sqlx::query_scalar("SELECT count(*) FROM staff WHERE active = 1").fetch_one(&mut *tx).await?;
+            let active: i64 = sqlx::query_scalar("SELECT count(*) FROM staff WHERE active = 1")
+                .fetch_one(&mut *tx)
+                .await?;
             if active > 1 {
                 return invalid("With no sign-in, only one person uses this copy. Choose a protection level before activating another person.");
             }
         }
     }
-    let admins: i64 = sqlx::query_scalar("SELECT count(*) FROM staff WHERE role = 'administrator' AND active = 1").fetch_one(&mut *tx).await?;
+    let admins: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM staff WHERE role = 'administrator' AND active = 1",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     if admins == 0 {
         return invalid("There must always be at least one active administrator.");
     }
@@ -292,23 +385,37 @@ pub async fn update(pool: &SqlitePool, id: &str, input: UpdateStaffInput) -> Res
 }
 
 /// Sets (or resets) a person's PIN or password for the current level.
-pub async fn set_secret(pool: &SqlitePool, protection: Protection, id: &str, secret: &str) -> Result<(), DomainError> {
-    let Some((kind, hash)) = hash_secret(protection, secret)? else { return invalid("Nobody signs in on this installation.") };
-    let found = sqlx::query("UPDATE staff SET secret_kind = ?, secret_hash = ?, updated_at = ? WHERE id = ?")
-        .bind(kind)
-        .bind(hash)
-        .bind(chrono::Utc::now().timestamp_millis())
-        .bind(id)
-        .execute(pool)
-        .await?
-        .rows_affected();
+pub async fn set_secret(
+    pool: &SqlitePool,
+    protection: Protection,
+    id: &str,
+    secret: &str,
+) -> Result<(), DomainError> {
+    let Some((kind, hash)) = hash_secret(protection, secret)? else {
+        return invalid("Nobody signs in on this installation.");
+    };
+    let found = sqlx::query(
+        "UPDATE staff SET secret_kind = ?, secret_hash = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(kind)
+    .bind(hash)
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(id)
+    .execute(pool)
+    .await?
+    .rows_affected();
     if found == 0 {
-        return Err(DomainError::NotFound("That person is not on this installation.".to_string()));
+        return Err(DomainError::NotFound(
+            "That person is not on this installation.".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub async fn set_active_session(conn: &mut SqliteConnection, staff_id: &str) -> Result<(), sqlx::Error> {
+pub async fn set_active_session(
+    conn: &mut SqliteConnection,
+    staff_id: &str,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO active_session (id, staff_id, signed_in_at) VALUES ('current', ?, ?)
          ON CONFLICT (id) DO UPDATE SET staff_id = excluded.staff_id, signed_in_at = excluded.signed_in_at",
@@ -321,7 +428,9 @@ pub async fn set_active_session(conn: &mut SqliteConnection, staff_id: &str) -> 
 }
 
 pub async fn clear_active_session(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM active_session").execute(pool).await?;
+    sqlx::query("DELETE FROM active_session")
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -333,10 +442,24 @@ pub async fn clear_active_session(pool: &SqlitePool) -> Result<(), sqlx::Error> 
 #[cfg(debug_assertions)]
 pub async fn dev_reset_logins(pool: &SqlitePool) -> Result<Vec<String>, DomainError> {
     let mut names = Vec::new();
-    for (kind, secret, protection) in [("pin", "000000", Protection::Basic), ("password", "password123", Protection::Full)] {
-        let Some((_, hash)) = hash_secret(protection, secret)? else { continue };
-        let mut found: Vec<String> = sqlx::query_scalar("SELECT name FROM staff WHERE secret_kind = ? ORDER BY name").bind(kind).fetch_all(pool).await?;
-        sqlx::query("UPDATE staff SET secret_hash = ?, updated_at = ? WHERE secret_kind = ?").bind(&hash).bind(chrono::Utc::now().timestamp_millis()).bind(kind).execute(pool).await?;
+    for (kind, secret, protection) in [
+        ("pin", "000000", Protection::Basic),
+        ("password", "password123", Protection::Full),
+    ] {
+        let Some((_, hash)) = hash_secret(protection, secret)? else {
+            continue;
+        };
+        let mut found: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM staff WHERE secret_kind = ? ORDER BY name")
+                .bind(kind)
+                .fetch_all(pool)
+                .await?;
+        sqlx::query("UPDATE staff SET secret_hash = ?, updated_at = ? WHERE secret_kind = ?")
+            .bind(&hash)
+            .bind(chrono::Utc::now().timestamp_millis())
+            .bind(kind)
+            .execute(pool)
+            .await?;
         names.append(&mut found);
     }
     Ok(names)
