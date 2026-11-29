@@ -41,7 +41,11 @@ pub struct CertifyProgrammeParticipationInput {
     pub certificate_reference: Option<String>,
 }
 
-pub async fn create_participation(conn: &mut SqliteConnection, actor: &Actor, input: CreateProgrammeParticipationInput) -> Result<ProgrammeParticipation, sqlx::Error> {
+pub async fn create_participation(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateProgrammeParticipationInput,
+) -> Result<ProgrammeParticipation, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO programme_participations (id, prisoner_id, category, programme_name, status, started_at, notes)
@@ -57,11 +61,18 @@ pub async fn create_participation(conn: &mut SqliteConnection, actor: &Actor, in
     .execute(&mut *conn)
     .await?;
 
-    let row = sqlx::query_as::<_, ProgrammeParticipation>("SELECT * FROM programme_participations WHERE id = ?")
-        .bind(&id)
-        .fetch_one(&mut *conn)
-        .await?;
-    audit::record(conn, actor, AuditEntry::new("programme.enrol", "programme_participation", Some(&id)).after(&row)).await?;
+    let row = sqlx::query_as::<_, ProgrammeParticipation>(
+        "SELECT * FROM programme_participations WHERE id = ?",
+    )
+    .bind(&id)
+    .fetch_one(&mut *conn)
+    .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("programme.enrol", "programme_participation", Some(&id)).after(&row),
+    )
+    .await?;
     Ok(row)
 }
 
@@ -71,10 +82,12 @@ pub async fn certify_participation(
     id: &str,
     input: CertifyProgrammeParticipationInput,
 ) -> Result<ProgrammeParticipation, sqlx::Error> {
-    let before = sqlx::query_as::<_, ProgrammeParticipation>("SELECT * FROM programme_participations WHERE id = ?")
-        .bind(id)
-        .fetch_one(&mut *conn)
-        .await?;
+    let before = sqlx::query_as::<_, ProgrammeParticipation>(
+        "SELECT * FROM programme_participations WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
     sqlx::query("UPDATE programme_participations SET completed_at = ?, certificate_reference = ?, status = 'completed' WHERE id = ?")
         .bind(input.completed_at)
         .bind(&input.certificate_reference)
@@ -82,19 +95,33 @@ pub async fn certify_participation(
         .execute(&mut *conn)
         .await?;
 
-    let after = sqlx::query_as::<_, ProgrammeParticipation>("SELECT * FROM programme_participations WHERE id = ?")
-        .bind(id)
-        .fetch_one(&mut *conn)
-        .await?;
-    audit::record(conn, actor, AuditEntry::new("programme.certify", "programme_participation", Some(id)).before(&before).after(&after)).await?;
+    let after = sqlx::query_as::<_, ProgrammeParticipation>(
+        "SELECT * FROM programme_participations WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("programme.certify", "programme_participation", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<ProgrammeParticipation>, sqlx::Error> {
-    sqlx::query_as::<_, ProgrammeParticipation>("SELECT * FROM programme_participations WHERE prisoner_id = ? ORDER BY started_at DESC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<ProgrammeParticipation>, sqlx::Error> {
+    sqlx::query_as::<_, ProgrammeParticipation>(
+        "SELECT * FROM programme_participations WHERE prisoner_id = ? ORDER BY started_at DESC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -109,7 +136,10 @@ pub struct ProgrammeParticipationSearchRow {
     pub started_at: i64,
 }
 
-pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<ProgrammeParticipationSearchRow>, sqlx::Error> {
+pub async fn search(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<ProgrammeParticipationSearchRow>, sqlx::Error> {
     let like = format!("%{query}%");
     sqlx::query_as::<_, ProgrammeParticipationSearchRow>(
         "SELECT pp.id, pp.prisoner_id, p.first_name, p.last_name, pp.programme_name, pp.certificate_reference, pp.started_at

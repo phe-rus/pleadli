@@ -26,15 +26,44 @@ pub fn layout() -> Layout {
             restricted_col: None,
         }],
         excluded: &[
-            "officers_v2", "hq_session", "hq_pairing_codes", "cloudflare_config", "cloudflare_tunnel_state",
-            "peer_sync_config", "sync_classes", "sync_outbox", "auth_policy_new", "sessions", "devices", "device_enrolment_codes",
-            "node_config", "court_identity", "court_links", "orchestra_state", "orchestra_papers", "orchestra_backups",
-            "facility_connection_requests", "facility_officers", "facility_connection", "capture_sessions",
+            "officers_v2",
+            "hq_session",
+            "hq_pairing_codes",
+            "cloudflare_config",
+            "cloudflare_tunnel_state",
+            "peer_sync_config",
+            "sync_classes",
+            "sync_outbox",
+            "auth_policy_new",
+            "sessions",
+            "devices",
+            "device_enrolment_codes",
+            "node_config",
+            "court_identity",
+            "court_links",
+            "orchestra_state",
+            "orchestra_papers",
+            "orchestra_backups",
+            "facility_connection_requests",
+            "facility_officers",
+            "facility_connection",
+            "capture_sessions",
         ],
         station_only: &["audit_log"],
         open_tables: &[
-            "prisoners", "receptions", "instruments", "sentences", "stays", "releases", "transfers", "transfers_v2", "court_productions",
-            "custody_orders_in", "custody_receipts_out", "court_reports_out", "issued_documents",
+            "prisoners",
+            "receptions",
+            "instruments",
+            "sentences",
+            "stays",
+            "releases",
+            "transfers",
+            "transfers_v2",
+            "court_productions",
+            "custody_orders_in",
+            "custody_receipts_out",
+            "court_reports_out",
+            "issued_documents",
         ],
         redact_cols: &["secret"],
         hidden_cols: &["created_by", "updated_by"],
@@ -69,7 +98,9 @@ pub fn install(ctx: Context) {
 }
 
 pub fn context() -> Result<&'static Context, String> {
-    CONTEXT.get().ok_or_else(|| "The records folder is not set up yet.".to_string())
+    CONTEXT
+        .get()
+        .ok_or_else(|| "The records folder is not set up yet.".to_string())
 }
 
 /// Writes saved work to the folder as soon as it is saved (see `request_save`), and reconciles every 45 s.
@@ -86,7 +117,16 @@ pub fn start_mirror(pool: SqlitePool) {
                         None => None,
                     }
                     .or_else(pleadli_node_core::records_db::debug_institution_key);
-                    if let Err(e) = pleadli_node_core::records_db::sync(&pool, &ctx.vault_root, &ctx.root, &ctx.data_dir, &layout(), key.as_ref()).await {
+                    if let Err(e) = pleadli_node_core::records_db::sync(
+                        &pool,
+                        &ctx.vault_root,
+                        &ctx.root,
+                        &ctx.data_dir,
+                        &layout(),
+                        key.as_ref(),
+                    )
+                    .await
+                    {
                         if !matches!(e, pleadli_node_core::records_db::Error::NotAttached) {
                             log::warn!("records folder: {e}");
                         }
@@ -94,7 +134,12 @@ pub fn start_mirror(pool: SqlitePool) {
                 }
             }
             if let Ok(ctx) = context() {
-                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>("SELECT name FROM facility_profile WHERE id = 'default'").fetch_optional(&pool).await {
+                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT name FROM facility_profile WHERE id = 'default'",
+                )
+                .fetch_optional(&pool)
+                .await
+                {
                     pleadli_node_core::records_db::set_name(&ctx.root, &name);
                 }
             }
@@ -125,7 +170,8 @@ mod tests {
     #[tokio::test]
     async fn a_facility_is_rebuilt_from_its_records_folder() {
         let (a, a_vault, a_dir) = facility().await;
-        let records_root = std::env::temp_dir().join(format!("pleadli-prisons-folder-{}", Uuid::new_v4()));
+        let records_root =
+            std::env::temp_dir().join(format!("pleadli-prisons-folder-{}", Uuid::new_v4()));
         sqlx::query("INSERT INTO prisoners (id, first_name, last_name, reference, status, admission_instrument_type, admission_authority, admitted_at) VALUES ('p-1', 'Moses', 'Kibuuka', 'LUZ/412/2026', 'unconvicted', 'remand_warrant', 'Buganda Road Chief Magistrates Court', 1760000000000)")
             .execute(&a)
             .await
@@ -133,16 +179,42 @@ mod tests {
 
         let entropy = backup::read_recovery_phrase(PHRASE).unwrap();
         let institution = records_db::InstitutionKey::from(&backup::institution_key(&entropy));
-        let report = records_db::sync(&a, &a_vault, &records_root, &a_dir, &layout(), Some(&institution)).await.unwrap();
+        let report = records_db::sync(
+            &a,
+            &a_vault,
+            &records_root,
+            &a_dir,
+            &layout(),
+            Some(&institution),
+        )
+        .await
+        .unwrap();
         assert!(report.records >= 1, "{report:?}");
-        let paper = records_db::read_paper(&records_root, "p-1").expect("the prisoner has a readable paper");
-        assert!(paper.contains("LUZ/412/2026") && paper.contains("Buganda Road"), "{paper}");
+        let paper = records_db::read_paper(&records_root, "p-1")
+            .expect("the prisoner has a readable paper");
+        assert!(
+            paper.contains("LUZ/412/2026") && paper.contains("Buganda Road"),
+            "{paper}"
+        );
 
         let (b, b_vault, b_dir) = facility().await;
         let rk = records_db::unlock_with_phrase(&records_root, &b_dir, PHRASE).unwrap();
-        let rep = records_db::recover(&b, &b_vault, &records_root, &std::env::temp_dir().join("prisons-recover-marker"), &rk, &[]).await.unwrap();
+        let rep = records_db::recover(
+            &b,
+            &b_vault,
+            &records_root,
+            &std::env::temp_dir().join("prisons-recover-marker"),
+            &rk,
+            &[],
+        )
+        .await
+        .unwrap();
         assert!(rep.skipped.is_empty(), "{rep:?}");
-        let name: String = sqlx::query("SELECT last_name FROM prisoners WHERE id = 'p-1'").fetch_one(&b).await.unwrap().get(0);
+        let name: String = sqlx::query("SELECT last_name FROM prisoners WHERE id = 'p-1'")
+            .fetch_one(&b)
+            .await
+            .unwrap()
+            .get(0);
         assert_eq!(name, "Kibuuka");
         a.close().await;
         b.close().await;

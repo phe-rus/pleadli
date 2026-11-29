@@ -77,16 +77,24 @@ pub fn parse_pairing_code(code: &str) -> Result<(String, String), PairError> {
     let code = code.trim();
     let sharp = code.rfind('#').ok_or(PairError::Malformed)?;
     let (host, secret) = (&code[..sharp], &code[sharp + 1..]);
-    if host.is_empty() || secret.is_empty() || !(host.starts_with("https://") || host.starts_with("http://")) {
+    if host.is_empty()
+        || secret.is_empty()
+        || !(host.starts_with("https://") || host.starts_with("http://"))
+    {
         return Err(PairError::Malformed);
     }
     Ok((host.trim_end_matches('/').to_string(), secret.to_string()))
 }
 
-pub async fn pair_with_head_office(pool: &SqlitePool, actor: &Actor, input: PairInput) -> Result<PairResult, PairError> {
-    let already: Option<String> = sqlx::query_scalar("SELECT facility_id FROM peer_sync_config WHERE id = 'default'")
-        .fetch_one(pool)
-        .await?;
+pub async fn pair_with_head_office(
+    pool: &SqlitePool,
+    actor: &Actor,
+    input: PairInput,
+) -> Result<PairResult, PairError> {
+    let already: Option<String> =
+        sqlx::query_scalar("SELECT facility_id FROM peer_sync_config WHERE id = 'default'")
+            .fetch_one(pool)
+            .await?;
     if already.is_some() {
         return Err(PairError::AlreadyPaired);
     }
@@ -113,23 +121,45 @@ pub async fn pair_with_head_office(pool: &SqlitePool, actor: &Actor, input: Pair
         return Err(PairError::Rejected);
     }
     if !response.status().is_success() {
-        return Err(PairError::Unreachable(format!("Head Office responded {}", response.status())));
+        return Err(PairError::Unreachable(format!(
+            "Head Office responded {}",
+            response.status()
+        )));
     }
-    let registered: RegisterResponse = response.json().await.map_err(|e| PairError::Unreachable(e.to_string()))?;
+    let registered: RegisterResponse = response
+        .json()
+        .await
+        .map_err(|e| PairError::Unreachable(e.to_string()))?;
 
     let mut tx = crate::db::begin_write(pool).await?;
-    facilities::save_peer_credentials(&mut tx, actor, &host, &registered.facility_id, &registered.sync_token).await?;
-    sqlx::query("UPDATE peer_sync_config SET hq_fingerprint = ? WHERE id = 'default'").bind(&fingerprint).execute(&mut *tx).await?;
+    facilities::save_peer_credentials(
+        &mut tx,
+        actor,
+        &host,
+        &registered.facility_id,
+        &registered.sync_token,
+    )
+    .await?;
+    sqlx::query("UPDATE peer_sync_config SET hq_fingerprint = ? WHERE id = 'default'")
+        .bind(&fingerprint)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
 
-    Ok(PairResult { facility_id: registered.facility_id })
+    Ok(PairResult {
+        facility_id: registered.facility_id,
+    })
 }
 
 /// 100.64.0.0/10: carrier-grade NAT, and the range container hosts, VPN meshes
 /// and some ISPs use. Not a public address, so it has no public certificate.
 fn is_shared_address_space(host: &str) -> bool {
     let mut parts = host.split('.');
-    parts.next() == Some("100") && parts.next().and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (64..=127).contains(&n))
+    parts.next() == Some("100")
+        && parts
+            .next()
+            .and_then(|n| n.parse::<u8>().ok())
+            .is_some_and(|n| (64..=127).contains(&n))
 }
 
 /// Whether a host is on this machine.
@@ -141,15 +171,26 @@ fn is_loopback_host(host: &str) -> bool {
 /// would use, or a `.local` name. Such a host has no public certificate, so it
 /// is reached over a pinned one.
 pub fn is_private_host(host: &str) -> bool {
-    let host = host.trim_start_matches("https://").trim_start_matches("http://");
+    let host = host
+        .trim_start_matches("https://")
+        .trim_start_matches("http://");
     let host = host.split(['/', '?']).next().unwrap_or(host);
-    let host = if host.starts_with('[') { host.split(']').next().unwrap_or(host) } else { host.split(':').next().unwrap_or(host) };
+    let host = if host.starts_with('[') {
+        host.split(']').next().unwrap_or(host)
+    } else {
+        host.split(':').next().unwrap_or(host)
+    };
     host.ends_with(".local")
         || host.starts_with("10.")
         || host.starts_with("192.168.")
         || host.starts_with("169.254.")
         || is_shared_address_space(host)
-        || (host.split('.').next() == Some("172") && host.split('.').nth(1).and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (16..=31).contains(&n)))
+        || (host.split('.').next() == Some("172")
+            && host
+                .split('.')
+                .nth(1)
+                .and_then(|n| n.parse::<u8>().ok())
+                .is_some_and(|n| (16..=31).contains(&n)))
 }
 
 /// Accepts an address as typed (`https://hq.example.org`, `192.168.1.20`,
@@ -161,16 +202,29 @@ pub fn is_private_host(host: &str) -> bool {
 /// none is given.
 pub fn parse_hq_address(input: &str) -> Result<String, PairError> {
     let text = input.trim();
-    let host = text.rfind('#').map(|i| &text[..i]).unwrap_or(text).trim().trim_end_matches('/');
+    let host = text
+        .rfind('#')
+        .map(|i| &text[..i])
+        .unwrap_or(text)
+        .trim()
+        .trim_end_matches('/');
     if host.is_empty() || host.contains(char::is_whitespace) {
         return Err(PairError::Malformed);
     }
     if let Some(rest) = host.strip_prefix("https://") {
-        return if rest.is_empty() || rest.contains('/') { Err(PairError::Malformed) } else { Ok(host.to_string()) };
+        return if rest.is_empty() || rest.contains('/') {
+            Err(PairError::Malformed)
+        } else {
+            Ok(host.to_string())
+        };
     }
     if let Some(rest) = host.strip_prefix("http://") {
         let bare = rest.split(':').next().unwrap_or(rest);
-        return if is_loopback_host(bare) && !rest.contains('/') { Ok(host.to_string()) } else { Err(PairError::Malformed) };
+        return if is_loopback_host(bare) && !rest.contains('/') {
+            Ok(host.to_string())
+        } else {
+            Err(PairError::Malformed)
+        };
     }
     if host.contains("://") || host.contains('/') {
         return Err(PairError::Malformed);
@@ -189,7 +243,10 @@ pub fn parse_hq_address(input: &str) -> Result<String, PairError> {
 /// local-network address. `None` for an address checked in the ordinary way.
 fn pin_for(host: &str, confirmed: Option<&str>) -> Result<Option<String>, PairError> {
     let needs_pin = host.starts_with("https://") && is_private_host(host);
-    match confirmed.map(super::tls::normalise_fingerprint).filter(|f| !f.is_empty()) {
+    match confirmed
+        .map(super::tls::normalise_fingerprint)
+        .filter(|f| !f.is_empty())
+    {
         Some(fingerprint) if fingerprint.len() == 64 => Ok(Some(fingerprint)),
         Some(_) => Err(PairError::Malformed),
         None if needs_pin => Err(PairError::Untrusted),
@@ -214,20 +271,28 @@ fn net_err(e: reqwest::Error) -> PairError {
 
 fn client_for(fingerprint: Option<&str>, seconds: u64) -> Result<reqwest::Client, PairError> {
     match fingerprint {
-        Some(fingerprint) => super::tls::pinned_client(fingerprint, Duration::from_secs(seconds)).map_err(PairError::Unreachable),
+        Some(fingerprint) => super::tls::pinned_client(fingerprint, Duration::from_secs(seconds))
+            .map_err(PairError::Unreachable),
         None => client(seconds),
     }
 }
 
 fn client(seconds: u64) -> Result<reqwest::Client, PairError> {
-    reqwest::Client::builder().timeout(Duration::from_secs(seconds)).build().map_err(|e| PairError::Unreachable(e.to_string()))
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(seconds))
+        .build()
+        .map_err(|e| PairError::Unreachable(e.to_string()))
 }
 
 /// The client for this installation's own Head Office, from what was saved when
 /// it connected. Every call the facility makes to Head Office goes through it,
 /// so which transport is in use is decided in one place.
 pub(crate) async fn hq_client(pool: &SqlitePool, seconds: u64) -> Result<reqwest::Client, String> {
-    let fingerprint: Option<String> = sqlx::query_scalar("SELECT hq_fingerprint FROM peer_sync_config WHERE id = 'default'").fetch_one(pool).await.map_err(|e| e.to_string())?;
+    let fingerprint: Option<String> =
+        sqlx::query_scalar("SELECT hq_fingerprint FROM peer_sync_config WHERE id = 'default'")
+            .fetch_one(pool)
+            .await
+            .map_err(|e| e.to_string())?;
     client_for(fingerprint.as_deref(), seconds).map_err(|e| match e {
         PairError::Unreachable(reason) => reason,
         _ => "could not prepare the connection".to_string(),
@@ -262,16 +327,24 @@ pub async fn probe_identity(address: &str) -> Result<HqIdentity, PairError> {
     let host = parse_hq_address(address)?;
     let needs_pin = host.starts_with("https://") && is_private_host(&host);
     let (probe_client, seen) = if needs_pin {
-        let (client, seen) = super::tls::capture_client(Duration::from_secs(8)).map_err(PairError::Unreachable)?;
+        let (client, seen) =
+            super::tls::capture_client(Duration::from_secs(8)).map_err(PairError::Unreachable)?;
         (client, Some(seen))
     } else {
         (client(8)?, None)
     };
-    let response = probe_client.get(format!("{host}/api/network/v1/identity")).send().await.map_err(net_err)?;
+    let response = probe_client
+        .get(format!("{host}/api/network/v1/identity"))
+        .send()
+        .await
+        .map_err(net_err)?;
     if !response.status().is_success() {
         return Err(PairError::NotHeadOffice);
     }
-    let body: IdentityBody = response.json().await.map_err(|_| PairError::NotHeadOffice)?;
+    let body: IdentityBody = response
+        .json()
+        .await
+        .map_err(|_| PairError::NotHeadOffice)?;
     if body.product != "pleadli-prisons" || body.role != "head_office" {
         return Err(PairError::NotHeadOffice);
     }
@@ -279,13 +352,26 @@ pub async fn probe_identity(address: &str) -> Result<HqIdentity, PairError> {
     if needs_pin && fingerprint.is_none() {
         return Err(PairError::Untrusted);
     }
-    let name: String = body.name.chars().filter(|c| !c.is_control()).take(80).collect();
-    Ok(HqIdentity { address: host, name, fingerprint })
+    let name: String = body
+        .name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    Ok(HqIdentity {
+        address: host,
+        name,
+        fingerprint,
+    })
 }
 
 /// Looks a facility up on Head Office by its number, for the confirm card.
 /// `None` means Head Office answered but does not know it.
-pub async fn lookup_facility(hq_address: &str, fingerprint: Option<&str>, number: &str) -> Result<Option<FacilityLookup>, PairError> {
+pub async fn lookup_facility(
+    hq_address: &str,
+    fingerprint: Option<&str>,
+    number: &str,
+) -> Result<Option<FacilityLookup>, PairError> {
     let host = parse_hq_address(hq_address)?;
     let pin = pin_for(&host, fingerprint)?;
     let response = client_for(pin.as_deref(), 10)?
@@ -298,9 +384,17 @@ pub async fn lookup_facility(hq_address: &str, fingerprint: Option<&str>, number
         return Ok(None);
     }
     if !response.status().is_success() {
-        return Err(PairError::Unreachable(format!("Head Office responded {}", response.status())));
+        return Err(PairError::Unreachable(format!(
+            "Head Office responded {}",
+            response.status()
+        )));
     }
-    Ok(Some(response.json().await.map_err(|e| PairError::Unreachable(e.to_string()))?))
+    Ok(Some(
+        response
+            .json()
+            .await
+            .map_err(|e| PairError::Unreachable(e.to_string()))?,
+    ))
 }
 
 #[derive(Debug, Deserialize)]
@@ -325,7 +419,17 @@ pub struct ConnectResult {
     pub facility_name: String,
 }
 
-async fn own_connection(pool: &SqlitePool) -> Result<(Option<String>, Option<String>, Option<String>, Option<String>), sqlx::Error> {
+async fn own_connection(
+    pool: &SqlitePool,
+) -> Result<
+    (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    ),
+    sqlx::Error,
+> {
     sqlx::query_as(
         "SELECT hq_hostname, sync_token, facility_id,
                 COALESCE(connection_state, CASE WHEN facility_id IS NOT NULL THEN 'connected' ELSE 'none' END)
@@ -337,7 +441,11 @@ async fn own_connection(pool: &SqlitePool) -> Result<(Option<String>, Option<Str
 
 /// Asks Head Office to connect this installation to a facility it already
 /// knows. The token is made here and only its hash leaves the machine.
-pub async fn connect_facility(pool: &SqlitePool, actor: &Actor, input: ConnectFacilityInput) -> Result<ConnectResult, PairError> {
+pub async fn connect_facility(
+    pool: &SqlitePool,
+    actor: &Actor,
+    input: ConnectFacilityInput,
+) -> Result<ConnectResult, PairError> {
     let (_, _, _, state) = own_connection(pool).await?;
     if state.as_deref() == Some("connected") {
         return Err(PairError::AlreadyPaired);
@@ -367,9 +475,15 @@ pub async fn connect_facility(pool: &SqlitePool, actor: &Actor, input: ConnectFa
         return Err(PairError::Rejected);
     }
     if !response.status().is_success() {
-        return Err(PairError::Unreachable(format!("Head Office responded {}", response.status())));
+        return Err(PairError::Unreachable(format!(
+            "Head Office responded {}",
+            response.status()
+        )));
     }
-    let outcome: ConnectionOutcome = response.json().await.map_err(|e| PairError::Unreachable(e.to_string()))?;
+    let outcome: ConnectionOutcome = response
+        .json()
+        .await
+        .map_err(|e| PairError::Unreachable(e.to_string()))?;
     let connected = outcome.status == "approved";
 
     let mut tx = crate::db::begin_write(pool).await?;
@@ -405,7 +519,11 @@ pub async fn connect_facility(pool: &SqlitePool, actor: &Actor, input: ConnectFa
             log::info!("roster push after connecting: {e}");
         }
     }
-    Ok(ConnectResult { state: if connected { "connected" } else { "pending" }.to_string(), facility_id: outcome.facility_id, facility_name: outcome.facility_name })
+    Ok(ConnectResult {
+        state: if connected { "connected" } else { "pending" }.to_string(),
+        facility_id: outcome.facility_id,
+        facility_name: outcome.facility_name,
+    })
 }
 
 /// Asks Head Office what became of a waiting request and records the answer.
@@ -417,7 +535,9 @@ pub async fn refresh_connection(pool: &SqlitePool) -> Result<(), PairError> {
         return Ok(());
     };
     let token = super::secrets::open(super::secrets::PEER_SYNC_TOKEN, &token)?;
-    let response = hq_client(pool, 10).await.map_err(PairError::Unreachable)?
+    let response = hq_client(pool, 10)
+        .await
+        .map_err(PairError::Unreachable)?
         .post(format!("{host}/api/network/v1/connection/status"))
         .bearer_auth(&token)
         .json(&serde_json::json!({}))
@@ -427,12 +547,23 @@ pub async fn refresh_connection(pool: &SqlitePool) -> Result<(), PairError> {
     let actor = Actor::system("network connection");
 
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        return set_rejected(pool, &actor, "Head Office does not recognise this connection request.").await;
+        return set_rejected(
+            pool,
+            &actor,
+            "Head Office does not recognise this connection request.",
+        )
+        .await;
     }
     if !response.status().is_success() {
-        return Err(PairError::Unreachable(format!("Head Office responded {}", response.status())));
+        return Err(PairError::Unreachable(format!(
+            "Head Office responded {}",
+            response.status()
+        )));
     }
-    let status: ConnectionStatus = response.json().await.map_err(|e| PairError::Unreachable(e.to_string()))?;
+    let status: ConnectionStatus = response
+        .json()
+        .await
+        .map_err(|e| PairError::Unreachable(e.to_string()))?;
     match status.status.as_str() {
         "approved" => {
             let mut tx = crate::db::begin_write(pool).await?;
@@ -470,7 +601,14 @@ pub async fn refresh_connection(pool: &SqlitePool) -> Result<(), PairError> {
             }
             Ok(())
         }
-        "rejected" | "superseded" => set_rejected(pool, &actor, "Head Office did not approve this connection request.").await,
+        "rejected" | "superseded" => {
+            set_rejected(
+                pool,
+                &actor,
+                "Head Office did not approve this connection request.",
+            )
+            .await
+        }
         _ => Ok(()),
     }
 }
@@ -481,7 +619,17 @@ async fn set_rejected(pool: &SqlitePool, actor: &Actor, message: &str) -> Result
         .bind(message)
         .execute(&mut *tx)
         .await?;
-    audit::record(&mut tx, actor, AuditEntry::new("peer.connection_rejected", "peer_sync_config", Some("default")).reason(message)).await?;
+    audit::record(
+        &mut tx,
+        actor,
+        AuditEntry::new(
+            "peer.connection_rejected",
+            "peer_sync_config",
+            Some("default"),
+        )
+        .reason(message),
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -492,10 +640,18 @@ async fn set_rejected(pool: &SqlitePool, actor: &Actor, message: &str) -> Result
 /// revocation is recorded, so the facility says "revoked" instead of a vague
 /// failure. `None` when Head Office could not say.
 pub(crate) async fn check_standing(pool: &SqlitePool) -> Option<String> {
-    let Ok((Some(host), Some(token), _, Some(_))) = own_connection(pool).await else { return None };
+    let Ok((Some(host), Some(token), _, Some(_))) = own_connection(pool).await else {
+        return None;
+    };
     let token = super::secrets::open(super::secrets::PEER_SYNC_TOKEN, &token).ok()?;
     let client = hq_client(pool, 10).await.ok()?;
-    let response = client.post(format!("{host}/api/network/v1/connection/status")).bearer_auth(&token).json(&serde_json::json!({})).send().await.ok()?;
+    let response = client
+        .post(format!("{host}/api/network/v1/connection/status"))
+        .bearer_auth(&token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -504,7 +660,12 @@ pub(crate) async fn check_standing(pool: &SqlitePool) -> Option<String> {
         let message = "Head Office has revoked this facility's connection. Local work is unchanged; ask Head Office to reconnect it.";
         let mut tx = crate::db::begin_write(pool).await.ok()?;
         let _ = sqlx::query("UPDATE peer_sync_config SET connection_state = 'revoked', last_error = ? WHERE id = 'default'").bind(message).execute(&mut *tx).await;
-        let _ = audit::record(&mut tx, &Actor::system("network connection"), AuditEntry::new("peer.revoked", "peer_sync_config", Some("default")).reason(message)).await;
+        let _ = audit::record(
+            &mut tx,
+            &Actor::system("network connection"),
+            AuditEntry::new("peer.revoked", "peer_sync_config", Some("default")).reason(message),
+        )
+        .await;
         let _ = tx.commit().await;
     }
     Some(status.facility_status)
@@ -526,7 +687,16 @@ pub async fn cancel_connection(pool: &SqlitePool, actor: &Actor) -> Result<(), P
     )
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, actor, AuditEntry::new("peer.connection_cancelled", "peer_sync_config", Some("default"))).await?;
+    audit::record(
+        &mut tx,
+        actor,
+        AuditEntry::new(
+            "peer.connection_cancelled",
+            "peer_sync_config",
+            Some("default"),
+        ),
+    )
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -539,18 +709,28 @@ pub async fn push_roster(pool: &SqlitePool) -> Result<usize, String> {
         .ok_or_else(|| "This installation is not connected to a Head Office yet.".to_string())?;
     // Anything that changes after this instant stays pending for the next push.
     let started = super::time::now_ms();
-    let rows: Vec<(String, String, String, bool, bool)> =
-        sqlx::query_as("SELECT badge_number, name, role, is_admin, active FROM officers ORDER BY name")
-            .fetch_all(pool)
-            .await
-            .map_err(|e| e.to_string())?;
+    let rows: Vec<(String, String, String, bool, bool)> = sqlx::query_as(
+        "SELECT badge_number, name, role, is_admin, active FROM officers ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| e.to_string())?;
     let officers: Vec<RosterEntry> = rows
         .into_iter()
-        .map(|(badge_number, name, role, is_admin, active)| RosterEntry { badge_number, name, role, is_admin, active })
+        .map(|(badge_number, name, role, is_admin, active)| RosterEntry {
+            badge_number,
+            name,
+            role,
+            is_admin,
+            active,
+        })
         .collect();
     let response = hq_client(pool, 30)
         .await?
-        .post(format!("{}/api/network/v1/roster", ctx.hostname.trim_end_matches('/')))
+        .post(format!(
+            "{}/api/network/v1/roster",
+            ctx.hostname.trim_end_matches('/')
+        ))
         .bearer_auth(&ctx.sync_token)
         .json(&serde_json::json!({ "officers": officers }))
         .send()
@@ -559,13 +739,19 @@ pub async fn push_roster(pool: &SqlitePool) -> Result<usize, String> {
     if !response.status().is_success() {
         return Err(format!("Head Office responded {}", response.status()));
     }
-    sqlx::query("UPDATE peer_sync_config SET roster_pushed_at = ?, roster_count = ? WHERE id = 'default'")
-        .bind(super::time::now_ms())
-        .bind(officers.len() as i64)
+    sqlx::query(
+        "UPDATE peer_sync_config SET roster_pushed_at = ?, roster_count = ? WHERE id = 'default'",
+    )
+    .bind(super::time::now_ms())
+    .bind(officers.len() as i64)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM sync_outbox WHERE class = 'roster' AND changed_at <= ?")
+        .bind(started)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
-    sqlx::query("DELETE FROM sync_outbox WHERE class = 'roster' AND changed_at <= ?").bind(started).execute(pool).await.map_err(|e| e.to_string())?;
     Ok(officers.len())
 }
 
@@ -577,7 +763,12 @@ pub async fn hq_reachable(pool: &SqlitePool) -> bool {
     let Ok(client) = hq_client(pool, 5).await else {
         return false;
     };
-    client.get(format!("{host}/api/network/v1/health")).send().await.map(|r| r.status().is_success()).unwrap_or(false)
+    client
+        .get(format!("{host}/api/network/v1/health"))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -593,20 +784,47 @@ mod tests {
 
     #[test]
     fn hq_address_takes_a_bare_host_or_a_whole_pairing_code() {
-        assert_eq!(parse_hq_address("https://hq.example.org/").unwrap(), "https://hq.example.org");
-        assert_eq!(parse_hq_address("http://127.0.0.1:47923#secret").unwrap(), "http://127.0.0.1:47923");
-        assert_eq!(parse_hq_address("127.0.0.1:47923").unwrap(), "http://127.0.0.1:47923");
-        assert_eq!(parse_hq_address("hq.example.org").unwrap(), "https://hq.example.org");
+        assert_eq!(
+            parse_hq_address("https://hq.example.org/").unwrap(),
+            "https://hq.example.org"
+        );
+        assert_eq!(
+            parse_hq_address("http://127.0.0.1:47923#secret").unwrap(),
+            "http://127.0.0.1:47923"
+        );
+        assert_eq!(
+            parse_hq_address("127.0.0.1:47923").unwrap(),
+            "http://127.0.0.1:47923"
+        );
+        assert_eq!(
+            parse_hq_address("hq.example.org").unwrap(),
+            "https://hq.example.org"
+        );
         assert!(parse_hq_address("ftp://x").is_err());
     }
 
     #[test]
     fn a_local_network_address_is_always_https_on_the_lan_port() {
-        assert_eq!(parse_hq_address("192.168.1.20").unwrap(), "https://192.168.1.20:47924");
-        assert_eq!(parse_hq_address("192.168.1.20:50000").unwrap(), "https://192.168.1.20:50000");
-        assert_eq!(parse_hq_address("10.0.0.7").unwrap(), "https://10.0.0.7:47924");
-        assert_eq!(parse_hq_address("hq.local").unwrap(), "https://hq.local:47924");
-        assert_eq!(parse_hq_address("https://192.168.1.20:47924/").unwrap(), "https://192.168.1.20:47924");
+        assert_eq!(
+            parse_hq_address("192.168.1.20").unwrap(),
+            "https://192.168.1.20:47924"
+        );
+        assert_eq!(
+            parse_hq_address("192.168.1.20:50000").unwrap(),
+            "https://192.168.1.20:50000"
+        );
+        assert_eq!(
+            parse_hq_address("10.0.0.7").unwrap(),
+            "https://10.0.0.7:47924"
+        );
+        assert_eq!(
+            parse_hq_address("hq.local").unwrap(),
+            "https://hq.local:47924"
+        );
+        assert_eq!(
+            parse_hq_address("https://192.168.1.20:47924/").unwrap(),
+            "https://192.168.1.20:47924"
+        );
         // Plain HTTP over a network is never accepted; only this machine may use it.
         assert!(parse_hq_address("http://192.168.1.20:47923").is_err());
         assert!(parse_hq_address("http://hq.example.org").is_err());
@@ -615,9 +833,20 @@ mod tests {
 
     #[test]
     fn a_local_network_address_cannot_be_used_until_its_certificate_is_confirmed() {
-        assert!(matches!(pin_for("https://192.168.1.20:47924", None), Err(PairError::Untrusted)));
-        assert!(matches!(pin_for("https://192.168.1.20:47924", Some("abcd")), Err(PairError::Malformed)));
-        assert_eq!(pin_for("https://192.168.1.20:47924", Some(&"ab".repeat(32))).unwrap().as_deref(), Some("AB".repeat(32).as_str()));
+        assert!(matches!(
+            pin_for("https://192.168.1.20:47924", None),
+            Err(PairError::Untrusted)
+        ));
+        assert!(matches!(
+            pin_for("https://192.168.1.20:47924", Some("abcd")),
+            Err(PairError::Malformed)
+        ));
+        assert_eq!(
+            pin_for("https://192.168.1.20:47924", Some(&"ab".repeat(32)))
+                .unwrap()
+                .as_deref(),
+            Some("AB".repeat(32).as_str())
+        );
         // A public host is checked in the ordinary way and needs no pin.
         assert_eq!(pin_for("https://hq.example.org", None).unwrap(), None);
         assert_eq!(pin_for("http://127.0.0.1:47923", None).unwrap(), None);
@@ -625,8 +854,18 @@ mod tests {
 
     #[test]
     fn malformed_codes_are_rejected() {
-        for bad in ["", "no-hash-here", "#secretonly", "https://hq.example.org#", "ftp://hq.example.org#s", "hq.example.org#s"] {
-            assert!(matches!(parse_pairing_code(bad), Err(PairError::Malformed)), "should reject {bad:?}");
+        for bad in [
+            "",
+            "no-hash-here",
+            "#secretonly",
+            "https://hq.example.org#",
+            "ftp://hq.example.org#s",
+            "hq.example.org#s",
+        ] {
+            assert!(
+                matches!(parse_pairing_code(bad), Err(PairError::Malformed)),
+                "should reject {bad:?}"
+            );
         }
     }
 }

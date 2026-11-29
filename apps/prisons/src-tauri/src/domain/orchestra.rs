@@ -16,7 +16,10 @@ use sqlx::SqlitePool;
 /// Papers that leave the facility, and the kind /verify names them by. None
 /// carries a code yet; release and production warrants will, as `release_warrant`
 /// and `warrant`, once they are printed as papers.
-const PAPER_KINDS: &[(&str, &str)] = &[("release_warrant", "release_warrant"), ("production_warrant", "warrant")];
+const PAPER_KINDS: &[(&str, &str)] = &[
+    ("release_warrant", "release_warrant"),
+    ("production_warrant", "warrant"),
+];
 
 /// A Prisons backup without these is not a Prisons backup.
 const REQUIRED_TABLES: &[&str] = &["prisoners", "officers"];

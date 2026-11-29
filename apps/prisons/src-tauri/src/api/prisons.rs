@@ -2005,7 +2005,9 @@ async fn court_particulars(
 ) -> Api<CourtProduction> {
     Ok(Json(
         write(&node, |c| {
-            Box::pin(async move { Ok(court_productions::update_particulars(c, &actor, &id, input).await?) })
+            Box::pin(async move {
+                Ok(court_productions::update_particulars(c, &actor, &id, input).await?)
+            })
         })
         .await?,
     ))

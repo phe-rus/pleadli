@@ -44,7 +44,11 @@ pub struct EnrolmentCode {
 
 /// Shown on the node, typed or scanned on the workstation. Eight digits in
 /// two groups, generated from the OS random source. Single use, ten minutes.
-pub async fn create_enrolment_code(conn: &mut SqliteConnection, actor: &Actor, label: &str) -> Result<EnrolmentCode, sqlx::Error> {
+pub async fn create_enrolment_code(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    label: &str,
+) -> Result<EnrolmentCode, sqlx::Error> {
     let raw = OsRng.next_u32() % 100_000_000;
     let code = format!("{:04}-{:04}", raw / 10_000, raw % 10_000);
     let expires_at = now_ms() + ENROLMENT_CODE_TTL_MS;
@@ -58,7 +62,12 @@ pub async fn create_enrolment_code(conn: &mut SqliteConnection, actor: &Actor, l
         .bind(expires_at)
         .execute(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("device.enrolment_code", "device_enrolment_code", Some(&id)).reason(label)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("device.enrolment_code", "device_enrolment_code", Some(&id)).reason(label),
+    )
+    .await?;
     Ok(EnrolmentCode { code, expires_at })
 }
 
@@ -80,7 +89,9 @@ pub async fn enrol(pool: &SqlitePool, code: &str) -> Result<Option<Enrolled>, sq
     .fetch_optional(&mut *tx)
     .await?;
 
-    let Some((code_id, label, created_by, expires_at, used_at)) = row else { return Ok(None) };
+    let Some((code_id, label, created_by, expires_at, used_at)) = row else {
+        return Ok(None);
+    };
     if used_at.is_some() || expires_at < now_ms() {
         return Ok(None);
     }
@@ -107,23 +118,36 @@ pub async fn enrol(pool: &SqlitePool, code: &str) -> Result<Option<Enrolled>, sq
     audit::record(
         &mut tx,
         &Actor::system("device enrolment"),
-        AuditEntry::new("device.enrolled", "device", Some(&device_id)).reason(&label).authorised_by(&created_by),
+        AuditEntry::new("device.enrolled", "device", Some(&device_id))
+            .reason(&label)
+            .authorised_by(&created_by),
     )
     .await?;
     tx.commit().await?;
-    Ok(Some(Enrolled { device_id, device_token }))
+    Ok(Some(Enrolled {
+        device_id,
+        device_token,
+    }))
 }
 
 /// The device a presented token belongs to, if it is enrolled and not revoked.
 pub async fn validate(pool: &SqlitePool, token: &str) -> Result<Option<String>, sqlx::Error> {
-    let row: Option<(String, Option<i64>)> = sqlx::query_as("SELECT id, last_seen_at FROM devices WHERE token_hash = ? AND revoked_at IS NULL")
-        .bind(hash(token))
-        .fetch_optional(pool)
-        .await?;
-    let Some((id, last_seen)) = row else { return Ok(None) };
+    let row: Option<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, last_seen_at FROM devices WHERE token_hash = ? AND revoked_at IS NULL",
+    )
+    .bind(hash(token))
+    .fetch_optional(pool)
+    .await?;
+    let Some((id, last_seen)) = row else {
+        return Ok(None);
+    };
     let now = now_ms();
     if last_seen.is_none_or(|t| now - t > 60_000) {
-        sqlx::query("UPDATE devices SET last_seen_at = ? WHERE id = ?").bind(now).bind(&id).execute(pool).await?;
+        sqlx::query("UPDATE devices SET last_seen_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(&id)
+            .execute(pool)
+            .await?;
     }
     Ok(Some(id))
 }
@@ -135,13 +159,18 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Device>, sqlx::Error> {
 }
 
 /// Revoking a device also ends every session opened from it.
-pub async fn revoke(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<(), sqlx::Error> {
-    let changed = sqlx::query("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
-        .bind(now_ms())
-        .bind(id)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
+pub async fn revoke(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<(), sqlx::Error> {
+    let changed =
+        sqlx::query("UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+            .bind(now_ms())
+            .bind(id)
+            .execute(&mut *conn)
+            .await?
+            .rows_affected();
     if changed == 0 {
         return Err(sqlx::Error::RowNotFound);
     }
@@ -150,7 +179,12 @@ pub async fn revoke(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Res
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("device.revoked", "device", Some(id))).await
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("device.revoked", "device", Some(id)),
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -159,7 +193,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -167,24 +205,55 @@ mod tests {
     #[tokio::test]
     async fn an_enrolment_code_works_once_and_the_token_is_stored_hashed() {
         let pool = pool().await;
-        let actor = Actor::officer("o1".into(), "B1".into(), "Admin".into(), "oic".into(), true, None);
+        let actor = Actor::officer(
+            "o1".into(),
+            "B1".into(),
+            "Admin".into(),
+            "oic".into(),
+            true,
+            None,
+        );
         let mut tx = crate::db::begin_write(&pool).await.unwrap();
-        let code = create_enrolment_code(&mut tx, &actor, "Registry PC").await.unwrap();
+        let code = create_enrolment_code(&mut tx, &actor, "Registry PC")
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
 
-        let enrolled = enrol(&pool, &code.code).await.unwrap().expect("first use succeeds");
-        assert!(enrol(&pool, &code.code).await.unwrap().is_none(), "a code is single use");
+        let enrolled = enrol(&pool, &code.code)
+            .await
+            .unwrap()
+            .expect("first use succeeds");
+        assert!(
+            enrol(&pool, &code.code).await.unwrap().is_none(),
+            "a code is single use"
+        );
 
-        let stored: String = sqlx::query_scalar("SELECT token_hash FROM devices").fetch_one(&pool).await.unwrap();
+        let stored: String = sqlx::query_scalar("SELECT token_hash FROM devices")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert_ne!(stored, enrolled.device_token);
-        assert_eq!(validate(&pool, &enrolled.device_token).await.unwrap().as_deref(), Some(enrolled.device_id.as_str()));
+        assert_eq!(
+            validate(&pool, &enrolled.device_token)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(enrolled.device_id.as_str())
+        );
         assert!(validate(&pool, "nope").await.unwrap().is_none());
     }
 
     #[tokio::test]
     async fn revoking_a_device_kills_its_token_and_sessions() {
         let pool = pool().await;
-        let actor = Actor::officer("o1".into(), "B1".into(), "Admin".into(), "oic".into(), true, None);
+        let actor = Actor::officer(
+            "o1".into(),
+            "B1".into(),
+            "Admin".into(),
+            "oic".into(),
+            true,
+            None,
+        );
         let mut tx = crate::db::begin_write(&pool).await.unwrap();
         let code = create_enrolment_code(&mut tx, &actor, "PC").await.unwrap();
         tx.commit().await.unwrap();
@@ -193,17 +262,31 @@ mod tests {
         let mut tx = crate::db::begin_write(&pool).await.unwrap();
         revoke(&mut tx, &actor, &enrolled.device_id).await.unwrap();
         tx.commit().await.unwrap();
-        assert!(validate(&pool, &enrolled.device_token).await.unwrap().is_none());
+        assert!(validate(&pool, &enrolled.device_token)
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
     async fn an_expired_code_is_refused() {
         let pool = pool().await;
-        let actor = Actor::officer("o1".into(), "B1".into(), "Admin".into(), "oic".into(), true, None);
+        let actor = Actor::officer(
+            "o1".into(),
+            "B1".into(),
+            "Admin".into(),
+            "oic".into(),
+            true,
+            None,
+        );
         let mut tx = crate::db::begin_write(&pool).await.unwrap();
         let code = create_enrolment_code(&mut tx, &actor, "PC").await.unwrap();
         tx.commit().await.unwrap();
-        sqlx::query("UPDATE device_enrolment_codes SET expires_at = ?").bind(now_ms() - 1).execute(&pool).await.unwrap();
+        sqlx::query("UPDATE device_enrolment_codes SET expires_at = ?")
+            .bind(now_ms() - 1)
+            .execute(&pool)
+            .await
+            .unwrap();
         assert!(enrol(&pool, &code.code).await.unwrap().is_none());
     }
 }

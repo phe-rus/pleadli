@@ -49,7 +49,11 @@ impl Kind {
             "visitors_register" => Kind::VisitorsRegister,
             "remand_list" => Kind::RemandList,
             "network_register" => Kind::NetworkRegister,
-            _ => return Err(DomainError::rejected("That is not a report this system produces.")),
+            _ => {
+                return Err(DomainError::rejected(
+                    "That is not a report this system produces.",
+                ))
+            }
         })
     }
 
@@ -104,9 +108,13 @@ pub fn check_available(kind: Kind, head_office: bool) -> Result<(), DomainError>
     if kind.head_office_only() == head_office {
         Ok(())
     } else if head_office {
-        Err(DomainError::rejected("Head Office holds no prisoner records, so it does not produce this report."))
+        Err(DomainError::rejected(
+            "Head Office holds no prisoner records, so it does not produce this report.",
+        ))
     } else {
-        Err(DomainError::rejected("Only Head Office produces this report."))
+        Err(DomainError::rejected(
+            "Only Head Office produces this report.",
+        ))
     }
 }
 
@@ -117,15 +125,23 @@ pub struct Period {
     pub to: i64,
 }
 
-pub fn resolve_period(kind: Kind, from: Option<i64>, to: Option<i64>) -> Result<Option<Period>, DomainError> {
+pub fn resolve_period(
+    kind: Kind,
+    from: Option<i64>,
+    to: Option<i64>,
+) -> Result<Option<Period>, DomainError> {
     if !kind.takes_period() {
         return Ok(None);
     }
     let (Some(from), Some(to)) = (from, to) else {
-        return Err(DomainError::rejected("Choose the period this report covers."));
+        return Err(DomainError::rejected(
+            "Choose the period this report covers.",
+        ));
     };
     if to <= from {
-        return Err(DomainError::rejected("The period must end after it starts."));
+        return Err(DomainError::rejected(
+            "The period must end after it starts.",
+        ));
     }
     if to - from > MAX_PERIOD_DAYS * DAY_MS {
         return Err(DomainError::rejected("A report covers at most one year."));
@@ -316,16 +332,37 @@ fn value<T: Serialize>(body: &T) -> Value {
     serde_json::to_value(body).unwrap_or(Value::Null)
 }
 
-async fn counts(conn: &mut SqliteConnection, sql: &'static str) -> Result<Vec<LabeledCount>, sqlx::Error> {
-    sqlx::query_as::<_, LabeledCount>(sql).fetch_all(&mut *conn).await
+async fn counts(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+) -> Result<Vec<LabeledCount>, sqlx::Error> {
+    sqlx::query_as::<_, LabeledCount>(sql)
+        .fetch_all(&mut *conn)
+        .await
 }
 
-async fn counts_in(conn: &mut SqliteConnection, sql: &'static str, period: Period) -> Result<Vec<LabeledCount>, sqlx::Error> {
-    sqlx::query_as::<_, LabeledCount>(sql).bind(period.from).bind(period.to).fetch_all(&mut *conn).await
+async fn counts_in(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    period: Period,
+) -> Result<Vec<LabeledCount>, sqlx::Error> {
+    sqlx::query_as::<_, LabeledCount>(sql)
+        .bind(period.from)
+        .bind(period.to)
+        .fetch_all(&mut *conn)
+        .await
 }
 
-async fn scalar_in(conn: &mut SqliteConnection, sql: &'static str, period: Period) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(sql).bind(period.from).bind(period.to).fetch_one(&mut *conn).await
+async fn scalar_in(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    period: Period,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(sql)
+        .bind(period.from)
+        .bind(period.to)
+        .fetch_one(&mut *conn)
+        .await
 }
 
 async fn population(conn: &mut SqliteConnection) -> Result<PopulationStatement, sqlx::Error> {
@@ -340,7 +377,10 @@ async fn population(conn: &mut SqliteConnection) -> Result<PopulationStatement, 
     )
     .fetch_one(&mut *conn)
     .await?;
-    let in_transit: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE current_status = 'in_transit'").fetch_one(&mut *conn).await?;
+    let in_transit: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE current_status = 'in_transit'")
+            .fetch_one(&mut *conn)
+            .await?;
     let capacity = facility_profile::get_conn(conn).await?.approved_capacity;
 
     // The age bands are the ones UPS publishes its population statistics by.
@@ -399,7 +439,10 @@ async fn population(conn: &mut SqliteConnection) -> Result<PopulationStatement, 
     })
 }
 
-async fn monthly_return(conn: &mut SqliteConnection, period: Period) -> Result<MonthlyReturn, sqlx::Error> {
+async fn monthly_return(
+    conn: &mut SqliteConnection,
+    period: Period,
+) -> Result<MonthlyReturn, sqlx::Error> {
     Ok(MonthlyReturn {
         population: population(conn).await?,
         admissions: counts_in(
@@ -469,7 +512,10 @@ async fn monthly_return(conn: &mut SqliteConnection, period: Period) -> Result<M
     })
 }
 
-async fn admission_register(conn: &mut SqliteConnection, period: Period) -> Result<Vec<AdmissionRow>, sqlx::Error> {
+async fn admission_register(
+    conn: &mut SqliteConnection,
+    period: Period,
+) -> Result<Vec<AdmissionRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT id, prisoner_number, first_name, last_name, other_names, status, admission_instrument_type, admission_authority,
                 offence, admitted_at, current_status
@@ -482,7 +528,10 @@ async fn admission_register(conn: &mut SqliteConnection, period: Period) -> Resu
     .await
 }
 
-async fn discharge_register(conn: &mut SqliteConnection, period: Period) -> Result<Vec<DischargeRow>, sqlx::Error> {
+async fn discharge_register(
+    conn: &mut SqliteConnection,
+    period: Period,
+) -> Result<Vec<DischargeRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT r.id, r.prisoner_id, p.prisoner_number, p.first_name, p.last_name, r.release_type, r.released_at, r.ordered_by, r.authorised_by
          FROM releases r JOIN prisoners p ON p.id = r.prisoner_id
@@ -495,7 +544,10 @@ async fn discharge_register(conn: &mut SqliteConnection, period: Period) -> Resu
     .await
 }
 
-async fn transfer_register(conn: &mut SqliteConnection, period: Period) -> Result<Vec<TransferRow>, sqlx::Error> {
+async fn transfer_register(
+    conn: &mut SqliteConnection,
+    period: Period,
+) -> Result<Vec<TransferRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT t.id, t.direction, t.state, COALESCE(t.person_name, TRIM(p.first_name || ' ' || p.last_name)) AS person_name,
                 p.prisoner_number, t.other_prison_name, t.order_reference, t.ordering_authority, t.reason, t.transferred_at
@@ -510,7 +562,10 @@ async fn transfer_register(conn: &mut SqliteConnection, period: Period) -> Resul
     .await
 }
 
-async fn visitors_register(conn: &mut SqliteConnection, period: Period) -> Result<Vec<VisitRow>, sqlx::Error> {
+async fn visitors_register(
+    conn: &mut SqliteConnection,
+    period: Period,
+) -> Result<Vec<VisitRow>, sqlx::Error> {
     sqlx::query_as(
         "SELECT v.id, v.visited_at, p.prisoner_number, p.first_name AS prisoner_first_name, p.last_name AS prisoner_last_name,
                 v.visitor_name, v.relationship, v.visit_type, v.status, v.party_size, v.started_at, v.ended_at
@@ -552,22 +607,48 @@ fn required(period: Option<Period>) -> Result<Period, DomainError> {
     period.ok_or_else(|| DomainError::rejected("Choose the period this report covers."))
 }
 
-pub async fn build(conn: &mut SqliteConnection, kind: Kind, period: Option<Period>) -> Result<ReportDocument, DomainError> {
+pub async fn build(
+    conn: &mut SqliteConnection,
+    kind: Kind,
+    period: Option<Period>,
+) -> Result<ReportDocument, DomainError> {
     let as_at = now_ms();
     let body = match kind {
         Kind::MonthlyReturn => value(&monthly_return(conn, required(period)?).await?),
-        Kind::AdmissionRegister => value(&Rows { rows: admission_register(conn, required(period)?).await? }),
-        Kind::DischargeRegister => value(&Rows { rows: discharge_register(conn, required(period)?).await? }),
-        Kind::TransferRegister => value(&Rows { rows: transfer_register(conn, required(period)?).await? }),
-        Kind::VisitorsRegister => value(&Rows { rows: visitors_register(conn, required(period)?).await? }),
-        Kind::RemandList => value(&Rows { rows: remand_list(conn).await? }),
-        Kind::NetworkRegister => value(&Rows { rows: network_register(conn).await? }),
+        Kind::AdmissionRegister => value(&Rows {
+            rows: admission_register(conn, required(period)?).await?,
+        }),
+        Kind::DischargeRegister => value(&Rows {
+            rows: discharge_register(conn, required(period)?).await?,
+        }),
+        Kind::TransferRegister => value(&Rows {
+            rows: transfer_register(conn, required(period)?).await?,
+        }),
+        Kind::VisitorsRegister => value(&Rows {
+            rows: visitors_register(conn, required(period)?).await?,
+        }),
+        Kind::RemandList => value(&Rows {
+            rows: remand_list(conn).await?,
+        }),
+        Kind::NetworkRegister => value(&Rows {
+            rows: network_register(conn).await?,
+        }),
     };
     let issuer = if kind.head_office_only() {
-        Issuer { name: Some("Head Office".to_string()), facility_number: None, location: None, region: None }
+        Issuer {
+            name: Some("Head Office".to_string()),
+            facility_number: None,
+            location: None,
+            region: None,
+        }
     } else {
         let profile = facility_profile::get_conn(conn).await?;
-        Issuer { name: profile.name, facility_number: profile.facility_number, location: profile.location, region: profile.region }
+        Issuer {
+            name: profile.name,
+            facility_number: profile.facility_number,
+            location: profile.location,
+            region: profile.region,
+        }
     };
     Ok(ReportDocument {
         kind: kind.code().to_string(),
@@ -629,7 +710,12 @@ macro_rules! select_record {
     };
 }
 
-pub async fn generate(conn: &mut SqliteConnection, actor: &Actor, kind: Kind, period: Option<Period>) -> Result<GeneratedReport, DomainError> {
+pub async fn generate(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    kind: Kind,
+    period: Option<Period>,
+) -> Result<GeneratedReport, DomainError> {
     let document = build(conn, kind, period).await?;
     store(conn, actor, kind.prefix(), &document).await
 }
@@ -637,14 +723,23 @@ pub async fn generate(conn: &mut SqliteConnection, actor: &Actor, kind: Kind, pe
 /// Numbers, fingerprints and stores a finished document, and audits it. Every
 /// report that is issued, whether the node built it or an officer composed it,
 /// goes through here, so a reference and a hash mean the same thing for all.
-pub(super) async fn store(conn: &mut SqliteConnection, actor: &Actor, prefix: &str, document: &ReportDocument) -> Result<GeneratedReport, DomainError> {
-    let content = serde_json::to_string(document).map_err(|e| DomainError::rejected(e.to_string()))?;
+pub(super) async fn store(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    prefix: &str,
+    document: &ReportDocument,
+) -> Result<GeneratedReport, DomainError> {
+    let content =
+        serde_json::to_string(document).map_err(|e| DomainError::rejected(e.to_string()))?;
     let content_hash = format!("{:x}", Sha256::digest(content.as_bytes()));
 
     let year = eat_datetime(document.as_at).year();
     let stem = format!("{prefix}-{year}-");
     let taken: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM generated_reports WHERE reference LIKE ?").bind(format!("{stem}%")).fetch_one(&mut *conn).await?;
+        sqlx::query_scalar("SELECT COUNT(*) FROM generated_reports WHERE reference LIKE ?")
+            .bind(format!("{stem}%"))
+            .fetch_one(&mut *conn)
+            .await?;
     let reference = format!("{stem}{:04}", taken + 1);
     let id = Uuid::new_v4().to_string();
 
@@ -668,10 +763,20 @@ pub(super) async fn store(conn: &mut SqliteConnection, actor: &Actor, prefix: &s
     .execute(&mut *conn)
     .await?;
 
-    let record: ReportRecord =
-        sqlx::query_as(select_record!("WHERE g.id = ?")).bind(&id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("report.generate", "report", Some(&id)).after(&record)).await?;
-    Ok(GeneratedReport { record, document: value(document) })
+    let record: ReportRecord = sqlx::query_as(select_record!("WHERE g.id = ?"))
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("report.generate", "report", Some(&id)).after(&record),
+    )
+    .await?;
+    Ok(GeneratedReport {
+        record,
+        document: value(document),
+    })
 }
 
 /// The full-screen trend view (docs/prisons/product-map/05 N): every
@@ -705,7 +810,10 @@ pub struct SummaryStatement {
     facility_in_custody_counts: Vec<LabeledCount>,
 }
 
-async fn timestamp_list(conn: &mut SqliteConnection, sql: &'static str) -> Result<Vec<i64>, sqlx::Error> {
+async fn timestamp_list(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+) -> Result<Vec<i64>, sqlx::Error> {
     sqlx::query_scalar(sql).fetch_all(&mut *conn).await
 }
 
@@ -834,14 +942,25 @@ pub async fn summary(conn: &mut SqliteConnection) -> Result<SummaryStatement, sq
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<ReportRecord>, sqlx::Error> {
-    sqlx::query_as(select_record!("ORDER BY g.generated_at DESC LIMIT 200")).fetch_all(pool).await
+    sqlx::query_as(select_record!("ORDER BY g.generated_at DESC LIMIT 200"))
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<GeneratedReport>, DomainError> {
-    let record: Option<ReportRecord> =
-        sqlx::query_as(select_record!("WHERE g.id = ?")).bind(id).fetch_optional(pool).await?;
-    let Some(record) = record else { return Ok(None) };
-    let content: String = sqlx::query_scalar("SELECT content_json FROM generated_reports WHERE id = ?").bind(id).fetch_one(pool).await?;
-    let document = serde_json::from_str(&content).map_err(|e| DomainError::rejected(e.to_string()))?;
+    let record: Option<ReportRecord> = sqlx::query_as(select_record!("WHERE g.id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
+    let Some(record) = record else {
+        return Ok(None);
+    };
+    let content: String =
+        sqlx::query_scalar("SELECT content_json FROM generated_reports WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
+    let document =
+        serde_json::from_str(&content).map_err(|e| DomainError::rejected(e.to_string()))?;
     Ok(Some(GeneratedReport { record, document }))
 }

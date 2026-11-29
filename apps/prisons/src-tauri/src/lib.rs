@@ -22,7 +22,11 @@ pub fn run_headless(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::err
         match db::startup(&data_dir, &vault_root, None).await {
             Ok(started) => {
                 let node = node::Node::new(started.pool, vault_root, data_dir);
-                let orchestra = domain::orchestra::start(node.pool.clone(), node.data_dir.clone(), node.vault_root.clone());
+                let orchestra = domain::orchestra::start(
+                    node.pool.clone(),
+                    node.data_dir.clone(),
+                    node.vault_root.clone(),
+                );
                 tokio::spawn(orchestra.clone().run());
                 let _ = node.orchestra.set(orchestra);
                 domain::relay::start(&node);
@@ -42,7 +46,9 @@ pub fn run_headless(data_dir: std::path::PathBuf) -> Result<(), Box<dyn std::err
             Err(db::StartupError::Recovery(reason)) => {
                 eprintln!("the database needs recovery: {reason}");
                 #[cfg(debug_assertions)]
-                tokio::spawn(transport::dev_loopback::serve_router(api::recovery::router(data_dir, reason)));
+                tokio::spawn(transport::dev_loopback::serve_router(
+                    api::recovery::router(data_dir, reason),
+                ));
             }
             Err(db::StartupError::Fatal(reason)) => return Err(reason.into()),
         }
@@ -62,7 +68,9 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .targets([
-                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir { file_name: None }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: None,
+                    }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .build(),
@@ -105,30 +113,44 @@ pub fn run() {
             // integrity check, snapshot-before-migration, migrate, then the
             // sealed vault. A database that cannot be trusted is never opened
             // for work: the node serves only the recovery router instead.
-            match tauri::async_runtime::block_on(db::startup(&data_dir, &vault_root, legacy_vault.as_deref())) {
+            match tauri::async_runtime::block_on(db::startup(
+                &data_dir,
+                &vault_root,
+                legacy_vault.as_deref(),
+            )) {
                 Ok(started) => {
                     if let Some(snapshot) = &started.pre_migration_snapshot {
                         log::info!("snapshot before migration: {}", snapshot.display());
                     }
                     let node = node::Node::new(started.pool, vault_root, data_dir);
                     // Pleadli Orchestra: the trial and licence, papers to /verify, daily backups.
-                    let orchestra = domain::orchestra::start(node.pool.clone(), node.data_dir.clone(), node.vault_root.clone());
+                    let orchestra = domain::orchestra::start(
+                        node.pool.clone(),
+                        node.data_dir.clone(),
+                        node.vault_root.clone(),
+                    );
                     tauri::async_runtime::spawn(orchestra.clone().run());
                     // The facility's records folder: each prisoner's record as a folder in Documents, kept
                     // up to date from the database, and the way back if the database is ever lost.
                     domain::records_dir::install(domain::records_dir::Context {
-                        root: domain::records_dir::home(app.path().document_dir().ok(), &node.data_dir),
+                        root: domain::records_dir::home(
+                            app.path().document_dir().ok(),
+                            &node.data_dir,
+                        ),
                         data_dir: node.data_dir.clone(),
                         vault_root: node.vault_root.clone(),
                         orchestra: Some(orchestra.clone()),
                     });
                     domain::records_dir::start_mirror(node.pool.clone());
                     let _ = node.orchestra.set(orchestra);
-                domain::relay::start(&node);
+                    domain::relay::start(&node);
 
                     // The desktop shell reaches the node in process: no socket.
                     tauri::async_runtime::block_on(domain::nodeconfig::load_remote(&node));
-                    app.manage(commands::api::LocalApi { router: api::router(node.clone()), node: Some(node.clone()) });
+                    app.manage(commands::api::LocalApi {
+                        router: api::router(node.clone()),
+                        node: Some(node.clone()),
+                    });
 
                     // The network surface, on its own listener. Started when (and
                     // only when) this installation is Head Office.
@@ -141,20 +163,27 @@ pub fn run() {
                     // Browser development only; compiled out of release builds.
                     #[cfg(debug_assertions)]
                     tauri::async_runtime::spawn(transport::dev_loopback::serve(node.clone()));
-                    tauri::async_runtime::spawn(domain::exchange::background_loop(node.pool.clone()));
+                    tauri::async_runtime::spawn(domain::exchange::background_loop(
+                        node.pool.clone(),
+                    ));
 
                     app.manage(node);
                 }
                 Err(db::StartupError::Recovery(reason)) => {
                     log::error!("database needs recovery: {reason}");
-                    app.manage(commands::api::LocalApi { router: api::recovery::router(data_dir, reason), node: None });
+                    app.manage(commands::api::LocalApi {
+                        router: api::recovery::router(data_dir, reason),
+                        node: None,
+                    });
                 }
                 Err(db::StartupError::Fatal(reason)) => return Err(reason.into()),
             }
 
             let show_item = MenuItemBuilder::with_id("show", "Show Pleadli Prisons").build(app)?;
             let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let tray_menu = MenuBuilder::new(app).items(&[&show_item, &quit_item]).build()?;
+            let tray_menu = MenuBuilder::new(app)
+                .items(&[&show_item, &quit_item])
+                .build()?;
 
             let mut tray_builder = TrayIconBuilder::new().menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
@@ -191,7 +220,10 @@ pub fn run() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::api::api_request, commands::api::pick_file, commands::api::restart_app,
+        .invoke_handler(tauri::generate_handler![
+            commands::api::api_request,
+            commands::api::pick_file,
+            commands::api::restart_app,
             commands::files::export_file,
             commands::files::import_file,
             commands::files::open_document,
@@ -206,7 +238,10 @@ pub fn run() {
                 if let Ok(data_dir) = app.path().app_data_dir() {
                     commands::files::clear_opened(&data_dir);
                 }
-                if let Some(node) = app.try_state::<commands::api::LocalApi>().and_then(|api| api.node.clone()) {
+                if let Some(node) = app
+                    .try_state::<commands::api::LocalApi>()
+                    .and_then(|api| api.node.clone())
+                {
                     tauri::async_runtime::block_on(node.connector.stop());
                 }
             }
@@ -217,11 +252,17 @@ pub fn run() {
 /// width and height, never cramped and never larger than is comfortable, then
 /// centred. A fixed size looked small on a big screen and could overflow a small one.
 fn fit_window_to_screen(window: &tauri::WebviewWindow) {
-    let Ok(Some(monitor)) = window.current_monitor().or_else(|_| window.primary_monitor()) else {
+    let Ok(Some(monitor)) = window
+        .current_monitor()
+        .or_else(|_| window.primary_monitor())
+    else {
         return;
     };
     let scale = monitor.scale_factor();
-    let (screen_w, screen_h) = (monitor.size().width as f64 / scale, monitor.size().height as f64 / scale);
+    let (screen_w, screen_h) = (
+        monitor.size().width as f64 / scale,
+        monitor.size().height as f64 / scale,
+    );
     let width = (screen_w * 0.82).clamp(1100.0, 1680.0).min(screen_w);
     let height = (screen_h * 0.84).clamp(700.0, 1050.0).min(screen_h);
     let _ = window.set_size(tauri::LogicalSize::new(width, height));

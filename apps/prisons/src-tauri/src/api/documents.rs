@@ -15,9 +15,21 @@ use crate::node::NodeRef;
 
 pub fn routes(node: NodeRef) -> RouteTable {
     RouteTable::new(node)
-        .post("/api/prisons/documents/issue", Need::Perm(perm::DOCUMENT_WRITE), issue)
-        .get("/api/prisons/documents/issued", Need::Perm(perm::DOCUMENT_READ), issued)
-        .post("/api/prisons/documents/verify", Need::Perm(perm::DOCUMENT_READ), verify)
+        .post(
+            "/api/prisons/documents/issue",
+            Need::Perm(perm::DOCUMENT_WRITE),
+            issue,
+        )
+        .get(
+            "/api/prisons/documents/issued",
+            Need::Perm(perm::DOCUMENT_READ),
+            issued,
+        )
+        .post(
+            "/api/prisons/documents/verify",
+            Need::Perm(perm::DOCUMENT_READ),
+            verify,
+        )
 }
 
 #[derive(Deserialize)]
@@ -27,8 +39,19 @@ struct IssueBody {
     record_id: String,
 }
 
-async fn issue(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(body): Json<IssueBody>) -> Result<Json<IssuedDocument>, ApiError> {
-    Ok(Json(write(&node, |c| Box::pin(async move { Ok(documents::issue(c, &actor, &body.kind, &body.record_id).await?) })).await?))
+async fn issue(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Json(body): Json<IssueBody>,
+) -> Result<Json<IssuedDocument>, ApiError> {
+    Ok(Json(
+        write(&node, |c| {
+            Box::pin(
+                async move { Ok(documents::issue(c, &actor, &body.kind, &body.record_id).await?) },
+            )
+        })
+        .await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -38,8 +61,13 @@ struct IssuedQuery {
     record_id: String,
 }
 
-async fn issued(State(node): State<NodeRef>, Query(query): Query<IssuedQuery>) -> Result<Json<Option<IssuedDocument>>, ApiError> {
-    Ok(Json(documents::find(&node.pool, &query.kind, &query.record_id).await?))
+async fn issued(
+    State(node): State<NodeRef>,
+    Query(query): Query<IssuedQuery>,
+) -> Result<Json<Option<IssuedDocument>>, ApiError> {
+    Ok(Json(
+        documents::find(&node.pool, &query.kind, &query.record_id).await?,
+    ))
 }
 
 #[derive(Serialize)]
@@ -48,7 +76,13 @@ struct Verified {
     document: Option<IssuedDocument>,
 }
 
-async fn verify(State(node): State<NodeRef>, Json(input): Json<VerifyInput>) -> Result<Json<Verified>, ApiError> {
+async fn verify(
+    State(node): State<NodeRef>,
+    Json(input): Json<VerifyInput>,
+) -> Result<Json<Verified>, ApiError> {
     let document = documents::verify(&node.pool, &input).await?;
-    Ok(Json(Verified { valid: document.is_some(), document }))
+    Ok(Json(Verified {
+        valid: document.is_some(),
+        document,
+    }))
 }

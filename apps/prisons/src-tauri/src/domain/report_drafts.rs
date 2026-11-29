@@ -63,7 +63,8 @@ struct Row {
 
 impl Row {
     fn into_draft(self) -> Result<Draft, DomainError> {
-        let blocks = serde_json::from_str(&self.blocks_json).map_err(|e| DomainError::rejected(e.to_string()))?;
+        let blocks = serde_json::from_str(&self.blocks_json)
+            .map_err(|e| DomainError::rejected(e.to_string()))?;
         Ok(Draft {
             summary: DraftSummary {
                 id: self.id,
@@ -94,19 +95,29 @@ fn check(title: &str, blocks: &Value) -> Result<(String, String), DomainError> {
     if title.chars().count() > MAX_TITLE_CHARS {
         return Err(DomainError::rejected("The title is too long."));
     }
-    let list = blocks.as_array().ok_or_else(|| DomainError::rejected("The report's content is not a list of blocks."))?;
+    let list = blocks
+        .as_array()
+        .ok_or_else(|| DomainError::rejected("The report's content is not a list of blocks."))?;
     if list.len() > MAX_BLOCKS {
         return Err(DomainError::rejected("The report has too many blocks."));
     }
     for block in list {
-        let known = block.get("id").and_then(Value::as_str).is_some() && block.get("type").and_then(Value::as_str).is_some_and(|t| BLOCK_TYPES.contains(&t));
+        let known = block.get("id").and_then(Value::as_str).is_some()
+            && block
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| BLOCK_TYPES.contains(&t));
         if !known {
-            return Err(DomainError::rejected("Every block needs an id and a type of text or table."));
+            return Err(DomainError::rejected(
+                "Every block needs an id and a type of text or table.",
+            ));
         }
     }
     let json = serde_json::to_string(blocks).map_err(|e| DomainError::rejected(e.to_string()))?;
     if json.len() > MAX_BYTES {
-        return Err(DomainError::rejected("The report is too large. Use fewer rows."));
+        return Err(DomainError::rejected(
+            "The report is too large. Use fewer rows.",
+        ));
     }
     Ok((title.to_string(), json))
 }
@@ -118,15 +129,27 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<DraftSummary>, sqlx::Error> {
 }
 
 pub async fn get(pool: &SqlitePool, id: &str) -> Result<Option<Draft>, DomainError> {
-    let row: Option<Row> = sqlx::query_as(select_row!("WHERE id = ?")).bind(id).fetch_optional(pool).await?;
+    let row: Option<Row> = sqlx::query_as(select_row!("WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
     row.map(Row::into_draft).transpose()
 }
 
 async fn load(conn: &mut SqliteConnection, id: &str) -> Result<Row, DomainError> {
-    sqlx::query_as(select_row!("WHERE id = ?")).bind(id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That draft"))
+    sqlx::query_as(select_row!("WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DomainError::NotFound("That draft"))
 }
 
-pub async fn create(conn: &mut SqliteConnection, actor: &Actor, title: &str, blocks: &Value) -> Result<Draft, DomainError> {
+pub async fn create(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    title: &str,
+    blocks: &Value,
+) -> Result<Draft, DomainError> {
     let (title, blocks_json) = check(title, blocks)?;
     let id = format!("draft-{}", Uuid::new_v4());
     let now = now_ms();
@@ -142,16 +165,31 @@ pub async fn create(conn: &mut SqliteConnection, actor: &Actor, title: &str, blo
     .bind(now)
     .execute(&mut *conn)
     .await?;
-    audit::record(conn, actor, AuditEntry::new("report_draft.create", "report_draft", Some(&id)).after(&json!({ "title": title }))).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("report_draft.create", "report_draft", Some(&id))
+            .after(&json!({ "title": title })),
+    )
+    .await?;
     load(conn, &id).await?.into_draft()
 }
 
 /// Saves the title and blocks. An issued draft is refused: the issued report
 /// is the record, and it does not change.
-pub async fn update(conn: &mut SqliteConnection, actor: &Actor, id: &str, title: &str, blocks: &Value) -> Result<Draft, DomainError> {
+pub async fn update(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    title: &str,
+    blocks: &Value,
+) -> Result<Draft, DomainError> {
     let existing = load(conn, id).await?;
     if existing.issued_report_id.is_some() {
-        return Err(DomainError::conflict("ALREADY_ISSUED", "This report has been issued and can no longer be edited."));
+        return Err(DomainError::conflict(
+            "ALREADY_ISSUED",
+            "This report has been issued and can no longer be edited.",
+        ));
     }
     let (title, blocks_json) = check(title, blocks)?;
     sqlx::query("UPDATE report_drafts SET title = ?, blocks_json = ?, updated_by_name = ?, updated_at = ? WHERE id = ?")
@@ -163,26 +201,55 @@ pub async fn update(conn: &mut SqliteConnection, actor: &Actor, id: &str, title:
         .execute(&mut *conn)
         .await?;
     // Saving is frequent; the audit records that it happened and by whom, not each keystroke's content.
-    audit::record(conn, actor, AuditEntry::new("report_draft.save", "report_draft", Some(id))).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("report_draft.save", "report_draft", Some(id)),
+    )
+    .await?;
     load(conn, id).await?.into_draft()
 }
 
 /// Turns the draft into a numbered, fingerprinted report and freezes the draft.
-pub async fn issue(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<GeneratedReport, DomainError> {
+pub async fn issue(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<GeneratedReport, DomainError> {
     let draft = load(conn, id).await?;
     if draft.issued_report_id.is_some() {
-        return Err(DomainError::conflict("ALREADY_ISSUED", "This report has already been issued."));
+        return Err(DomainError::conflict(
+            "ALREADY_ISSUED",
+            "This report has already been issued.",
+        ));
     }
-    let blocks: Value = serde_json::from_str(&draft.blocks_json).map_err(|e| DomainError::rejected(e.to_string()))?;
+    let blocks: Value = serde_json::from_str(&draft.blocks_json)
+        .map_err(|e| DomainError::rejected(e.to_string()))?;
     if blocks.as_array().is_none_or(|list| list.is_empty()) {
-        return Err(DomainError::rejected("Add something to the report before issuing it."));
+        return Err(DomainError::rejected(
+            "Add something to the report before issuing it.",
+        ));
     }
     let profile = facility_profile::get_conn(conn).await?;
-    let head_office: bool = sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'").fetch_optional(&mut *conn).await?.unwrap_or(false);
+    let head_office: bool =
+        sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'")
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or(false);
     let issuer = if head_office {
-        Issuer { name: Some("Head Office".to_string()), facility_number: None, location: None, region: None }
+        Issuer {
+            name: Some("Head Office".to_string()),
+            facility_number: None,
+            location: None,
+            region: None,
+        }
     } else {
-        Issuer { name: profile.name, facility_number: profile.facility_number, location: profile.location, region: profile.region }
+        Issuer {
+            name: profile.name,
+            facility_number: profile.facility_number,
+            location: profile.location,
+            region: profile.region,
+        }
     };
     let document = ReportDocument {
         kind: KIND.to_string(),
@@ -194,8 +261,18 @@ pub async fn issue(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Resu
         body: json!({ "blocks": blocks }),
     };
     let report = reports::store(conn, actor, PREFIX, &document).await?;
-    sqlx::query("UPDATE report_drafts SET issued_report_id = ? WHERE id = ?").bind(&report.record.id).bind(id).execute(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("report_draft.issue", "report_draft", Some(id)).after(&json!({ "reportId": report.record.id, "reference": report.record.reference }))).await?;
+    sqlx::query("UPDATE report_drafts SET issued_report_id = ? WHERE id = ?")
+        .bind(&report.record.id)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("report_draft.issue", "report_draft", Some(id))
+            .after(&json!({ "reportId": report.record.id, "reference": report.record.reference })),
+    )
+    .await?;
     Ok(report)
 }
 
@@ -206,7 +283,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -223,44 +304,106 @@ mod tests {
     async fn a_draft_is_saved_and_reopened_as_written() {
         let pool = pool().await;
         let mut conn = pool.acquire().await.unwrap();
-        let draft = create(&mut conn, &actor(), "  Monthly note  ", &blocks()).await.unwrap();
+        let draft = create(&mut conn, &actor(), "  Monthly note  ", &blocks())
+            .await
+            .unwrap();
         assert!(draft.summary.id.starts_with("draft-"));
         assert_eq!(draft.summary.title, "Monthly note", "the title is trimmed");
-        let saved = update(&mut conn, &actor(), &draft.summary.id, "Monthly note, revised", &json!([{ "id": "b1", "type": "text" }])).await.unwrap();
+        let saved = update(
+            &mut conn,
+            &actor(),
+            &draft.summary.id,
+            "Monthly note, revised",
+            &json!([{ "id": "b1", "type": "text" }]),
+        )
+        .await
+        .unwrap();
         assert_eq!(saved.blocks, json!([{ "id": "b1", "type": "text" }]));
         drop(conn);
         assert_eq!(list(&pool).await.unwrap().len(), 1);
-        assert_eq!(get(&pool, &draft.summary.id).await.unwrap().unwrap().summary.title, "Monthly note, revised");
+        assert_eq!(
+            get(&pool, &draft.summary.id)
+                .await
+                .unwrap()
+                .unwrap()
+                .summary
+                .title,
+            "Monthly note, revised"
+        );
     }
 
     #[tokio::test]
     async fn what_the_store_cannot_hold_is_refused() {
         let pool = pool().await;
         let mut conn = pool.acquire().await.unwrap();
-        assert!(create(&mut conn, &actor(), " ", &blocks()).await.is_err(), "no title");
-        assert!(create(&mut conn, &actor(), "T", &json!({ "not": "a list" })).await.is_err());
-        assert!(create(&mut conn, &actor(), "T", &json!([{ "id": "b1", "type": "chart" }])).await.is_err(), "unknown block type");
-        assert!(create(&mut conn, &actor(), "T", &json!([{ "type": "text" }])).await.is_err(), "no id");
+        assert!(
+            create(&mut conn, &actor(), " ", &blocks()).await.is_err(),
+            "no title"
+        );
+        assert!(
+            create(&mut conn, &actor(), "T", &json!({ "not": "a list" }))
+                .await
+                .is_err()
+        );
+        assert!(
+            create(
+                &mut conn,
+                &actor(),
+                "T",
+                &json!([{ "id": "b1", "type": "chart" }])
+            )
+            .await
+            .is_err(),
+            "unknown block type"
+        );
+        assert!(
+            create(&mut conn, &actor(), "T", &json!([{ "type": "text" }]))
+                .await
+                .is_err(),
+            "no id"
+        );
     }
 
     #[tokio::test]
     async fn issuing_numbers_and_freezes_the_report() {
         let pool = pool().await;
         let mut conn = pool.acquire().await.unwrap();
-        let draft = create(&mut conn, &actor(), "Note to the region", &blocks()).await.unwrap();
+        let draft = create(&mut conn, &actor(), "Note to the region", &blocks())
+            .await
+            .unwrap();
         let report = issue(&mut conn, &actor(), &draft.summary.id).await.unwrap();
-        assert!(report.record.reference.starts_with("CR-"), "{}", report.record.reference);
+        assert!(
+            report.record.reference.starts_with("CR-"),
+            "{}",
+            report.record.reference
+        );
         assert_eq!(report.record.kind, KIND);
         assert_eq!(report.document["body"]["blocks"], blocks());
 
         drop(conn);
         let after = get(&pool, &draft.summary.id).await.unwrap().unwrap();
         let mut conn = pool.acquire().await.unwrap();
-        assert_eq!(after.summary.issued_report_id.as_deref(), Some(report.record.id.as_str()));
-        assert!(update(&mut conn, &actor(), &draft.summary.id, "Changed", &blocks()).await.is_err(), "an issued draft is not edited");
-        assert!(issue(&mut conn, &actor(), &draft.summary.id).await.is_err(), "and is not issued twice");
+        assert_eq!(
+            after.summary.issued_report_id.as_deref(),
+            Some(report.record.id.as_str())
+        );
+        assert!(
+            update(&mut conn, &actor(), &draft.summary.id, "Changed", &blocks())
+                .await
+                .is_err(),
+            "an issued draft is not edited"
+        );
+        assert!(
+            issue(&mut conn, &actor(), &draft.summary.id).await.is_err(),
+            "and is not issued twice"
+        );
 
-        let empty = create(&mut conn, &actor(), "Nothing yet", &json!([])).await.unwrap();
-        assert!(issue(&mut conn, &actor(), &empty.summary.id).await.is_err(), "an empty report is not issued");
+        let empty = create(&mut conn, &actor(), "Nothing yet", &json!([]))
+            .await
+            .unwrap();
+        assert!(
+            issue(&mut conn, &actor(), &empty.summary.id).await.is_err(),
+            "an empty report is not issued"
+        );
     }
 }

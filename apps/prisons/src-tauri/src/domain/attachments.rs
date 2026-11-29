@@ -112,17 +112,25 @@ pub async fn add_attachment_bytes(
     bytes: &[u8],
 ) -> Result<Attachment, AttachmentError> {
     if !ENTITY_TYPES.contains(&entity_type) {
-        return Err(AttachmentError::Rejected("Documents cannot be attached to that kind of record.".to_string()));
+        return Err(AttachmentError::Rejected(
+            "Documents cannot be attached to that kind of record.".to_string(),
+        ));
     }
     if bytes.is_empty() {
         return Err(AttachmentError::Rejected("That file is empty.".to_string()));
     }
     if bytes.len() > MAX_ATTACHMENT_BYTES {
-        return Err(AttachmentError::Rejected("That file is larger than 25 MB.".to_string()));
+        return Err(AttachmentError::Rejected(
+            "That file is larger than 25 MB.".to_string(),
+        ));
     }
 
     // Only the final path component is ever used as the display name.
-    let file_name = Path::new(&file_name).file_name().and_then(|n| n.to_str()).unwrap_or("attachment").to_string();
+    let file_name = Path::new(&file_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("attachment")
+        .to_string();
     let extension: String = Path::new(&file_name)
         .extension()
         .and_then(|e| e.to_str())
@@ -153,12 +161,22 @@ pub async fn add_attachment_bytes(
     .execute(&mut *conn)
     .await?;
 
-    let attachment = get_attachment_conn(conn, &id).await?.ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))?;
-    audit::record(conn, actor, AuditEntry::new("document.add", "attachment", Some(&id)).after(&attachment)).await?;
+    let attachment = get_attachment_conn(conn, &id)
+        .await?
+        .ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("document.add", "attachment", Some(&id)).after(&attachment),
+    )
+    .await?;
     Ok(attachment)
 }
 
-pub async fn get_attachment(pool: &SqlitePool, id: &str) -> Result<Option<Attachment>, sqlx::Error> {
+pub async fn get_attachment(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<Attachment>, sqlx::Error> {
     sqlx::query_as::<_, Attachment>(
         "SELECT id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, created_at
          FROM attachments WHERE id = ? AND voided_at IS NULL",
@@ -168,7 +186,10 @@ pub async fn get_attachment(pool: &SqlitePool, id: &str) -> Result<Option<Attach
     .await
 }
 
-async fn get_attachment_conn(conn: &mut SqliteConnection, id: &str) -> Result<Option<Attachment>, sqlx::Error> {
+async fn get_attachment_conn(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Attachment>, sqlx::Error> {
     sqlx::query_as::<_, Attachment>(
         "SELECT id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, created_at
          FROM attachments WHERE id = ? AND voided_at IS NULL",
@@ -178,7 +199,11 @@ async fn get_attachment_conn(conn: &mut SqliteConnection, id: &str) -> Result<Op
     .await
 }
 
-pub async fn list_attachments(pool: &SqlitePool, entity_type: &str, entity_id: &str) -> Result<Vec<Attachment>, sqlx::Error> {
+pub async fn list_attachments(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Vec<Attachment>, sqlx::Error> {
     sqlx::query_as::<_, Attachment>(
         "SELECT id, entity_type, entity_id, file_name, stored_path, mime_type, size_bytes, created_at
          FROM attachments WHERE entity_type = ? AND entity_id = ? AND voided_at IS NULL ORDER BY created_at DESC",
@@ -197,20 +222,29 @@ pub fn read_bytes(vault_root: &Path, attachment: &Attachment) -> Result<Vec<u8>,
 fn vault_error(e: vault::VaultError) -> AttachmentError {
     match e {
         vault::VaultError::BadPath => AttachmentError::Missing,
-        vault::VaultError::Io(e) if e.kind() == std::io::ErrorKind::NotFound => AttachmentError::Missing,
+        vault::VaultError::Io(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            AttachmentError::Missing
+        }
         vault::VaultError::Io(e) => AttachmentError::Io(e),
         other => AttachmentError::Io(std::io::Error::other(other.to_string())),
     }
 }
 
-pub async fn get_attachment_data_url(pool: &SqlitePool, vault_root: &Path, id: &str) -> Result<Option<String>, AttachmentError> {
+pub async fn get_attachment_data_url(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+) -> Result<Option<String>, AttachmentError> {
     let Some(attachment) = get_attachment(pool, id).await? else {
         return Ok(None);
     };
     let bytes = read_bytes(vault_root, &attachment)?;
     use base64::Engine;
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(Some(format!("data:{};base64,{}", attachment.mime_type, encoded)))
+    Ok(Some(format!(
+        "data:{};base64,{}",
+        attachment.mime_type, encoded
+    )))
 }
 
 /// Documents are never deleted. A voided document keeps its file and its
@@ -222,17 +256,30 @@ pub async fn void_attachment(
     reason: &str,
 ) -> Result<(), AttachmentError> {
     if reason.trim().is_empty() {
-        return Err(AttachmentError::Rejected("A reason is required to void a document.".to_string()));
+        return Err(AttachmentError::Rejected(
+            "A reason is required to void a document.".to_string(),
+        ));
     }
-    let before = get_attachment_conn(conn, id).await?.ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))?;
-    sqlx::query("UPDATE attachments SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?")
-        .bind(chrono::Utc::now().timestamp_millis())
-        .bind(&actor.officer_id)
-        .bind(reason)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    audit::record(conn, actor, AuditEntry::new("document.void", "attachment", Some(id)).before(&before).reason(reason)).await?;
+    let before = get_attachment_conn(conn, id)
+        .await?
+        .ok_or_else(|| AttachmentError::Db(sqlx::Error::RowNotFound))?;
+    sqlx::query(
+        "UPDATE attachments SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
+    )
+    .bind(chrono::Utc::now().timestamp_millis())
+    .bind(&actor.officer_id)
+    .bind(reason)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("document.void", "attachment", Some(id))
+            .before(&before)
+            .reason(reason),
+    )
+    .await?;
     Ok(())
 }
 
@@ -249,8 +296,14 @@ mod signature_tests {
     #[test]
     fn only_the_owner_may_use_a_signature() {
         assert!(may_use_signature(&officer("a"), SIGNATURE, "a"));
-        assert!(!may_use_signature(&officer("b"), SIGNATURE, "a"), "a colleague is refused");
-        assert!(!may_use_signature(&Actor::system("job"), SIGNATURE, "a"), "so is a system job");
+        assert!(
+            !may_use_signature(&officer("b"), SIGNATURE, "a"),
+            "a colleague is refused"
+        );
+        assert!(
+            !may_use_signature(&Actor::system("job"), SIGNATURE, "a"),
+            "so is a system job"
+        );
     }
 
     #[test]

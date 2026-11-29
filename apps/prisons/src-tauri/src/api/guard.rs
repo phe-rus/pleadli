@@ -80,11 +80,27 @@ pub struct RouteTable {
 
 impl RouteTable {
     pub fn new(node: NodeRef) -> Self {
-        RouteTable { node, router: Router::new(), specs: Vec::new() }
+        RouteTable {
+            node,
+            router: Router::new(),
+            specs: Vec::new(),
+        }
     }
 
-    fn add(mut self, method: Method, path: &'static str, need: Need, handler: MethodRouter<NodeRef>) -> Self {
-        let guarded = handler.route_layer(from_fn_with_state(Guard { node: self.node.clone(), need }, guard));
+    fn add(
+        mut self,
+        method: Method,
+        path: &'static str,
+        need: Need,
+        handler: MethodRouter<NodeRef>,
+    ) -> Self {
+        let guarded = handler.route_layer(from_fn_with_state(
+            Guard {
+                node: self.node.clone(),
+                need,
+            },
+            guard,
+        ));
         self.router = self.router.route(path, guarded);
         self.specs.push(RouteSpec { method, path, need });
         self
@@ -135,7 +151,11 @@ impl RouteTable {
 }
 
 fn bearer(headers: &HeaderMap) -> Option<&str> {
-    headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")
+    headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
 }
 
 /// The enrolled device a LAN request came from, when there is one. A sign-in
@@ -145,7 +165,11 @@ pub struct CallerDevice(pub Option<String>);
 
 async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response {
     // Strictest assumption if an entry point ever forgot to say.
-    let ingress = req.extensions().get::<Ingress>().copied().unwrap_or(Ingress::Lan);
+    let ingress = req
+        .extensions()
+        .get::<Ingress>()
+        .copied()
+        .unwrap_or(Ingress::Lan);
     // Only the (Sync) headers are held across the await: a request body is
     // not Sync, and the future must be Send.
     let outcome = authorise(&g, ingress, req.headers()).await;
@@ -167,7 +191,11 @@ async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response
     response
 }
 
-async fn authorise(g: &Guard, ingress: Ingress, headers: &HeaderMap) -> Result<(Option<Actor>, Option<String>), ApiError> {
+async fn authorise(
+    g: &Guard,
+    ingress: Ingress,
+    headers: &HeaderMap,
+) -> Result<(Option<Actor>, Option<String>), ApiError> {
     if matches!(g.need, Need::Public | Need::CaptureToken) {
         return Ok((None, None));
     }
@@ -178,8 +206,15 @@ async fn authorise(g: &Guard, ingress: Ingress, headers: &HeaderMap) -> Result<(
     // A workstation on the LAN must present an enrolled device, for every
     // route that is not public.
     let device_id = if ingress == Ingress::Lan {
-        let token = headers.get(DEVICE_HEADER).and_then(|v| v.to_str().ok()).ok_or_else(ApiError::device_not_enrolled)?;
-        Some(devices::validate(&g.node.pool, token).await?.ok_or_else(ApiError::device_not_enrolled)?)
+        let token = headers
+            .get(DEVICE_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(ApiError::device_not_enrolled)?;
+        Some(
+            devices::validate(&g.node.pool, token)
+                .await?
+                .ok_or_else(ApiError::device_not_enrolled)?,
+        )
     } else {
         None
     };
@@ -189,7 +224,9 @@ async fn authorise(g: &Guard, ingress: Ingress, headers: &HeaderMap) -> Result<(
     }
 
     let token = bearer(headers).ok_or_else(ApiError::unauthenticated)?;
-    let actor = sessions::resolve(&g.node.pool, token).await?.ok_or_else(ApiError::unauthenticated)?;
+    let actor = sessions::resolve(&g.node.pool, token)
+        .await?
+        .ok_or_else(ApiError::unauthenticated)?;
 
     // A session opened on one workstation is not valid from another.
     if ingress == Ingress::Lan && actor.device_id != device_id {

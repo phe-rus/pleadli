@@ -43,13 +43,16 @@ pub struct FacilityLookup {
 }
 
 pub async fn lookup(pool: &SqlitePool, key: &str) -> Result<Option<FacilityLookup>, sqlx::Error> {
-    Ok(facilities::find_by_number_or_id(pool, key).await?.filter(|f| f.status != "revoked").map(|f| FacilityLookup {
-        id: f.id,
-        name: f.name,
-        location: f.location,
-        region: f.region,
-        status: f.status,
-    }))
+    Ok(facilities::find_by_number_or_id(pool, key)
+        .await?
+        .filter(|f| f.status != "revoked")
+        .map(|f| FacilityLookup {
+            id: f.id,
+            name: f.name,
+            location: f.location,
+            region: f.region,
+            status: f.status,
+        }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,14 +78,25 @@ fn is_sha256_hex(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-pub async fn request_connection(pool: &SqlitePool, input: ConnectionRequestInput, requested_from: &str) -> Result<ConnectionOutcome, ConnectionError> {
+pub async fn request_connection(
+    pool: &SqlitePool,
+    input: ConnectionRequestInput,
+    requested_from: &str,
+) -> Result<ConnectionOutcome, ConnectionError> {
     let badge = input.requester_badge.trim().to_string();
     let name = input.requester_name.trim().to_string();
     let token_hash = input.token_hash.trim().to_lowercase();
-    if badge.is_empty() || name.is_empty() || badge.len() > 60 || name.len() > 200 || !is_sha256_hex(&token_hash) {
+    if badge.is_empty()
+        || name.is_empty()
+        || badge.len() > 60
+        || name.len() > 200
+        || !is_sha256_hex(&token_hash)
+    {
         return Err(ConnectionError::Invalid);
     }
-    let facility = facilities::find_by_number_or_id(pool, &input.facility_number).await?.ok_or(ConnectionError::Invalid)?;
+    let facility = facilities::find_by_number_or_id(pool, &input.facility_number)
+        .await?
+        .ok_or(ConnectionError::Invalid)?;
     if facility.status == "revoked" {
         return Err(ConnectionError::Invalid);
     }
@@ -93,13 +107,18 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectionRequestInput
     let replaces = facility.status == "active";
     let actor = Actor::system("network connection");
 
-    let code = input.activation_code.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    let code = input
+        .activation_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty());
     if let Some(code) = code {
-        let (hash, expires): (String, i64) =
-            sqlx::query_as("SELECT verification_code_hash, verification_expires_at FROM facilities WHERE id = ?")
-                .bind(&facility.id)
-                .fetch_one(&mut *tx)
-                .await?;
+        let (hash, expires): (String, i64) = sqlx::query_as(
+            "SELECT verification_code_hash, verification_expires_at FROM facilities WHERE id = ?",
+        )
+        .bind(&facility.id)
+        .fetch_one(&mut *tx)
+        .await?;
         if expires <= now || hash_secret(code) != hash {
             return Err(ConnectionError::Invalid);
         }
@@ -140,7 +159,12 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectionRequestInput
         )
         .await?;
         tx.commit().await?;
-        return Ok(ConnectionOutcome { request_id, status: "approved".into(), facility_id: facility.id, facility_name: facility.name });
+        return Ok(ConnectionOutcome {
+            request_id,
+            status: "approved".into(),
+            facility_id: facility.id,
+            facility_name: facility.name,
+        });
     }
 
     sqlx::query("UPDATE facility_connection_requests SET status = 'superseded' WHERE facility_id = ? AND status = 'pending' AND requested_by_badge = ? COLLATE NOCASE")
@@ -171,7 +195,12 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectionRequestInput
     )
     .await?;
     tx.commit().await?;
-    Ok(ConnectionOutcome { request_id, status: "pending".into(), facility_id: facility.id, facility_name: facility.name })
+    Ok(ConnectionOutcome {
+        request_id,
+        status: "pending".into(),
+        facility_id: facility.id,
+        facility_name: facility.name,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
@@ -190,7 +219,10 @@ pub struct ConnectionStatus {
 /// What became of the request a facility made, found by the hash of the
 /// token it is holding. A request that was approved and later replaced by
 /// another installation's approval reads as `superseded`.
-pub async fn request_status(pool: &SqlitePool, token_hash: &str) -> Result<Option<ConnectionStatus>, sqlx::Error> {
+pub async fn request_status(
+    pool: &SqlitePool,
+    token_hash: &str,
+) -> Result<Option<ConnectionStatus>, sqlx::Error> {
     sqlx::query_as::<_, ConnectionStatus>(
         "SELECT r.status AS status, f.id AS facility_id, f.name AS facility_name, f.status AS facility_status
          FROM facility_connection_requests r JOIN facilities f ON f.id = r.facility_id
@@ -232,26 +264,46 @@ macro_rules! select_request {
 }
 
 pub async fn list_requests(pool: &SqlitePool) -> Result<Vec<ConnectionRequest>, sqlx::Error> {
-    sqlx::query_as::<_, ConnectionRequest>(select_request!("ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 200"))
-        .fetch_all(pool)
-        .await
+    sqlx::query_as::<_, ConnectionRequest>(select_request!(
+        "ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 200"
+    ))
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn pending_count(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM facility_connection_requests WHERE status = 'pending'").fetch_one(pool).await
+    sqlx::query_scalar("SELECT COUNT(*) FROM facility_connection_requests WHERE status = 'pending'")
+        .fetch_one(pool)
+        .await
 }
 
-async fn get_request(conn: &mut SqliteConnection, id: &str) -> Result<Option<ConnectionRequest>, sqlx::Error> {
-    sqlx::query_as::<_, ConnectionRequest>(select_request!("WHERE r.id = ?")).bind(id).fetch_optional(&mut *conn).await
+async fn get_request(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<ConnectionRequest>, sqlx::Error> {
+    sqlx::query_as::<_, ConnectionRequest>(select_request!("WHERE r.id = ?"))
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await
 }
 
 /// Head Office's decision on a waiting request, attributed to the deciding
 /// officer. Approving makes the request's token the facility's sync
 /// credential and retires whichever connection it replaces.
-pub async fn decide(conn: &mut SqliteConnection, actor: &Actor, request_id: &str, approve: bool) -> Result<ConnectionRequest, DomainError> {
-    let request = get_request(conn, request_id).await?.ok_or(DomainError::NotFound("That connection request"))?;
+pub async fn decide(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    request_id: &str,
+    approve: bool,
+) -> Result<ConnectionRequest, DomainError> {
+    let request = get_request(conn, request_id)
+        .await?
+        .ok_or(DomainError::NotFound("That connection request"))?;
     if request.status != "pending" {
-        return Err(DomainError::conflict("NOT_PENDING", "That request has already been decided or replaced."));
+        return Err(DomainError::conflict(
+            "NOT_PENDING",
+            "That request has already been decided or replaced.",
+        ));
     }
     let now = now_ms();
     if approve {
@@ -262,7 +314,10 @@ pub async fn decide(conn: &mut SqliteConnection, actor: &Actor, request_id: &str
         .fetch_one(&mut *conn)
         .await?;
         if status == "revoked" {
-            return Err(DomainError::conflict("FACILITY_REVOKED", "That facility has been revoked. It cannot be connected."));
+            return Err(DomainError::conflict(
+                "FACILITY_REVOKED",
+                "That facility has been revoked. It cannot be connected.",
+            ));
         }
         sqlx::query("UPDATE facility_connection_requests SET status = 'superseded' WHERE facility_id = ? AND status = 'approved'")
             .bind(&request.facility_id)
@@ -282,9 +337,22 @@ pub async fn decide(conn: &mut SqliteConnection, actor: &Actor, request_id: &str
         .bind(request_id)
         .execute(&mut *conn)
         .await?;
-    let after = get_request(conn, request_id).await?.ok_or(DomainError::NotFound("That connection request"))?;
-    let action = if approve { "facility.connection_approved" } else { "facility.connection_rejected" };
-    audit::record(conn, actor, AuditEntry::new(action, "facility", Some(&request.facility_id)).before(&request).after(&after)).await?;
+    let after = get_request(conn, request_id)
+        .await?
+        .ok_or(DomainError::NotFound("That connection request"))?;
+    let action = if approve {
+        "facility.connection_approved"
+    } else {
+        "facility.connection_rejected"
+    };
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(action, "facility", Some(&request.facility_id))
+            .before(&request)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -300,19 +368,28 @@ pub struct RosterEntry {
 
 /// A connected facility's account list, replacing what Head Office held for
 /// it. Carries names and roles only, never a credential of any kind.
-pub async fn ingest_roster(pool: &SqlitePool, sync_token: &str, entries: Vec<RosterEntry>) -> Result<usize, ConnectionError> {
+pub async fn ingest_roster(
+    pool: &SqlitePool,
+    sync_token: &str,
+    entries: Vec<RosterEntry>,
+) -> Result<usize, ConnectionError> {
     if entries.len() > MAX_ROSTER {
         return Err(ConnectionError::Invalid);
     }
-    let facility_id: Option<String> = sqlx::query_scalar("SELECT id FROM facilities WHERE sync_token_hash = ? AND status = 'active'")
-        .bind(hash_secret(sync_token))
-        .fetch_optional(pool)
-        .await?;
+    let facility_id: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM facilities WHERE sync_token_hash = ? AND status = 'active'",
+    )
+    .bind(hash_secret(sync_token))
+    .fetch_optional(pool)
+    .await?;
     let facility_id = facility_id.ok_or(ConnectionError::Invalid)?;
     let now = now_ms();
 
     let mut tx = crate::db::begin_write(pool).await?;
-    sqlx::query("DELETE FROM facility_officers WHERE facility_id = ?").bind(&facility_id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM facility_officers WHERE facility_id = ?")
+        .bind(&facility_id)
+        .execute(&mut *tx)
+        .await?;
     let mut stored = 0;
     for entry in &entries {
         let badge = entry.badge_number.trim();
@@ -337,7 +414,8 @@ pub async fn ingest_roster(pool: &SqlitePool, sync_token: &str, entries: Vec<Ros
     audit::record(
         &mut tx,
         &Actor::system("network roster"),
-        AuditEntry::new("network.roster_ingested", "facility", Some(&facility_id)).after(&serde_json::json!({ "count": stored })),
+        AuditEntry::new("network.roster_ingested", "facility", Some(&facility_id))
+            .after(&serde_json::json!({ "count": stored })),
     )
     .await?;
     super::estate::touch_contact(&mut *tx, &facility_id).await?;
@@ -358,7 +436,9 @@ pub struct FacilityOfficer {
     pub synced_at: i64,
 }
 
-pub async fn list_facility_officers(pool: &SqlitePool) -> Result<Vec<FacilityOfficer>, sqlx::Error> {
+pub async fn list_facility_officers(
+    pool: &SqlitePool,
+) -> Result<Vec<FacilityOfficer>, sqlx::Error> {
     sqlx::query_as::<_, FacilityOfficer>(
         "SELECT o.facility_id, f.name AS facility_name, o.badge_number, o.name, o.role, o.is_admin, o.active, o.synced_at
          FROM facility_officers o JOIN facilities f ON f.id = o.facility_id

@@ -47,7 +47,12 @@ fn sample(pid: u32) -> Option<Sample> {
     let stime: u64 = rest.get(12)?.parse().ok()?;
     let statm = fs::read_to_string(format!("/proc/{pid}/statm")).ok()?;
     let pages: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
-    Some(Sample { ppid, ticks: utime + stime, rss_mb: pages * PAGE_BYTES / 1_048_576, name })
+    Some(Sample {
+        ppid,
+        ticks: utime + stime,
+        rss_mb: pages * PAGE_BYTES / 1_048_576,
+        name,
+    })
 }
 
 /// The app itself and all of its descendants, as `pid -> sample`.
@@ -55,7 +60,11 @@ fn family(me: u32) -> HashMap<u32, Sample> {
     let mut all: HashMap<u32, Sample> = HashMap::new();
     if let Ok(dir) = fs::read_dir("/proc") {
         for entry in dir.flatten() {
-            if let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) {
+            if let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.parse::<u32>().ok())
+            {
                 if let Some(s) = sample(pid) {
                     all.insert(pid, s);
                 }
@@ -66,7 +75,11 @@ fn family(me: u32) -> HashMap<u32, Sample> {
     let mut out = HashMap::new();
     while let Some(pid) = keep.pop() {
         if let Some(s) = all.remove(&pid) {
-            let children: Vec<u32> = all.iter().filter(|(_, c)| c.ppid == pid).map(|(p, _)| *p).collect();
+            let children: Vec<u32> = all
+                .iter()
+                .filter(|(_, c)| c.ppid == pid)
+                .map(|(p, _)| *p)
+                .collect();
             keep.extend(children);
             out.insert(pid, s);
         }

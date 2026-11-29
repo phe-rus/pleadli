@@ -49,11 +49,25 @@ pub struct Found {
 
 /// Answers probes until the task is aborted.
 async fn respond(node: NodeRef, socket: UdpSocket, tcp_port: u16, name: String) {
-    let reply = serde_json::to_vec(&Announcement { product: PRODUCT.into(), role: "head_office".into(), name, port: tcp_port }).unwrap_or_default();
+    let reply = serde_json::to_vec(&Announcement {
+        product: PRODUCT.into(),
+        role: "head_office".into(),
+        name,
+        port: tcp_port,
+    })
+    .unwrap_or_default();
     let mut buf = [0u8; 64];
     loop {
-        let Ok((n, from)) = socket.recv_from(&mut buf).await else { continue };
-        if &buf[..n] != PROBE || !node.limiter.check(&format!("discovery:{}", from.ip()), REPLIES_PER_WINDOW, REPLY_WINDOW) {
+        let Ok((n, from)) = socket.recv_from(&mut buf).await else {
+            continue;
+        };
+        if &buf[..n] != PROBE
+            || !node.limiter.check(
+                &format!("discovery:{}", from.ip()),
+                REPLIES_PER_WINDOW,
+                REPLY_WINDOW,
+            )
+        {
             continue;
         }
         let _ = socket.send_to(&reply, from).await;
@@ -62,10 +76,17 @@ async fn respond(node: NodeRef, socket: UdpSocket, tcp_port: u16, name: String) 
 
 /// Binds the responder on `addr` and returns the task and the bound address.
 /// The port is a parameter so tests do not compete for the real one.
-pub async fn serve_on(node: NodeRef, addr: SocketAddr, tcp_port: u16) -> std::io::Result<(JoinHandle<()>, SocketAddr)> {
+pub async fn serve_on(
+    node: NodeRef,
+    addr: SocketAddr,
+    tcp_port: u16,
+) -> std::io::Result<(JoinHandle<()>, SocketAddr)> {
     let socket = UdpSocket::bind(addr).await?;
     let bound = socket.local_addr()?;
-    Ok((tokio::spawn(respond(node, socket, tcp_port, "Head Office".into())), bound))
+    Ok((
+        tokio::spawn(respond(node, socket, tcp_port, "Head Office".into())),
+        bound,
+    ))
 }
 
 /// Keeps the responder running exactly while this installation is a Head Office
@@ -73,12 +94,19 @@ pub async fn serve_on(node: NodeRef, addr: SocketAddr, tcp_port: u16) -> std::io
 pub async fn supervise(node: NodeRef) {
     let mut running: Option<JoinHandle<()>> = None;
     loop {
-        let want = session::is_head_office(&node.pool).await && nodeconfig::network_lan_enabled(&node.pool).await;
+        let want = session::is_head_office(&node.pool).await
+            && nodeconfig::network_lan_enabled(&node.pool).await;
         if running.as_ref().is_some_and(|task| task.is_finished()) {
             running = None;
         }
         match (&running, want) {
-            (None, true) => match serve_on(node.clone(), SocketAddr::from((Ipv4Addr::UNSPECIFIED, PORT)), crate::api::network::LAN_PORT).await {
+            (None, true) => match serve_on(
+                node.clone(),
+                SocketAddr::from((Ipv4Addr::UNSPECIFIED, PORT)),
+                crate::api::network::LAN_PORT,
+            )
+            .await
+            {
                 Ok((task, _)) => running = Some(task),
                 Err(e) => log::warn!("discovery could not listen on UDP {PORT}: {e}"),
             },
@@ -88,7 +116,8 @@ pub async fn supervise(node: NodeRef) {
             }
             _ => {}
         }
-        node.discovery_listening.store(running.is_some(), Ordering::Relaxed);
+        node.discovery_listening
+            .store(running.is_some(), Ordering::Relaxed);
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
@@ -116,7 +145,9 @@ pub fn broadcast_targets() -> Vec<SocketAddr> {
 
 /// Sends the probe to `targets` and collects the answers for `wait`.
 pub async fn probe(targets: &[SocketAddr], wait: Duration) -> Vec<Found> {
-    let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await else { return Vec::new() };
+    let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await else {
+        return Vec::new();
+    };
     let _ = socket.set_broadcast(true);
     for target in targets {
         let _ = socket.send_to(PROBE, target).await;
@@ -124,14 +155,29 @@ pub async fn probe(targets: &[SocketAddr], wait: Duration) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
     let deadline = tokio::time::Instant::now() + wait;
     let mut buf = [0u8; 512];
-    while let Ok(Ok((n, from))) = tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await {
-        let Ok(announcement) = serde_json::from_slice::<Announcement>(&buf[..n]) else { continue };
-        if announcement.product != PRODUCT || announcement.role != "head_office" || announcement.port == 0 {
+    while let Ok(Ok((n, from))) =
+        tokio::time::timeout_at(deadline, socket.recv_from(&mut buf)).await
+    {
+        let Ok(announcement) = serde_json::from_slice::<Announcement>(&buf[..n]) else {
+            continue;
+        };
+        if announcement.product != PRODUCT
+            || announcement.role != "head_office"
+            || announcement.port == 0
+        {
             continue;
         }
         // Whatever the packet says about itself, the address is where it came from.
-        let name: String = announcement.name.chars().filter(|c| !c.is_control()).take(80).collect();
-        let entry = Found { address: format!("{}:{}", from.ip(), announcement.port), name };
+        let name: String = announcement
+            .name
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(80)
+            .collect();
+        let entry = Found {
+            address: format!("{}:{}", from.ip(), announcement.port),
+            name,
+        };
         if !found.contains(&entry) {
             found.push(entry);
         }
@@ -144,9 +190,14 @@ mod tests {
     use super::*;
 
     async fn hq_node() -> NodeRef {
-        let dir = std::env::temp_dir().join(format!("pleadli-discovery-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-discovery-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("vault")).unwrap();
-        let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(2).connect_with(crate::db::connect_options(&dir.join("hq.db"))).await.unwrap();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(2)
+            .connect_with(crate::db::connect_options(&dir.join("hq.db")))
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         crate::node::Node::new(pool, dir.join("vault"), dir)
     }
@@ -154,9 +205,17 @@ mod tests {
     #[tokio::test]
     async fn a_probe_finds_the_head_office_that_answers_and_reports_where_it_came_from() {
         let node = hq_node().await;
-        let (_task, bound) = serve_on(node, "127.0.0.1:0".parse().unwrap(), 47924).await.unwrap();
+        let (_task, bound) = serve_on(node, "127.0.0.1:0".parse().unwrap(), 47924)
+            .await
+            .unwrap();
         let found = probe(&[bound], Duration::from_millis(400)).await;
-        assert_eq!(found, [Found { address: "127.0.0.1:47924".into(), name: "Head Office".into() }]);
+        assert_eq!(
+            found,
+            [Found {
+                address: "127.0.0.1:47924".into(),
+                name: "Head Office".into()
+            }]
+        );
     }
 
     #[tokio::test]
@@ -177,16 +236,24 @@ mod tests {
                 let _ = liar.send_to(b"garbage", from).await;
             }
         });
-        assert!(probe(&[target], Duration::from_millis(300)).await.is_empty());
+        assert!(probe(&[target], Duration::from_millis(300))
+            .await
+            .is_empty());
     }
 
     #[tokio::test]
     async fn a_probe_that_is_not_ours_gets_no_answer() {
         let node = hq_node().await;
-        let (_task, bound) = serve_on(node, "127.0.0.1:0".parse().unwrap(), 47924).await.unwrap();
+        let (_task, bound) = serve_on(node, "127.0.0.1:0".parse().unwrap(), 47924)
+            .await
+            .unwrap();
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         socket.send_to(b"hello", bound).await.unwrap();
         let mut buf = [0u8; 64];
-        assert!(tokio::time::timeout(Duration::from_millis(300), socket.recv_from(&mut buf)).await.is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), socket.recv_from(&mut buf))
+                .await
+                .is_err()
+        );
     }
 }

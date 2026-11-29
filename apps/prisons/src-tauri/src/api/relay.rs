@@ -22,8 +22,16 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .get("/api/prisons/relay", Need::Perm(COURT_MANAGE), status)
         .post("/api/prisons/relay/check", Need::Perm(NODE_MANAGE), check)
         .post("/api/prisons/relay/retry", Need::Perm(NODE_MANAGE), retry)
-        .post("/api/prisons/relay/inbox/{id}/reopen", Need::Perm(NODE_MANAGE), reopen)
-        .get("/api/prisons/relay/connections", Need::Perm(NODE_MANAGE), connections)
+        .post(
+            "/api/prisons/relay/inbox/{id}/reopen",
+            Need::Perm(NODE_MANAGE),
+            reopen,
+        )
+        .get(
+            "/api/prisons/relay/connections",
+            Need::Perm(NODE_MANAGE),
+            connections,
+        )
 }
 
 fn no_licence() -> ApiError {
@@ -37,7 +45,9 @@ fn invalid(m: String) -> ApiError {
 /// What happened to a package that was just sealed, for the screen to say in words:
 /// handed to the postbox, left for the file, or the postbox refused it (the file still works).
 pub async fn deliver(node: &NodeRef, bytes: &[u8]) -> Value {
-    let Some(h) = node.relay.get() else { return json!({ "route": "fileOnly" }) };
+    let Some(h) = node.relay.get() else {
+        return json!({ "route": "fileOnly" });
+    };
     match h.dispatch(bytes, &[COURTS]).await {
         Ok(Dispatched::Queued { package_id, to }) => {
             let hub = h.clone();
@@ -52,13 +62,29 @@ pub async fn deliver(node: &NodeRef, bytes: &[u8]) -> Value {
 }
 
 /// Offers a new invitation to a court registry through the postbox.
-pub async fn send_invite(node: &NodeRef, link_id: &str, address: &str, bytes: &[u8]) -> Result<(), ApiError> {
+pub async fn send_invite(
+    node: &NodeRef,
+    link_id: &str,
+    address: &str,
+    bytes: &[u8],
+) -> Result<(), ApiError> {
     let h = node.relay.get().ok_or_else(no_licence)?;
     let address = address.trim().to_lowercase();
     h.introduce(&address).await.map_err(invalid)?;
-    pleadli_node_core::hub::bind(&node.pool, COURTS, link_id, &address).await.map_err(DomainError::from)?;
-    let id = pleadli_interchange::envelope::peek(bytes).map(|p| p.header.id).map_err(|e| invalid(e.to_string()))?;
-    h.ship(&id, &address, pleadli_interchange::pairing::KIND_INVITE, bytes).await.map_err(invalid)?;
+    pleadli_node_core::hub::bind(&node.pool, COURTS, link_id, &address)
+        .await
+        .map_err(DomainError::from)?;
+    let id = pleadli_interchange::envelope::peek(bytes)
+        .map(|p| p.header.id)
+        .map_err(|e| invalid(e.to_string()))?;
+    h.ship(
+        &id,
+        &address,
+        pleadli_interchange::pairing::KIND_INVITE,
+        bytes,
+    )
+    .await
+    .map_err(invalid)?;
     let h = h.clone();
     tokio::spawn(async move {
         let _ = h.sync().await;
@@ -67,7 +93,9 @@ pub async fn send_invite(node: &NodeRef, link_id: &str, address: &str, bytes: &[
 }
 
 async fn status(State(node): State<NodeRef>) -> Api<Status> {
-    Ok(Json(node.relay.get().ok_or_else(no_licence)?.status().await))
+    Ok(Json(
+        node.relay.get().ok_or_else(no_licence)?.status().await,
+    ))
 }
 
 async fn check(State(node): State<NodeRef>) -> Api<Status> {
@@ -96,5 +124,12 @@ async fn reopen(State(node): State<NodeRef>, Path(id): Path<String>) -> Api<Stat
 }
 
 async fn connections(State(node): State<NodeRef>) -> Api<Value> {
-    Ok(Json(node.relay.get().ok_or_else(no_licence)?.connections().await.map_err(invalid)?))
+    Ok(Json(
+        node.relay
+            .get()
+            .ok_or_else(no_licence)?
+            .connections()
+            .await
+            .map_err(invalid)?,
+    ))
 }

@@ -35,7 +35,11 @@ pub struct CreateHealthEventInput {
     pub notes: Option<String>,
 }
 
-pub async fn create_health_event(conn: &mut SqliteConnection, actor: &Actor, input: CreateHealthEventInput) -> Result<HealthEvent, sqlx::Error> {
+pub async fn create_health_event(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateHealthEventInput,
+) -> Result<HealthEvent, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO health_events (id, prisoner_id, event_type, facility_name, occurred_at, authorized_by, notes)
@@ -51,16 +55,29 @@ pub async fn create_health_event(conn: &mut SqliteConnection, actor: &Actor, inp
     .execute(&mut *conn)
     .await?;
 
-    let event = sqlx::query_as::<_, HealthEvent>("SELECT * FROM health_events WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("health.movement", "health_event", Some(&id)).after(&event)).await?;
+    let event = sqlx::query_as::<_, HealthEvent>("SELECT * FROM health_events WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("health.movement", "health_event", Some(&id)).after(&event),
+    )
+    .await?;
     Ok(event)
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<HealthEvent>, sqlx::Error> {
-    sqlx::query_as::<_, HealthEvent>("SELECT * FROM health_events WHERE prisoner_id = ? ORDER BY occurred_at DESC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<HealthEvent>, sqlx::Error> {
+    sqlx::query_as::<_, HealthEvent>(
+        "SELECT * FROM health_events WHERE prisoner_id = ? ORDER BY occurred_at DESC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -75,7 +92,10 @@ pub struct HealthEventSearchRow {
     pub occurred_at: i64,
 }
 
-pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<HealthEventSearchRow>, sqlx::Error> {
+pub async fn search(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<HealthEventSearchRow>, sqlx::Error> {
     let like = format!("%{query}%");
     sqlx::query_as::<_, HealthEventSearchRow>(
         "SELECT he.id, he.prisoner_id, p.first_name, p.last_name, he.event_type, he.facility_name, he.occurred_at

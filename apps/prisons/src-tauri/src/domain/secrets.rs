@@ -86,7 +86,13 @@ impl SecretBox {
         OsRng.fill_bytes(&mut nonce);
         let ciphertext = self
             .cipher()
-            .encrypt(&Nonce::from(nonce), Payload { msg: plain.as_bytes(), aad: purpose.as_bytes() })
+            .encrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: plain.as_bytes(),
+                    aad: purpose.as_bytes(),
+                },
+            )
             .map_err(|_| SecretError::Unreadable(purpose))?;
         let mut blob = nonce.to_vec();
         blob.extend_from_slice(&ciphertext);
@@ -109,7 +115,13 @@ impl SecretBox {
         let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| unreadable())?;
         let plain = self
             .cipher()
-            .decrypt(&Nonce::from(nonce), Payload { msg: ciphertext, aad: purpose.as_bytes() })
+            .decrypt(
+                &Nonce::from(nonce),
+                Payload {
+                    msg: ciphertext,
+                    aad: purpose.as_bytes(),
+                },
+            )
             .map_err(|_| unreadable())?;
         String::from_utf8(plain).map_err(|_| unreadable())
     }
@@ -154,7 +166,9 @@ fn load_or_create_key(dir: &Path) -> Result<[u8; 32], SecretError> {
         let bytes = std::fs::read(path).map_err(bad)?;
         // A file of the wrong size is never replaced: doing so would orphan
         // every credential sealed under the old one.
-        bytes.try_into().map_err(|_| SecretError::KeyFile("it is not 32 bytes".into()))
+        bytes
+            .try_into()
+            .map_err(|_| SecretError::KeyFile("it is not 32 bytes".into()))
     };
     if path.exists() {
         return read(&path);
@@ -171,7 +185,9 @@ fn load_or_create_key(dir: &Path) -> Result<[u8; 32], SecretError> {
     }
     match options.open(&path) {
         Ok(mut file) => {
-            file.write_all(&key).and_then(|_| file.sync_all()).map_err(bad)?;
+            file.write_all(&key)
+                .and_then(|_| file.sync_all())
+                .map_err(bad)?;
             Ok(key)
         }
         // Another start won the race to create it: use theirs.
@@ -187,11 +203,12 @@ fn load_or_create_key(dir: &Path) -> Result<[u8; 32], SecretError> {
 pub async fn seal_existing(pool: &SqlitePool) -> Result<usize, sqlx::Error> {
     let mut sealed = 0;
     for (table, column, purpose) in SECRET_COLUMNS {
-        let present: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?")
-            .bind(table)
-            .bind(column)
-            .fetch_one(pool)
-            .await?;
+        let present: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?")
+                .bind(table)
+                .bind(column)
+                .fetch_one(pool)
+                .await?;
         if present == 0 {
             continue;
         }
@@ -203,7 +220,13 @@ pub async fn seal_existing(pool: &SqlitePool) -> Result<usize, sqlx::Error> {
         .await?;
         for (id, plain) in rows {
             let stored = seal(purpose, &plain)?;
-            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET {column} = ? WHERE id = ?"))).bind(stored).bind(id).execute(pool).await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET {column} = ? WHERE id = ?"
+            )))
+            .bind(stored)
+            .bind(id)
+            .execute(pool)
+            .await?;
             sealed += 1;
         }
     }
@@ -211,7 +234,9 @@ pub async fn seal_existing(pool: &SqlitePool) -> Result<usize, sqlx::Error> {
         // The old plaintext survives in freed pages and the WAL until they are
         // rewritten, so rewrite them once, now.
         let _ = sqlx::query("VACUUM").execute(pool).await;
-        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(pool).await;
+        let _ = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
+            .execute(pool)
+            .await;
     }
     Ok(sealed)
 }
@@ -236,7 +261,10 @@ mod tests {
     #[test]
     fn sealing_twice_gives_different_ciphertext() {
         let b = boxed(1);
-        assert_ne!(b.seal(DEVICE_TOKEN, "same").unwrap(), b.seal(DEVICE_TOKEN, "same").unwrap());
+        assert_ne!(
+            b.seal(DEVICE_TOKEN, "same").unwrap(),
+            b.seal(DEVICE_TOKEN, "same").unwrap()
+        );
     }
 
     #[test]
@@ -253,18 +281,31 @@ mod tests {
 
         let mut blob = B64.decode(sealed.strip_prefix(PREFIX).unwrap()).unwrap();
         *blob.last_mut().unwrap() ^= 1;
-        assert!(boxed(1).open(DEVICE_TOKEN, &format!("{PREFIX}{}", B64.encode(blob))).is_err());
-        assert!(boxed(1).open(DEVICE_TOKEN, &format!("{PREFIX}not base64!")).is_err());
-        assert!(boxed(1).open(DEVICE_TOKEN, &format!("{PREFIX}{}", B64.encode([0u8; 4]))).is_err());
+        assert!(boxed(1)
+            .open(DEVICE_TOKEN, &format!("{PREFIX}{}", B64.encode(blob)))
+            .is_err());
+        assert!(boxed(1)
+            .open(DEVICE_TOKEN, &format!("{PREFIX}not base64!"))
+            .is_err());
+        assert!(boxed(1)
+            .open(DEVICE_TOKEN, &format!("{PREFIX}{}", B64.encode([0u8; 4])))
+            .is_err());
     }
 
     #[test]
     fn a_legacy_plaintext_value_is_passed_through() {
-        assert_eq!(boxed(1).open(TUNNEL_RUN_TOKEN, "old-plain").unwrap(), "old-plain");
+        assert_eq!(
+            boxed(1).open(TUNNEL_RUN_TOKEN, "old-plain").unwrap(),
+            "old-plain"
+        );
     }
 
     async fn migrated_pool() -> SqlitePool {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -279,10 +320,19 @@ mod tests {
         sqlx::query("UPDATE peer_sync_config SET hq_hostname = 'https://hq.example.org', facility_id = 'fac-1', sync_token = 'plain-sync' WHERE id = 'default'").execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO cloudflare_config (id, api_token, account_id, domain, station_name) VALUES ('default', 'plain-cf', 'acct', 'example.org', 'hq')").execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO cloudflare_tunnel_state (id, tunnel_id, hostname, run_token) VALUES ('default', 't', 'h', 'plain-run')").execute(&pool).await.unwrap();
-        sqlx::query("UPDATE node_config SET remote_device_token = 'plain-device' WHERE id = 'default'").execute(&pool).await.unwrap();
+        sqlx::query(
+            "UPDATE node_config SET remote_device_token = 'plain-device' WHERE id = 'default'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
 
         assert_eq!(seal_existing(&pool).await.unwrap(), 4);
-        assert_eq!(seal_existing(&pool).await.unwrap(), 0, "running it again must not seal twice");
+        assert_eq!(
+            seal_existing(&pool).await.unwrap(),
+            0,
+            "running it again must not seal twice"
+        );
 
         for sql in [
             "SELECT sync_token FROM peer_sync_config",
@@ -291,36 +341,74 @@ mod tests {
             "SELECT remote_device_token FROM node_config",
         ] {
             let value = stored(&pool, sql).await;
-            assert!(value.starts_with(PREFIX), "{sql} is still readable: {value}");
+            assert!(
+                value.starts_with(PREFIX),
+                "{sql} is still readable: {value}"
+            );
             assert!(!value.contains("plain-"));
         }
 
         // The rest of the app still gets the original values.
-        assert_eq!(crate::domain::facilities::get_peer_sync_context(&pool).await.unwrap().unwrap().sync_token, "plain-sync");
-        assert_eq!(crate::domain::cloudflare_tunnel::get_run_token(&pool).await.unwrap().as_deref(), Some("plain-run"));
-        assert_eq!(crate::domain::nodeconfig::get(&pool).await.unwrap().remote_device_token.as_deref(), Some("plain-device"));
+        assert_eq!(
+            crate::domain::facilities::get_peer_sync_context(&pool)
+                .await
+                .unwrap()
+                .unwrap()
+                .sync_token,
+            "plain-sync"
+        );
+        assert_eq!(
+            crate::domain::cloudflare_tunnel::get_run_token(&pool)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("plain-run")
+        );
+        assert_eq!(
+            crate::domain::nodeconfig::get(&pool)
+                .await
+                .unwrap()
+                .remote_device_token
+                .as_deref(),
+            Some("plain-device")
+        );
     }
 
     #[tokio::test]
     async fn a_credential_that_cannot_be_opened_is_an_error_not_a_blank() {
         let pool = migrated_pool().await;
-        let foreign = boxed(9).seal(PEER_SYNC_TOKEN, "from-another-machine").unwrap();
+        let foreign = boxed(9)
+            .seal(PEER_SYNC_TOKEN, "from-another-machine")
+            .unwrap();
         sqlx::query("UPDATE peer_sync_config SET hq_hostname = 'https://hq.example.org', facility_id = 'fac-1', sync_token = ? WHERE id = 'default'").bind(foreign).execute(&pool).await.unwrap();
-        assert!(crate::domain::facilities::get_peer_sync_context(&pool).await.is_err());
+        assert!(crate::domain::facilities::get_peer_sync_context(&pool)
+            .await
+            .is_err());
     }
 
     #[test]
     fn the_key_file_is_created_once_private_and_reused() {
-        let dir = std::env::temp_dir().join(format!("pleadli-secrets-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-secrets-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let first = load_or_create_key(&dir).unwrap();
         assert_eq!(load_or_create_key(&dir).unwrap(), first);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(dir.join(KEY_FILE)).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                std::fs::metadata(dir.join(KEY_FILE))
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
         }
         std::fs::write(dir.join(KEY_FILE), b"short").unwrap();
-        assert!(load_or_create_key(&dir).is_err(), "a damaged key file must not be replaced");
+        assert!(
+            load_or_create_key(&dir).is_err(),
+            "a damaged key file must not be replaced"
+        );
     }
 }

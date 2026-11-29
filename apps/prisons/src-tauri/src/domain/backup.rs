@@ -106,7 +106,10 @@ pub async fn get_config(pool: &SqlitePool, data_dir: &Path) -> Result<BackupConf
     )
     .fetch_one(pool)
     .await?;
-    let key: Option<String> = sqlx::query_scalar("SELECT backup_key FROM node_config WHERE id = 'default'").fetch_one(pool).await?;
+    let key: Option<String> =
+        sqlx::query_scalar("SELECT backup_key FROM node_config WHERE id = 'default'")
+            .fetch_one(pool)
+            .await?;
     config.configured = key.is_some();
     config.effective_dir = config
         .backup_dir
@@ -131,7 +134,9 @@ pub struct SaveBackupConfigInput {
 
 fn derive_key(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], BackupError> {
     let mut key = [0u8; 32];
-    Argon2::default().hash_password_into(passphrase.as_bytes(), salt, &mut key).map_err(|_| BackupError::Unreadable)?;
+    Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), salt, &mut key)
+        .map_err(|_| BackupError::Unreadable)?;
     Ok(key)
 }
 
@@ -143,7 +148,10 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     if text.len() % 2 != 0 {
         return None;
     }
-    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok())
+        .collect()
 }
 
 pub async fn save_config(
@@ -153,7 +161,10 @@ pub async fn save_config(
 ) -> Result<(), BackupError> {
     let interval = input.interval_hours.clamp(1, 24 * 30);
     let retention = input.retention.clamp(1, 365);
-    let dir = input.backup_dir.map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+    let dir = input
+        .backup_dir
+        .map(|d| d.trim().to_string())
+        .filter(|d| !d.is_empty());
 
     sqlx::query("UPDATE node_config SET backup_dir = ?, backup_interval_hours = ?, backup_retention = ? WHERE id = 'default'")
         .bind(&dir)
@@ -177,7 +188,10 @@ pub async fn save_config(
             .await?;
         passphrase_changed = true;
     } else {
-        let key: Option<String> = sqlx::query_scalar("SELECT backup_key FROM node_config WHERE id = 'default'").fetch_one(&mut *conn).await?;
+        let key: Option<String> =
+            sqlx::query_scalar("SELECT backup_key FROM node_config WHERE id = 'default'")
+                .fetch_one(&mut *conn)
+                .await?;
         if key.is_none() {
             return Err(BackupError::NotConfigured);
         }
@@ -187,12 +201,14 @@ pub async fn save_config(
     audit::record(
         conn,
         actor,
-        AuditEntry::new("system.backup_configured", "node_config", Some("default")).after(&serde_json::json!({
-            "backupDir": dir,
-            "intervalHours": interval,
-            "retention": retention,
-            "passphraseChanged": passphrase_changed,
-        })),
+        AuditEntry::new("system.backup_configured", "node_config", Some("default")).after(
+            &serde_json::json!({
+                "backupDir": dir,
+                "intervalHours": interval,
+                "retention": retention,
+                "passphraseChanged": passphrase_changed,
+            }),
+        ),
     )
     .await?;
     Ok(())
@@ -216,17 +232,24 @@ impl<W: Write> ChunkWriter<W> {
         inner.write_all(salt)?;
         inner.write_all(&nonce)?;
         let cipher = ChaCha20Poly1305::new(key.into());
-        Ok(ChunkWriter { inner, enc: Some(EncryptorBE32::from_aead(cipher, &nonce.into())), buf: Vec::with_capacity(CHUNK * 2) })
+        Ok(ChunkWriter {
+            inner,
+            enc: Some(EncryptorBE32::from_aead(cipher, &nonce.into())),
+            buf: Vec::with_capacity(CHUNK * 2),
+        })
     }
 
     fn frame(&mut self, ciphertext: &[u8]) -> io::Result<()> {
-        self.inner.write_all(&(ciphertext.len() as u32).to_be_bytes())?;
+        self.inner
+            .write_all(&(ciphertext.len() as u32).to_be_bytes())?;
         self.inner.write_all(ciphertext)
     }
 
     fn finish(mut self) -> io::Result<W> {
         let enc = self.enc.take().expect("finish once");
-        let last = enc.encrypt_last(&self.buf[..]).map_err(|_| io::Error::other("encryption failed"))?;
+        let last = enc
+            .encrypt_last(&self.buf[..])
+            .map_err(|_| io::Error::other("encryption failed"))?;
         self.frame(&last)?;
         self.inner.flush()?;
         Ok(self.inner)
@@ -240,7 +263,12 @@ impl<W: Write> Write for ChunkWriter<W> {
         // "last" one, however the input divides into chunks.
         while self.buf.len() > CHUNK {
             let chunk: Vec<u8> = self.buf.drain(..CHUNK).collect();
-            let ct = self.enc.as_mut().expect("not finished").encrypt_next(&chunk[..]).map_err(|_| io::Error::other("encryption failed"))?;
+            let ct = self
+                .enc
+                .as_mut()
+                .expect("not finished")
+                .encrypt_next(&chunk[..])
+                .map_err(|_| io::Error::other("encryption failed"))?;
             self.frame(&ct)?;
         }
         Ok(data.len())
@@ -280,34 +308,68 @@ impl<R: Read> ChunkReader<R> {
     /// caller can derive the key before constructing the reader.
     fn read_header(inner: &mut R) -> Result<([u8; SALT_LEN], [u8; STREAM_NONCE_LEN]), BackupError> {
         let mut magic = [0u8; MAGIC.len()];
-        inner.read_exact(&mut magic).map_err(|_| BackupError::Unreadable)?;
+        inner
+            .read_exact(&mut magic)
+            .map_err(|_| BackupError::Unreadable)?;
         if &magic != MAGIC {
             return Err(BackupError::Unreadable);
         }
         let mut salt = [0u8; SALT_LEN];
         let mut nonce = [0u8; STREAM_NONCE_LEN];
-        inner.read_exact(&mut salt).map_err(|_| BackupError::Unreadable)?;
-        inner.read_exact(&mut nonce).map_err(|_| BackupError::Unreadable)?;
+        inner
+            .read_exact(&mut salt)
+            .map_err(|_| BackupError::Unreadable)?;
+        inner
+            .read_exact(&mut nonce)
+            .map_err(|_| BackupError::Unreadable)?;
         Ok((salt, nonce))
     }
 
-    fn new(mut inner: R, key: &[u8; 32], nonce: [u8; STREAM_NONCE_LEN]) -> Result<Self, BackupError> {
+    fn new(
+        mut inner: R,
+        key: &[u8; 32],
+        nonce: [u8; STREAM_NONCE_LEN],
+    ) -> Result<Self, BackupError> {
         let pending = read_frame(&mut inner).map_err(|_| BackupError::Unreadable)?;
         let cipher = ChaCha20Poly1305::new(key.into());
-        Ok(ChunkReader { inner, dec: Some(DecryptorBE32::from_aead(cipher, &nonce.into())), pending, plain: Vec::new(), pos: 0 })
+        Ok(ChunkReader {
+            inner,
+            dec: Some(DecryptorBE32::from_aead(cipher, &nonce.into())),
+            pending,
+            plain: Vec::new(),
+            pos: 0,
+        })
     }
 
     fn fill(&mut self) -> io::Result<bool> {
-        let Some(current) = self.pending.take() else { return Ok(false) };
-        let ahead = read_frame(&mut self.inner).map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "unreadable backup"))?;
-        let bad = || io::Error::new(io::ErrorKind::InvalidData, "wrong passphrase or damaged backup");
+        let Some(current) = self.pending.take() else {
+            return Ok(false);
+        };
+        let ahead = read_frame(&mut self.inner)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "unreadable backup"))?;
+        let bad = || {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "wrong passphrase or damaged backup",
+            )
+        };
         self.plain = match ahead {
             Some(next) => {
-                let plain = self.dec.as_mut().ok_or_else(bad)?.decrypt_next(&current[..]).map_err(|_| bad())?;
+                let plain = self
+                    .dec
+                    .as_mut()
+                    .ok_or_else(bad)?
+                    .decrypt_next(&current[..])
+                    .map_err(|_| bad())?;
                 self.pending = Some(next);
                 plain
             }
-            None => self.dec.take().ok_or_else(bad)?.decrypt_last(&current[..]).map_err(|_| bad())?,
+            None => self
+                .dec
+                .take()
+                .ok_or_else(bad)?
+                .decrypt_last(&current[..])
+                .map_err(|_| bad())?,
         };
         self.pos = 0;
         Ok(true)
@@ -389,14 +451,22 @@ fn walk_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-fn write_entry<W: Write>(out: &mut W, name: &str, source: &mut impl Read, size: u64) -> io::Result<()> {
+fn write_entry<W: Write>(
+    out: &mut W,
+    name: &str,
+    source: &mut impl Read,
+    size: u64,
+) -> io::Result<()> {
     let name_bytes = name.as_bytes();
     out.write_all(&(name_bytes.len() as u16).to_be_bytes())?;
     out.write_all(name_bytes)?;
     out.write_all(&size.to_be_bytes())?;
     let copied = io::copy(&mut source.take(size), out)?;
     if copied != size {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "file changed while backing up"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "file changed while backing up",
+        ));
     }
     Ok(())
 }
@@ -440,12 +510,27 @@ async fn export_plain(sealed: &Path, plain: &Path) -> Result<(), BackupError> {
         return Ok(());
     }
     let _ = fs::remove_file(plain);
-    let mut conn = SqliteConnection::connect_with(&crate::db::keyed_options(sealed, super::keys::current())).await?;
-    let version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&mut conn).await?;
-    sqlx::query("ATTACH DATABASE ?1 AS plain KEY ''").bind(plain.to_string_lossy().to_string()).execute(&mut conn).await?;
-    sqlx::query("SELECT sqlcipher_export('plain')").execute(&mut conn).await?;
-    sqlx::query(sqlx::AssertSqlSafe(format!("PRAGMA plain.user_version = {version}"))).execute(&mut conn).await?;
-    sqlx::query("DETACH DATABASE plain").execute(&mut conn).await?;
+    let mut conn =
+        SqliteConnection::connect_with(&crate::db::keyed_options(sealed, super::keys::current()))
+            .await?;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut conn)
+        .await?;
+    sqlx::query("ATTACH DATABASE ?1 AS plain KEY ''")
+        .bind(plain.to_string_lossy().to_string())
+        .execute(&mut conn)
+        .await?;
+    sqlx::query("SELECT sqlcipher_export('plain')")
+        .execute(&mut conn)
+        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "PRAGMA plain.user_version = {version}"
+    )))
+    .execute(&mut conn)
+    .await?;
+    sqlx::query("DETACH DATABASE plain")
+        .execute(&mut conn)
+        .await?;
     conn.close().await?;
     Ok(())
 }
@@ -460,36 +545,48 @@ fn write_archive(
     schema_version: i64,
     chain: &audit::ChainStatus,
 ) -> Result<u64, BackupError> {
-        let mut manifest_files = Vec::with_capacity(files.len());
-        for (name, path) in files {
-            let (sha256, size) = sha256_file(path)?;
-            manifest_files.push(ManifestFile { path: name.clone(), size, sha256 });
-        }
-        let manifest = Manifest {
-            format: 1,
-            app_version: env!("CARGO_PKG_VERSION").to_string(),
-            created_at,
-            schema_version,
-            audit_entries: chain.checked,
-            audit_head: chain.head_hash.clone(),
-            files: manifest_files,
-        };
-        let manifest_bytes = serde_json::to_vec(&manifest).map_err(|e| BackupError::Io(io::Error::other(e)))?;
+    let mut manifest_files = Vec::with_capacity(files.len());
+    for (name, path) in files {
+        let (sha256, size) = sha256_file(path)?;
+        manifest_files.push(ManifestFile {
+            path: name.clone(),
+            size,
+            sha256,
+        });
+    }
+    let manifest = Manifest {
+        format: 1,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        created_at,
+        schema_version,
+        audit_entries: chain.checked,
+        audit_head: chain.head_hash.clone(),
+        files: manifest_files,
+    };
+    let manifest_bytes =
+        serde_json::to_vec(&manifest).map_err(|e| BackupError::Io(io::Error::other(e)))?;
 
-        let file = File::create(partial)?;
-        let mut writer = ChunkWriter::new(BufWriter::new(file), key, salt)?;
-        write_entry(&mut writer, "manifest.json", &mut &manifest_bytes[..], manifest_bytes.len() as u64)?;
-        for ((name, path), listed) in files.iter().zip(&manifest.files) {
-            let mut source = File::open(path)?;
-            write_entry(&mut writer, name, &mut source, listed.size)?;
-        }
-        // End-of-archive marker: a zero-length name.
-        writer.write_all(&0u16.to_be_bytes())?;
-        let mut inner = writer.finish()?;
-        inner.flush()?;
-        let file = inner.into_inner().map_err(|e| BackupError::Io(e.into_error()))?;
-        file.sync_all()?;
-        Ok(fs::metadata(partial)?.len())
+    let file = File::create(partial)?;
+    let mut writer = ChunkWriter::new(BufWriter::new(file), key, salt)?;
+    write_entry(
+        &mut writer,
+        "manifest.json",
+        &mut &manifest_bytes[..],
+        manifest_bytes.len() as u64,
+    )?;
+    for ((name, path), listed) in files.iter().zip(&manifest.files) {
+        let mut source = File::open(path)?;
+        write_entry(&mut writer, name, &mut source, listed.size)?;
+    }
+    // End-of-archive marker: a zero-length name.
+    writer.write_all(&0u16.to_be_bytes())?;
+    let mut inner = writer.finish()?;
+    inner.flush()?;
+    let file = inner
+        .into_inner()
+        .map_err(|e| BackupError::Io(e.into_error()))?;
+    file.sync_all()?;
+    Ok(fs::metadata(partial)?.len())
 }
 
 /// Snapshots the database and writes one encrypted backup file into `dir`.
@@ -501,10 +598,18 @@ pub async fn create_backup(
     dir: &Path,
 ) -> Result<BackupInfo, BackupError> {
     let (salt_hex, key_hex): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT backup_salt, backup_key FROM node_config WHERE id = 'default'").fetch_one(pool).await?;
-    let (Some(salt_hex), Some(key_hex)) = (salt_hex, key_hex) else { return Err(BackupError::NotConfigured) };
-    let salt: [u8; SALT_LEN] = unhex(&salt_hex).and_then(|v| v.try_into().ok()).ok_or(BackupError::NotConfigured)?;
-    let key: [u8; 32] = unhex(&key_hex).and_then(|v| v.try_into().ok()).ok_or(BackupError::NotConfigured)?;
+        sqlx::query_as("SELECT backup_salt, backup_key FROM node_config WHERE id = 'default'")
+            .fetch_one(pool)
+            .await?;
+    let (Some(salt_hex), Some(key_hex)) = (salt_hex, key_hex) else {
+        return Err(BackupError::NotConfigured);
+    };
+    let salt: [u8; SALT_LEN] = unhex(&salt_hex)
+        .and_then(|v| v.try_into().ok())
+        .ok_or(BackupError::NotConfigured)?;
+    let key: [u8; 32] = unhex(&key_hex)
+        .and_then(|v| v.try_into().ok())
+        .ok_or(BackupError::NotConfigured)?;
 
     let tmp_dir = data_dir.join("backup-tmp");
     fs::create_dir_all(&tmp_dir)?;
@@ -514,16 +619,25 @@ pub async fn create_backup(
     // `VACUUM INTO` is consistent while the node serves requests, and writes the
     // copy under the same key. The archive needs a portable, plain one.
     let sealed_snapshot = tmp_dir.join(format!("db-{}.sealed", uuid::Uuid::new_v4()));
-    sqlx::query("VACUUM INTO ?1").bind(sealed_snapshot.to_string_lossy().to_string()).execute(pool).await?;
+    sqlx::query("VACUUM INTO ?1")
+        .bind(sealed_snapshot.to_string_lossy().to_string())
+        .execute(pool)
+        .await?;
     let exported = export_plain(&sealed_snapshot, &snapshot).await;
     let _ = crate::domain::vault::shred_file(&sealed_snapshot);
     exported?;
 
-    let schema_version: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations").fetch_one(pool).await?;
+    let schema_version: i64 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations")
+            .fetch_one(pool)
+            .await?;
     let chain = audit::verify_chain(pool).await?;
     let created_at = now_ms();
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
-    let file_name = format!("{FILE_PREFIX}{stamp}-{}{FILE_SUFFIX}", &uuid::Uuid::new_v4().to_string()[..8]);
+    let file_name = format!(
+        "{FILE_PREFIX}{stamp}-{}{FILE_SUFFIX}",
+        &uuid::Uuid::new_v4().to_string()[..8]
+    );
     let final_path = dir.join(&file_name);
     let partial_path = dir.join(format!("{file_name}.partial"));
 
@@ -533,11 +647,14 @@ pub async fn create_backup(
 
     let scratch_dir = tmp_dir.clone();
     let outcome = tokio::task::spawn_blocking(move || -> Result<u64, BackupError> {
-        let mut files: Vec<(String, PathBuf)> = vec![("db.sqlite".to_string(), snapshot_for_task.clone())];
+        let mut files: Vec<(String, PathBuf)> =
+            vec![("db.sqlite".to_string(), snapshot_for_task.clone())];
         let mut plain_copies: Vec<PathBuf> = Vec::new();
         let listed = (|| -> Result<(), BackupError> {
             for path in walk_files(&vault_root)? {
-                let relative = path.strip_prefix(&vault_root).map_err(|_| BackupError::Unreadable)?;
+                let relative = path
+                    .strip_prefix(&vault_root)
+                    .map_err(|_| BackupError::Unreadable)?;
                 let name = relative.to_string_lossy().replace('\\', "/");
                 if name.ends_with(".partial") {
                     continue;
@@ -545,8 +662,18 @@ pub async fn create_backup(
                 match name.strip_suffix(".enc") {
                     // A sealed document goes into the archive as its plain bytes.
                     Some(plain_name) => {
-                        let id = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.split('.').next()).unwrap_or_default().to_string();
-                        let bytes = crate::domain::vault::open_bytes(&id, &fs::read(&path)?).map_err(|_| BackupError::Inconsistent(format!("{name} could not be opened from the vault")))?;
+                        let id = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .and_then(|n| n.split('.').next())
+                            .unwrap_or_default()
+                            .to_string();
+                        let bytes = crate::domain::vault::open_bytes(&id, &fs::read(&path)?)
+                            .map_err(|_| {
+                                BackupError::Inconsistent(format!(
+                                    "{name} could not be opened from the vault"
+                                ))
+                            })?;
                         let copy = scratch_dir.join(format!("vault-{}", uuid::Uuid::new_v4()));
                         fs::write(&copy, bytes)?;
                         plain_copies.push(copy.clone());
@@ -564,7 +691,15 @@ pub async fn create_backup(
             }
             return Err(e);
         }
-        let result = write_archive(&files, &partial_for_task, &key, &salt, created_at, schema_version, &chain);
+        let result = write_archive(
+            &files,
+            &partial_for_task,
+            &key,
+            &salt,
+            created_at,
+            schema_version,
+            &chain,
+        );
         for copy in &plain_copies {
             let _ = crate::domain::vault::shred_file(copy);
         }
@@ -583,7 +718,12 @@ pub async fn create_backup(
     };
     fs::rename(&partial_path, &final_path)?;
 
-    Ok(BackupInfo { file_name, path: final_path.to_string_lossy().to_string(), size_bytes: size, created_at })
+    Ok(BackupInfo {
+        file_name,
+        path: final_path.to_string_lossy().to_string(),
+        size_bytes: size,
+        created_at,
+    })
 }
 
 pub fn list_backups(dir: &Path) -> io::Result<Vec<BackupInfo>> {
@@ -604,7 +744,12 @@ pub fn list_backups(dir: &Path) -> io::Result<Vec<BackupInfo>> {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
-        backups.push(BackupInfo { file_name: name, path: entry.path().to_string_lossy().to_string(), size_bytes: meta.len(), created_at: modified });
+        backups.push(BackupInfo {
+            file_name: name,
+            path: entry.path().to_string_lossy().to_string(),
+            size_bytes: meta.len(),
+            created_at: modified,
+        });
     }
     backups.sort_by(|a, b| b.created_at.cmp(&a.created_at));
     Ok(backups)
@@ -649,16 +794,23 @@ fn unpack(path: &Path, passphrase: &str, target: &Path) -> Result<Manifest, Back
 
     loop {
         let mut len = [0u8; 2];
-        stream.read_exact(&mut len).map_err(|_| BackupError::Unreadable)?;
+        stream
+            .read_exact(&mut len)
+            .map_err(|_| BackupError::Unreadable)?;
         let name_len = u16::from_be_bytes(len) as usize;
         if name_len == 0 {
             break;
         }
         let mut name = vec![0u8; name_len];
-        stream.read_exact(&mut name).map_err(|_| BackupError::Unreadable)?;
-        let name = String::from_utf8(name).map_err(|_| BackupError::Inconsistent("a file name is not text".into()))?;
+        stream
+            .read_exact(&mut name)
+            .map_err(|_| BackupError::Unreadable)?;
+        let name = String::from_utf8(name)
+            .map_err(|_| BackupError::Inconsistent("a file name is not text".into()))?;
         let mut size = [0u8; 8];
-        stream.read_exact(&mut size).map_err(|_| BackupError::Unreadable)?;
+        stream
+            .read_exact(&mut size)
+            .map_err(|_| BackupError::Unreadable)?;
         let size = u64::from_be_bytes(size);
 
         if name == "manifest.json" {
@@ -666,20 +818,30 @@ fn unpack(path: &Path, passphrase: &str, target: &Path) -> Result<Manifest, Back
                 return Err(BackupError::Inconsistent("manifest is too large".into()));
             }
             let mut bytes = vec![0u8; size as usize];
-            stream.read_exact(&mut bytes).map_err(|_| BackupError::Unreadable)?;
-            manifest = Some(serde_json::from_slice(&bytes).map_err(|_| BackupError::Inconsistent("manifest is unreadable".into()))?);
+            stream
+                .read_exact(&mut bytes)
+                .map_err(|_| BackupError::Unreadable)?;
+            manifest = Some(
+                serde_json::from_slice(&bytes)
+                    .map_err(|_| BackupError::Inconsistent("manifest is unreadable".into()))?,
+            );
             continue;
         }
 
-        let manifest = manifest.as_ref().ok_or_else(|| BackupError::Inconsistent("manifest missing".into()))?;
+        let manifest = manifest
+            .as_ref()
+            .ok_or_else(|| BackupError::Inconsistent("manifest missing".into()))?;
         let listed = manifest
             .files
             .iter()
             .find(|f| f.path == name)
             .ok_or_else(|| BackupError::Inconsistent(format!("{name} is not in the manifest")))?;
-        let relative = safe_relative(&name).ok_or_else(|| BackupError::Inconsistent(format!("unsafe path {name}")))?;
+        let relative = safe_relative(&name)
+            .ok_or_else(|| BackupError::Inconsistent(format!("unsafe path {name}")))?;
         if size != listed.size {
-            return Err(BackupError::Inconsistent(format!("{name} has the wrong size")));
+            return Err(BackupError::Inconsistent(format!(
+                "{name} has the wrong size"
+            )));
         }
 
         let destination = target.join(relative);
@@ -692,14 +854,18 @@ fn unpack(path: &Path, passphrase: &str, target: &Path) -> Result<Manifest, Back
         let mut buf = vec![0u8; 256 * 1024];
         while remaining > 0 {
             let want = buf.len().min(remaining as usize);
-            stream.read_exact(&mut buf[..want]).map_err(|_| BackupError::Unreadable)?;
+            stream
+                .read_exact(&mut buf[..want])
+                .map_err(|_| BackupError::Unreadable)?;
             hasher.update(&buf[..want]);
             out.write_all(&buf[..want])?;
             remaining -= want as u64;
         }
         out.flush()?;
         if hex(&hasher.finalize()) != listed.sha256 {
-            return Err(BackupError::Inconsistent(format!("{name} does not match its checksum")));
+            return Err(BackupError::Inconsistent(format!(
+                "{name} does not match its checksum"
+            )));
         }
         seen.insert(name);
     }
@@ -707,7 +873,10 @@ fn unpack(path: &Path, passphrase: &str, target: &Path) -> Result<Manifest, Back
     let manifest = manifest.ok_or_else(|| BackupError::Inconsistent("manifest missing".into()))?;
     for listed in &manifest.files {
         if !seen.contains(&listed.path) {
-            return Err(BackupError::Inconsistent(format!("{} is missing from the archive", listed.path)));
+            return Err(BackupError::Inconsistent(format!(
+                "{} is missing from the archive",
+                listed.path
+            )));
         }
     }
     if !seen.contains("db.sqlite") {
@@ -718,9 +887,13 @@ fn unpack(path: &Path, passphrase: &str, target: &Path) -> Result<Manifest, Back
 
 async fn quick_check(db_file: &Path) -> Result<bool, sqlx::Error> {
     use sqlx::Connection;
-    let options = sqlx::sqlite::SqliteConnectOptions::new().filename(db_file).read_only(true);
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(db_file)
+        .read_only(true);
     let mut conn = SqliteConnection::connect_with(&options).await?;
-    let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check").fetch_all(&mut conn).await?;
+    let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
+        .fetch_all(&mut conn)
+        .await?;
     conn.close().await?;
     Ok(rows.len() == 1 && rows[0] == "ok")
 }
@@ -747,14 +920,22 @@ fn scratch(data_dir: &Path, name: &str) -> io::Result<PathBuf> {
 
 /// Proves a backup can be restored, without changing anything: decrypts it
 /// completely, checks every checksum, and integrity-checks the database inside.
-pub async fn verify_backup(data_dir: &Path, path: &Path, passphrase: &str) -> Result<BackupSummary, BackupError> {
+pub async fn verify_backup(
+    data_dir: &Path,
+    path: &Path,
+    passphrase: &str,
+) -> Result<BackupSummary, BackupError> {
     let dir = scratch(data_dir, "backup-verify")?;
     let (p, pass, d) = (path.to_path_buf(), passphrase.to_string(), dir.clone());
-    let manifest = tokio::task::spawn_blocking(move || unpack(&p, &pass, &d)).await.map_err(|e| BackupError::Io(io::Error::other(e)))?;
+    let manifest = tokio::task::spawn_blocking(move || unpack(&p, &pass, &d))
+        .await
+        .map_err(|e| BackupError::Io(io::Error::other(e)))?;
     let result = match manifest {
         Ok(manifest) => {
             if !quick_check(&dir.join("db.sqlite")).await.unwrap_or(false) {
-                Err(BackupError::Inconsistent("the database inside failed its integrity check".into()))
+                Err(BackupError::Inconsistent(
+                    "the database inside failed its integrity check".into(),
+                ))
             } else {
                 Ok(BackupSummary {
                     created_at: manifest.created_at,
@@ -784,10 +965,16 @@ const STAGING_DIR: &str = "restore-staging";
 /// Unpacks and verifies a backup and marks it to be applied at the next start.
 /// The running database is not touched: replacing a live SQLite file under an
 /// open pool is how data gets lost, so the swap happens before the pool opens.
-pub async fn stage_restore(data_dir: &Path, path: &Path, passphrase: &str) -> Result<BackupSummary, BackupError> {
+pub async fn stage_restore(
+    data_dir: &Path,
+    path: &Path,
+    passphrase: &str,
+) -> Result<BackupSummary, BackupError> {
     let staging = scratch(data_dir, STAGING_DIR)?;
     let (p, pass, d) = (path.to_path_buf(), passphrase.to_string(), staging.clone());
-    let manifest = tokio::task::spawn_blocking(move || unpack(&p, &pass, &d)).await.map_err(|e| BackupError::Io(io::Error::other(e)))?;
+    let manifest = tokio::task::spawn_blocking(move || unpack(&p, &pass, &d))
+        .await
+        .map_err(|e| BackupError::Io(io::Error::other(e)))?;
     let manifest = match manifest {
         Ok(m) => m,
         Err(e) => {
@@ -795,12 +982,23 @@ pub async fn stage_restore(data_dir: &Path, path: &Path, passphrase: &str) -> Re
             return Err(e);
         }
     };
-    if !quick_check(&staging.join("db.sqlite")).await.unwrap_or(false) {
+    if !quick_check(&staging.join("db.sqlite"))
+        .await
+        .unwrap_or(false)
+    {
         shred_dir(&staging);
-        return Err(BackupError::Inconsistent("the database inside failed its integrity check".into()));
+        return Err(BackupError::Inconsistent(
+            "the database inside failed its integrity check".into(),
+        ));
     }
-    let pending = PendingRestore { source: path.to_string_lossy().to_string(), staged_at: now_ms() };
-    fs::write(data_dir.join(PENDING_FILE), serde_json::to_vec(&pending).map_err(|e| BackupError::Io(io::Error::other(e)))?)?;
+    let pending = PendingRestore {
+        source: path.to_string_lossy().to_string(),
+        staged_at: now_ms(),
+    };
+    fs::write(
+        data_dir.join(PENDING_FILE),
+        serde_json::to_vec(&pending).map_err(|e| BackupError::Io(io::Error::other(e)))?,
+    )?;
     Ok(BackupSummary {
         created_at: manifest.created_at,
         app_version: manifest.app_version,
@@ -830,12 +1028,17 @@ fn move_aside(from: &Path, into: &Path) -> io::Result<()> {
 /// moves the current database (and its WAL files) aside, puts the restored one
 /// in its place, and unpacks the restored documents into `incoming` as plaintext
 /// for `vault::adopt` to seal under this machine's key. Nothing is deleted.
-pub fn apply_pending_restore(data_dir: &Path, db_path: &Path, incoming: &Path) -> io::Result<Option<RestoreApplied>> {
+pub fn apply_pending_restore(
+    data_dir: &Path,
+    db_path: &Path,
+    incoming: &Path,
+) -> io::Result<Option<RestoreApplied>> {
     let marker = data_dir.join(PENDING_FILE);
     if !marker.exists() {
         return Ok(None);
     }
-    let pending: PendingRestore = serde_json::from_slice(&fs::read(&marker)?).map_err(io::Error::other)?;
+    let pending: PendingRestore =
+        serde_json::from_slice(&fs::read(&marker)?).map_err(io::Error::other)?;
     let staging = data_dir.join(STAGING_DIR);
     let staged_db = staging.join("db.sqlite");
     if !staged_db.exists() {
@@ -876,21 +1079,33 @@ pub fn apply_pending_restore(data_dir: &Path, db_path: &Path, incoming: &Path) -
         applied_at,
         previous_database_moved_to: aside.to_string_lossy().to_string(),
     };
-    let mut log = fs::OpenOptions::new().create(true).append(true).open(data_dir.join("restore-log.jsonl"))?;
-    writeln!(log, "{}", serde_json::to_string(&applied).map_err(io::Error::other)?)?;
+    let mut log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data_dir.join("restore-log.jsonl"))?;
+    writeln!(
+        log,
+        "{}",
+        serde_json::to_string(&applied).map_err(io::Error::other)?
+    )?;
     Ok(Some(applied))
 }
 
 /// Records, in the restored database's own audit trail, that it was restored.
-pub async fn record_restore(pool: &SqlitePool, applied: &RestoreApplied) -> Result<(), sqlx::Error> {
+pub async fn record_restore(
+    pool: &SqlitePool,
+    applied: &RestoreApplied,
+) -> Result<(), sqlx::Error> {
     let mut tx = crate::db::begin_write(pool).await?;
     audit::record(
         &mut tx,
         &Actor::system("restore"),
-        AuditEntry::new("system.restored", "installation", Some("default")).after(&serde_json::json!({
-            "source": applied.source,
-            "previousDatabaseMovedTo": applied.previous_database_moved_to,
-        })),
+        AuditEntry::new("system.restored", "installation", Some("default")).after(
+            &serde_json::json!({
+                "source": applied.source,
+                "previousDatabaseMovedTo": applied.previous_database_moved_to,
+            }),
+        ),
     )
     .await?;
     tx.commit().await
@@ -902,7 +1117,12 @@ pub async fn record_restore(pool: &SqlitePool, applied: &RestoreApplied) -> Resu
 
 /// Runs one backup and records its outcome in `node_config` and the audit
 /// trail. Returns the new backup, or the reason it failed.
-pub async fn run_and_record(pool: &SqlitePool, data_dir: &Path, vault_root: &Path, actor: &Actor) -> Result<BackupInfo, BackupError> {
+pub async fn run_and_record(
+    pool: &SqlitePool,
+    data_dir: &Path,
+    vault_root: &Path,
+    actor: &Actor,
+) -> Result<BackupInfo, BackupError> {
     let config = get_config(pool, data_dir).await?;
     let dir = PathBuf::from(&config.effective_dir);
     let result = create_backup(pool, data_dir, vault_root, &dir).await;
@@ -927,7 +1147,12 @@ pub async fn run_and_record(pool: &SqlitePool, data_dir: &Path, vault_root: &Pat
                 .bind(&message)
                 .execute(&mut *tx)
                 .await?;
-            audit::record(&mut tx, actor, AuditEntry::new("system.backup_failed", "backup", None).reason(&message)).await?;
+            audit::record(
+                &mut tx,
+                actor,
+                AuditEntry::new("system.backup_failed", "backup", None).reason(&message),
+            )
+            .await?;
         }
     }
     tx.commit().await?;
@@ -943,7 +1168,9 @@ pub async fn run_and_record(pool: &SqlitePool, data_dir: &Path, vault_root: &Pat
 pub async fn scheduler(node: crate::node::NodeRef) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(600)).await;
-        let Ok(config) = get_config(&node.pool, &node.data_dir).await else { continue };
+        let Ok(config) = get_config(&node.pool, &node.data_dir).await else {
+            continue;
+        };
         if !config.configured {
             continue;
         }
@@ -952,7 +1179,14 @@ pub async fn scheduler(node: crate::node::NodeRef) {
             Some(last) => now_ms() - last >= config.backup_interval_hours * 3_600_000,
         };
         if due {
-            match run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("scheduled backup")).await {
+            match run_and_record(
+                &node.pool,
+                &node.data_dir,
+                &node.vault_root,
+                &Actor::system("scheduled backup"),
+            )
+            .await
+            {
                 Ok(info) => log::info!("scheduled backup written: {}", info.file_name),
                 Err(e) => log::warn!("scheduled backup failed: {e:?}"),
             }
@@ -965,7 +1199,8 @@ mod tests {
     use super::*;
 
     async fn node_with_backup_key() -> (crate::node::NodeRef, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("pleadli-backup-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-backup-test-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(dir.join("vault/prisoners/REF-1")).unwrap();
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(4)
@@ -979,7 +1214,12 @@ mod tests {
         save_config(
             &mut tx,
             &Actor::system("test"),
-            SaveBackupConfigInput { backup_dir: None, interval_hours: 24, retention: 2, passphrase: Some("a long recovery passphrase".into()) },
+            SaveBackupConfigInput {
+                backup_dir: None,
+                interval_hours: 24,
+                retention: 2,
+                passphrase: Some("a long recovery passphrase".into()),
+            },
         )
         .await
         .unwrap();
@@ -994,24 +1234,53 @@ mod tests {
         let big: Vec<u8> = (0..(CHUNK * 3 + 17)).map(|i| (i % 251) as u8).collect();
         crate::domain::vault::write(&node.vault_root, "doc-scan", &big).unwrap();
 
-        let info = run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("test")).await.unwrap();
+        let info = run_and_record(
+            &node.pool,
+            &node.data_dir,
+            &node.vault_root,
+            &Actor::system("test"),
+        )
+        .await
+        .unwrap();
         assert!(Path::new(&info.path).exists());
-        assert!(!fs::read(&info.path).unwrap().windows(14).any(|w| w == b"remand warrant"), "the backup must not contain plaintext");
+        assert!(
+            !fs::read(&info.path)
+                .unwrap()
+                .windows(14)
+                .any(|w| w == b"remand warrant"),
+            "the backup must not contain plaintext"
+        );
 
-        let summary = verify_backup(&dir, Path::new(&info.path), "a long recovery passphrase").await.unwrap();
+        let summary = verify_backup(&dir, Path::new(&info.path), "a long recovery passphrase")
+            .await
+            .unwrap();
         assert_eq!(summary.files, 3, "database plus two vault files");
-        assert!(matches!(verify_backup(&dir, Path::new(&info.path), "the wrong passphrase!").await, Err(BackupError::Unreadable)));
+        assert!(matches!(
+            verify_backup(&dir, Path::new(&info.path), "the wrong passphrase!").await,
+            Err(BackupError::Unreadable)
+        ));
     }
 
     #[tokio::test]
     async fn a_tampered_backup_is_refused() {
         let (node, dir) = node_with_backup_key().await;
-        let info = run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("test")).await.unwrap();
+        let info = run_and_record(
+            &node.pool,
+            &node.data_dir,
+            &node.vault_root,
+            &Actor::system("test"),
+        )
+        .await
+        .unwrap();
         let mut bytes = fs::read(&info.path).unwrap();
         let middle = bytes.len() / 2;
         bytes[middle] ^= 0xFF;
         fs::write(&info.path, bytes).unwrap();
-        assert!(verify_backup(&dir, Path::new(&info.path), "a long recovery passphrase").await.is_err());
+        assert!(
+            verify_backup(&dir, Path::new(&info.path), "a long recovery passphrase")
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]
@@ -1019,32 +1288,76 @@ mod tests {
         let (node, dir) = node_with_backup_key().await;
         // State at backup time: one audit entry marker row.
         let mut tx = crate::db::begin_write(&node.pool).await.unwrap();
-        audit::record(&mut tx, &Actor::system("test"), AuditEntry::new("test.before_backup", "thing", None)).await.unwrap();
+        audit::record(
+            &mut tx,
+            &Actor::system("test"),
+            AuditEntry::new("test.before_backup", "thing", None),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         fs::write(dir.join("vault/prisoners/REF-1/a.txt"), b"a").unwrap();
-        let info = run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("test")).await.unwrap();
+        let info = run_and_record(
+            &node.pool,
+            &node.data_dir,
+            &node.vault_root,
+            &Actor::system("test"),
+        )
+        .await
+        .unwrap();
 
         // Work done after the backup, which the restore will roll back.
         let mut tx = crate::db::begin_write(&node.pool).await.unwrap();
-        audit::record(&mut tx, &Actor::system("test"), AuditEntry::new("test.after_backup", "thing", None)).await.unwrap();
+        audit::record(
+            &mut tx,
+            &Actor::system("test"),
+            AuditEntry::new("test.after_backup", "thing", None),
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
-        stage_restore(&dir, Path::new(&info.path), "a long recovery passphrase").await.unwrap();
+        stage_restore(&dir, Path::new(&info.path), "a long recovery passphrase")
+            .await
+            .unwrap();
         node.pool.close().await;
 
         let db_path = dir.join("prisons.db");
         let incoming = dir.join(crate::domain::vault::INCOMING_DIR);
-        let applied = apply_pending_restore(&dir, &db_path, &incoming).unwrap().expect("a restore was staged");
-        assert!(Path::new(&applied.previous_database_moved_to).join("prisons.db").exists(), "the replaced database is kept");
+        let applied = apply_pending_restore(&dir, &db_path, &incoming)
+            .unwrap()
+            .expect("a restore was staged");
+        assert!(
+            Path::new(&applied.previous_database_moved_to)
+                .join("prisons.db")
+                .exists(),
+            "the replaced database is kept"
+        );
         assert!(dir.join("restore-log.jsonl").exists());
-        assert_eq!(fs::read(incoming.join("prisoners/REF-1/a.txt")).unwrap(), b"a", "restored documents wait as plaintext to be sealed");
+        assert_eq!(
+            fs::read(incoming.join("prisoners/REF-1/a.txt")).unwrap(),
+            b"a",
+            "restored documents wait as plaintext to be sealed"
+        );
 
-        let pool = sqlx::sqlite::SqlitePoolOptions::new().connect_with(crate::db::connect_options(&db_path)).await.unwrap();
-        let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM audit_log ORDER BY seq").fetch_all(&pool).await.unwrap();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect_with(crate::db::connect_options(&db_path))
+            .await
+            .unwrap();
+        let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM audit_log ORDER BY seq")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
         assert!(actions.contains(&"test.before_backup".to_string()));
-        assert!(!actions.contains(&"test.after_backup".to_string()), "work after the backup is not in the restored database");
+        assert!(
+            !actions.contains(&"test.after_backup".to_string()),
+            "work after the backup is not in the restored database"
+        );
         record_restore(&pool, &applied).await.unwrap();
-        assert!(audit::verify_chain(&pool).await.unwrap().ok, "the restored audit chain is intact and continues");
+        assert!(
+            audit::verify_chain(&pool).await.unwrap().ok,
+            "the restored audit chain is intact and continues"
+        );
     }
 
     /// The whole point of a portable backup: a document sealed on one machine is
@@ -1055,45 +1368,109 @@ mod tests {
         use crate::domain::{attachments, vault};
         let (node, dir) = node_with_backup_key().await;
         let mut tx = crate::db::begin_write(&node.pool).await.unwrap();
-        let added = attachments::add_attachment_bytes(&mut tx, &Actor::system("test"), &node.vault_root, "prisoner", "p-1", "warrant.txt", b"remand warrant, Buganda Road")
-            .await
-            .unwrap();
+        let added = attachments::add_attachment_bytes(
+            &mut tx,
+            &Actor::system("test"),
+            &node.vault_root,
+            "prisoner",
+            "p-1",
+            "warrant.txt",
+            b"remand warrant, Buganda Road",
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
-        assert!(vault::is_relative(&sqlx::query_scalar::<_, String>("SELECT stored_path FROM attachments").fetch_one(&node.pool).await.unwrap()));
-        let info = run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("test")).await.unwrap();
+        assert!(vault::is_relative(
+            &sqlx::query_scalar::<_, String>("SELECT stored_path FROM attachments")
+                .fetch_one(&node.pool)
+                .await
+                .unwrap()
+        ));
+        let info = run_and_record(
+            &node.pool,
+            &node.data_dir,
+            &node.vault_root,
+            &Actor::system("test"),
+        )
+        .await
+        .unwrap();
 
         // A machine with no vault at all.
-        stage_restore(&dir, Path::new(&info.path), "a long recovery passphrase").await.unwrap();
+        stage_restore(&dir, Path::new(&info.path), "a long recovery passphrase")
+            .await
+            .unwrap();
         node.pool.close().await;
         fs::remove_dir_all(&node.vault_root).unwrap();
         let db_path = dir.join("prisons.db");
         let incoming = dir.join(vault::INCOMING_DIR);
-        apply_pending_restore(&dir, &db_path, &incoming).unwrap().expect("staged");
+        apply_pending_restore(&dir, &db_path, &incoming)
+            .unwrap()
+            .expect("staged");
 
-        let pool = sqlx::sqlite::SqlitePoolOptions::new().connect_with(crate::db::connect_options(&db_path)).await.unwrap();
-        let adopted = vault::adopt(&pool, &node.vault_root, &[], &incoming).await.unwrap();
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect_with(crate::db::connect_options(&db_path))
+            .await
+            .unwrap();
+        let adopted = vault::adopt(&pool, &node.vault_root, &[], &incoming)
+            .await
+            .unwrap();
         assert_eq!(adopted.sealed, 1);
-        assert!(vault::walk(&incoming).unwrap().is_empty(), "no plaintext is left behind");
-        let attachment = attachments::get_attachment(&pool, &added.id).await.unwrap().unwrap();
-        assert_eq!(attachments::read_bytes(&node.vault_root, &attachment).unwrap(), b"remand warrant, Buganda Road");
+        assert!(
+            vault::walk(&incoming).unwrap().is_empty(),
+            "no plaintext is left behind"
+        );
+        let attachment = attachments::get_attachment(&pool, &added.id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            attachments::read_bytes(&node.vault_root, &attachment).unwrap(),
+            b"remand warrant, Buganda Road"
+        );
     }
 
     #[test]
     fn archive_names_cannot_escape_the_target() {
-        for bad in ["", "/etc/passwd", "../x", "a/../../x", "a//b", "C:\\x", "a\\b", "./x"] {
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../../x",
+            "a//b",
+            "C:\\x",
+            "a\\b",
+            "./x",
+        ] {
             assert!(safe_relative(bad).is_none(), "{bad:?} must be refused");
         }
-        assert_eq!(safe_relative("vault/prisoners/REF-1/a.txt").unwrap(), PathBuf::from("vault/prisoners/REF-1/a.txt"));
-        assert_eq!(safe_relative("vault/attachments/doc-1").unwrap(), PathBuf::from("vault/attachments/doc-1"));
+        assert_eq!(
+            safe_relative("vault/prisoners/REF-1/a.txt").unwrap(),
+            PathBuf::from("vault/prisoners/REF-1/a.txt")
+        );
+        assert_eq!(
+            safe_relative("vault/attachments/doc-1").unwrap(),
+            PathBuf::from("vault/attachments/doc-1")
+        );
     }
 
     #[tokio::test]
     async fn retention_keeps_only_the_newest_backups() {
         let (node, dir) = node_with_backup_key().await;
         for _ in 0..3 {
-            run_and_record(&node.pool, &node.data_dir, &node.vault_root, &Actor::system("test")).await.unwrap();
+            run_and_record(
+                &node.pool,
+                &node.data_dir,
+                &node.vault_root,
+                &Actor::system("test"),
+            )
+            .await
+            .unwrap();
             tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
         }
-        assert_eq!(list_backups(&default_backup_dir(&dir)).unwrap().len(), 2, "retention is 2");
+        assert_eq!(
+            list_backups(&default_backup_dir(&dir)).unwrap().len(),
+            2,
+            "retention is 2"
+        );
     }
 }

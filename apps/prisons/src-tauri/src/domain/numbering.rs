@@ -21,7 +21,9 @@ use super::time::{eat_datetime, now_ms};
 pub const DEFAULT_PATTERN: &str = "{SEQ:4}/{YEAR}";
 pub const RESETS: &[&str] = &["yearly", "never"];
 pub const CATEGORIES: &[&str] = &["unconvicted", "convicted", "civil"];
-pub const PALETTE: &[&str] = &["blue", "yellow", "maroon", "white", "orange", "green", "grey", "black", "red", "purple"];
+pub const PALETTE: &[&str] = &[
+    "blue", "yellow", "maroon", "white", "orange", "green", "grey", "black", "red", "purple",
+];
 
 const MAX_PATTERN_LEN: usize = 40;
 const MAX_NUMBER_LEN: usize = 40;
@@ -48,7 +50,9 @@ fn parse(pattern: &str) -> Result<Vec<Part>, String> {
                     match chars.next() {
                         Some('}') => break,
                         Some(t) => token.push(t),
-                        None => return Err("A { in the pattern is never closed with }.".to_string()),
+                        None => {
+                            return Err("A { in the pattern is never closed with }.".to_string())
+                        }
                     }
                 }
                 if !literal.is_empty() {
@@ -67,8 +71,14 @@ fn parse(pattern: &str) -> Result<Vec<Part>, String> {
                 });
             }
             '}' => return Err("A } in the pattern has no matching {.".to_string()),
-            c if c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '.' | '_' | ' ') => literal.push(c),
-            other => return Err(format!("\"{other}\" cannot be used. Letters, digits, / - . _ and spaces only.")),
+            c if c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '.' | '_' | ' ') => {
+                literal.push(c)
+            }
+            other => {
+                return Err(format!(
+                    "\"{other}\" cannot be used. Letters, digits, / - . _ and spaces only."
+                ))
+            }
         }
     }
     if !literal.is_empty() {
@@ -82,14 +92,20 @@ fn parse(pattern: &str) -> Result<Vec<Part>, String> {
 pub fn validate(pattern: &str, reset: &str) -> Result<(), DomainError> {
     let pattern = pattern.trim();
     if pattern.is_empty() || pattern.chars().count() > MAX_PATTERN_LEN {
-        return Err(DomainError::rejected(format!("The pattern must be 1 to {MAX_PATTERN_LEN} characters.")));
+        return Err(DomainError::rejected(format!(
+            "The pattern must be 1 to {MAX_PATTERN_LEN} characters."
+        )));
     }
     if !RESETS.contains(&reset) {
-        return Err(DomainError::rejected("Choose whether the counter restarts every year or never."));
+        return Err(DomainError::rejected(
+            "Choose whether the counter restarts every year or never.",
+        ));
     }
     let parts = parse(pattern).map_err(DomainError::rejected)?;
     if !parts.iter().any(|p| matches!(p, Part::Seq(_))) {
-        return Err(DomainError::rejected("The pattern needs a {SEQ} or {SEQ:4} part, or every person would get the same number."));
+        return Err(DomainError::rejected(
+            "The pattern needs a {SEQ} or {SEQ:4} part, or every person would get the same number.",
+        ));
     }
     if reset == "yearly" && !parts.iter().any(|p| matches!(p, Part::Year | Part::Yy)) {
         return Err(DomainError::rejected(
@@ -98,7 +114,9 @@ pub fn validate(pattern: &str, reset: &str) -> Result<(), DomainError> {
     }
     let longest = render_parts(&parts, 999_999_999, 2099, 12, "FACILITY-00");
     if longest.chars().count() > MAX_NUMBER_LEN {
-        return Err(DomainError::rejected(format!("Numbers from this pattern can grow longer than {MAX_NUMBER_LEN} characters.")));
+        return Err(DomainError::rejected(format!(
+            "Numbers from this pattern can grow longer than {MAX_NUMBER_LEN} characters."
+        )));
     }
     Ok(())
 }
@@ -119,15 +137,24 @@ fn render_parts(parts: &[Part], seq: i64, year: i32, month: u32, facility: &str)
 }
 
 fn facility_token(facility_number: Option<&str>) -> String {
-    facility_number.map(str::trim).filter(|n| !n.is_empty()).unwrap_or("FAC").to_string()
+    facility_number
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or("FAC")
+        .to_string()
 }
 
 /// Two example numbers for the live preview in settings.
 pub fn preview(pattern: &str, facility_number: Option<&str>) -> Vec<String> {
-    let Ok(parts) = parse(pattern) else { return Vec::new() };
+    let Ok(parts) = parse(pattern) else {
+        return Vec::new();
+    };
     let dt = eat_datetime(now_ms());
     let fac = facility_token(facility_number);
-    [1, 2].iter().map(|seq| render_parts(&parts, *seq, dt.year(), dt.month(), &fac)).collect()
+    [1, 2]
+        .iter()
+        .map(|seq| render_parts(&parts, *seq, dt.year(), dt.month(), &fac))
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -179,11 +206,15 @@ pub struct UniformInput {
 /// People this installation itself has admitted. Rows Head Office holds for
 /// other facilities (legacy snapshots) carry a facility id and do not count.
 pub async fn admitted_count(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL").fetch_one(pool).await
+    sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL")
+        .fetch_one(pool)
+        .await
 }
 
 async fn admitted_count_conn(conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL").fetch_one(&mut *conn).await
+    sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL")
+        .fetch_one(&mut *conn)
+        .await
 }
 
 pub async fn get_config(pool: &SqlitePool) -> Result<NumberingConfig, sqlx::Error> {
@@ -199,15 +230,19 @@ async fn get_config_conn(conn: &mut SqliteConnection) -> Result<NumberingConfig,
 }
 
 pub async fn list_uniforms(pool: &SqlitePool) -> Result<Vec<UniformEntry>, sqlx::Error> {
-    sqlx::query_as::<_, UniformEntry>("SELECT category, colour, label, source FROM uniform_scheme ORDER BY rowid")
-        .fetch_all(pool)
-        .await
+    sqlx::query_as::<_, UniformEntry>(
+        "SELECT category, colour, label, source FROM uniform_scheme ORDER BY rowid",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 async fn list_uniforms_conn(conn: &mut SqliteConnection) -> Result<Vec<UniformEntry>, sqlx::Error> {
-    sqlx::query_as::<_, UniformEntry>("SELECT category, colour, label, source FROM uniform_scheme ORDER BY rowid")
-        .fetch_all(&mut *conn)
-        .await
+    sqlx::query_as::<_, UniformEntry>(
+        "SELECT category, colour, label, source FROM uniform_scheme ORDER BY rowid",
+    )
+    .fetch_all(&mut *conn)
+    .await
 }
 
 pub async fn view(pool: &SqlitePool) -> Result<NumberingView, sqlx::Error> {
@@ -224,7 +259,11 @@ pub async fn view(pool: &SqlitePool) -> Result<NumberingView, sqlx::Error> {
     })
 }
 
-pub async fn save_config(conn: &mut SqliteConnection, actor: &Actor, input: NumberingInput) -> Result<NumberingConfig, DomainError> {
+pub async fn save_config(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: NumberingInput,
+) -> Result<NumberingConfig, DomainError> {
     let admitted = admitted_count_conn(conn).await?;
     if admitted > 0 {
         return Err(DomainError::conflict(
@@ -243,7 +282,18 @@ pub async fn save_config(conn: &mut SqliteConnection, actor: &Actor, input: Numb
         .execute(&mut *conn)
         .await?;
     let after = get_config_conn(conn).await?;
-    audit::record(conn, actor, AuditEntry::new("numbering.config_saved", "numbering_config", Some("default")).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "numbering.config_saved",
+            "numbering_config",
+            Some("default"),
+        )
+        .before(&before)
+        .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -256,17 +306,32 @@ fn check_uniform(entry: &UniformInput) -> Result<(), DomainError> {
             return Err(DomainError::rejected("Choose a colour from the palette."));
         }
     }
-    if entry.label.as_deref().is_some_and(|l| l.chars().count() > 60) {
-        return Err(DomainError::rejected("A uniform label can be at most 60 characters."));
+    if entry
+        .label
+        .as_deref()
+        .is_some_and(|l| l.chars().count() > 60)
+    {
+        return Err(DomainError::rejected(
+            "A uniform label can be at most 60 characters.",
+        ));
     }
     Ok(())
 }
 
 fn clean_label(entry: &UniformInput) -> Option<String> {
-    entry.label.as_deref().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string)
+    entry
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
 }
 
-pub async fn save_uniforms(conn: &mut SqliteConnection, actor: &Actor, entries: Vec<UniformInput>) -> Result<Vec<UniformEntry>, DomainError> {
+pub async fn save_uniforms(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    entries: Vec<UniformInput>,
+) -> Result<Vec<UniformEntry>, DomainError> {
     for entry in &entries {
         check_uniform(entry)?;
     }
@@ -283,7 +348,14 @@ pub async fn save_uniforms(conn: &mut SqliteConnection, actor: &Actor, entries: 
             .await?;
     }
     let after = list_uniforms_conn(conn).await?;
-    audit::record(conn, actor, AuditEntry::new("numbering.uniforms_saved", "uniform_scheme", None).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("numbering.uniforms_saved", "uniform_scheme", None)
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -292,11 +364,17 @@ pub async fn save_uniforms(conn: &mut SqliteConnection, actor: &Actor, entries: 
 /// example after a restore) rather than failing an admission.
 pub(crate) async fn next_number(conn: &mut SqliteConnection) -> Result<String, sqlx::Error> {
     let config = get_config_conn(conn).await?;
-    let parts = parse(&config.pattern).or_else(|_| parse(DEFAULT_PATTERN)).unwrap_or_default();
+    let parts = parse(&config.pattern)
+        .or_else(|_| parse(DEFAULT_PATTERN))
+        .unwrap_or_default();
     let facility_number = facility_profile::get_conn(conn).await?.facility_number;
     let fac = facility_token(facility_number.as_deref());
     let dt = eat_datetime(now_ms());
-    let scope = if config.reset == "yearly" { format!("y{}", dt.year()) } else { "all".to_string() };
+    let scope = if config.reset == "yearly" {
+        format!("y{}", dt.year())
+    } else {
+        "all".to_string()
+    };
 
     let mut candidate = String::new();
     for _ in 0..1000 {
@@ -309,10 +387,11 @@ pub(crate) async fn next_number(conn: &mut SqliteConnection) -> Result<String, s
         .fetch_one(&mut *conn)
         .await?;
         candidate = render_parts(&parts, seq, dt.year(), dt.month(), &fac);
-        let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM prisoners WHERE prisoner_number = ?)")
-            .bind(&candidate)
-            .fetch_one(&mut *conn)
-            .await?;
+        let taken: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM prisoners WHERE prisoner_number = ?)")
+                .bind(&candidate)
+                .fetch_one(&mut *conn)
+                .await?;
         if !taken {
             break;
         }
@@ -362,7 +441,12 @@ pub fn estate_uniforms(json: &str) -> Vec<UniformEntry> {
                 .iter()
                 .find(|e| e.category == *category)
                 .cloned()
-                .unwrap_or(UniformEntry { category: category.to_string(), colour: None, label: None, source: None })
+                .unwrap_or(UniformEntry {
+                    category: category.to_string(),
+                    colour: None,
+                    label: None,
+                    source: None,
+                })
         })
         .collect()
 }
@@ -390,23 +474,34 @@ pub async fn get_estate_policy(pool: &SqlitePool) -> Result<EstatePolicy, sqlx::
         updated_by: row.updated_by,
         facilities: facilities
             .into_iter()
-            .map(|(facility_id, name, status, pattern, source, locked, reported_at)| FacilityNumbering {
-                facility_id,
-                name,
-                status,
-                pattern,
-                source,
-                locked,
-                reported_at,
-            })
+            .map(
+                |(facility_id, name, status, pattern, source, locked, reported_at)| {
+                    FacilityNumbering {
+                        facility_id,
+                        name,
+                        status,
+                        pattern,
+                        source,
+                        locked,
+                        reported_at,
+                    }
+                },
+            )
             .collect(),
     })
 }
 
-pub async fn save_estate_config(conn: &mut SqliteConnection, actor: &Actor, input: NumberingInput) -> Result<(), DomainError> {
+pub async fn save_estate_config(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: NumberingInput,
+) -> Result<(), DomainError> {
     let pattern = input.pattern.trim().to_string();
     validate(&pattern, &input.reset)?;
-    let before: (String, String) = sqlx::query_as("SELECT pattern, reset FROM hq_estate_policy WHERE id = 'default'").fetch_one(&mut *conn).await?;
+    let before: (String, String) =
+        sqlx::query_as("SELECT pattern, reset FROM hq_estate_policy WHERE id = 'default'")
+            .fetch_one(&mut *conn)
+            .await?;
     sqlx::query("UPDATE hq_estate_policy SET pattern = ?, reset = ?, updated_at = ?, updated_by = ? WHERE id = 'default'")
         .bind(&pattern)
         .bind(&input.reset)
@@ -417,19 +512,30 @@ pub async fn save_estate_config(conn: &mut SqliteConnection, actor: &Actor, inpu
     audit::record(
         conn,
         actor,
-        AuditEntry::new("numbering.estate_config_saved", "hq_estate_policy", Some("default"))
-            .before(&serde_json::json!({ "pattern": before.0, "reset": before.1 }))
-            .after(&serde_json::json!({ "pattern": pattern, "reset": input.reset })),
+        AuditEntry::new(
+            "numbering.estate_config_saved",
+            "hq_estate_policy",
+            Some("default"),
+        )
+        .before(&serde_json::json!({ "pattern": before.0, "reset": before.1 }))
+        .after(&serde_json::json!({ "pattern": pattern, "reset": input.reset })),
     )
     .await?;
     Ok(())
 }
 
-pub async fn save_estate_uniforms(conn: &mut SqliteConnection, actor: &Actor, entries: Vec<UniformInput>) -> Result<(), DomainError> {
+pub async fn save_estate_uniforms(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    entries: Vec<UniformInput>,
+) -> Result<(), DomainError> {
     for entry in &entries {
         check_uniform(entry)?;
     }
-    let json: String = sqlx::query_scalar("SELECT uniform_json FROM hq_estate_policy WHERE id = 'default'").fetch_one(&mut *conn).await?;
+    let json: String =
+        sqlx::query_scalar("SELECT uniform_json FROM hq_estate_policy WHERE id = 'default'")
+            .fetch_one(&mut *conn)
+            .await?;
     let before = estate_uniforms(&json);
     let mut next = before.clone();
     for entry in &entries {
@@ -444,7 +550,18 @@ pub async fn save_estate_uniforms(conn: &mut SqliteConnection, actor: &Actor, en
         .bind(&actor.name)
         .execute(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("numbering.estate_uniforms_saved", "hq_estate_policy", Some("default")).before(&before).after(&next)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "numbering.estate_uniforms_saved",
+            "hq_estate_policy",
+            Some("default"),
+        )
+        .before(&before)
+        .after(&next),
+    )
+    .await?;
     Ok(())
 }
 
@@ -457,7 +574,10 @@ mod tests {
         assert!(validate("{SEQ:4}/{YEAR}", "yearly").is_ok());
         assert!(validate("{FAC}-{SEQ}", "never").is_ok());
         assert!(validate("{YEAR}", "yearly").is_err(), "no sequence part");
-        assert!(validate("{SEQ:4}", "yearly").is_err(), "yearly reset without a year part would repeat numbers");
+        assert!(
+            validate("{SEQ:4}", "yearly").is_err(),
+            "yearly reset without a year part would repeat numbers"
+        );
         assert!(validate("{SEQ:4}/{BAD}", "never").is_err());
         assert!(validate("{SEQ:4}#", "never").is_err());
     }
@@ -465,6 +585,9 @@ mod tests {
     #[test]
     fn rendering_pads_and_fills_parts() {
         let parts = parse("{FAC}/{SEQ:4}/{YY}").unwrap();
-        assert_eq!(render_parts(&parts, 7, 2026, 9, "UPS-001"), "UPS-001/0007/26");
+        assert_eq!(
+            render_parts(&parts, 7, 2026, 9, "UPS-001"),
+            "UPS-001/0007/26"
+        );
     }
 }

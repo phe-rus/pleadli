@@ -42,7 +42,11 @@ pub struct ResolveRequestInput {
     pub outcome_note: Option<String>,
 }
 
-pub async fn create_request(conn: &mut SqliteConnection, actor: &Actor, input: CreateRequestInput) -> Result<Request, sqlx::Error> {
+pub async fn create_request(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateRequestInput,
+) -> Result<Request, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO requests (id, prisoner_id, category, description, raised_at) VALUES (?, ?, ?, ?, ?)")
         .bind(&id)
@@ -53,13 +57,27 @@ pub async fn create_request(conn: &mut SqliteConnection, actor: &Actor, input: C
         .execute(&mut *conn)
         .await?;
 
-    let request = get_request_conn(conn, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
-    audit::record(conn, actor, AuditEntry::new("request.log", "request", Some(&id)).after(&request)).await?;
+    let request = get_request_conn(conn, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("request.log", "request", Some(&id)).after(&request),
+    )
+    .await?;
     Ok(request)
 }
 
-pub async fn resolve_request(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: ResolveRequestInput) -> Result<Request, sqlx::Error> {
-    let before = get_request_conn(conn, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+pub async fn resolve_request(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: ResolveRequestInput,
+) -> Result<Request, sqlx::Error> {
+    let before = get_request_conn(conn, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     sqlx::query("UPDATE requests SET resolved_at = ?, outcome_note = ? WHERE id = ?")
         .bind(input.resolved_at)
         .bind(&input.outcome_note)
@@ -67,12 +85,24 @@ pub async fn resolve_request(conn: &mut SqliteConnection, actor: &Actor, id: &st
         .execute(&mut *conn)
         .await?;
 
-    let after = get_request_conn(conn, id).await?.ok_or(sqlx::Error::RowNotFound)?;
-    audit::record(conn, actor, AuditEntry::new("request.resolve", "request", Some(id)).before(&before).after(&after)).await?;
+    let after = get_request_conn(conn, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("request.resolve", "request", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
-async fn get_request_conn(conn: &mut SqliteConnection, id: &str) -> Result<Option<Request>, sqlx::Error> {
+async fn get_request_conn(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Request>, sqlx::Error> {
     sqlx::query_as::<_, Request>(
         "SELECT r.*, p.first_name AS prisoner_first_name, p.last_name AS prisoner_last_name
          FROM requests r LEFT JOIN prisoners p ON p.id = r.prisoner_id WHERE r.id = ?",
@@ -104,7 +134,10 @@ pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<Request>, sqlx
     .await
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<Request>, sqlx::Error> {
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<Request>, sqlx::Error> {
     sqlx::query_as::<_, Request>(
         "SELECT r.*, p.first_name AS prisoner_first_name, p.last_name AS prisoner_last_name
          FROM requests r LEFT JOIN prisoners p ON p.id = r.prisoner_id WHERE r.prisoner_id = ? ORDER BY r.raised_at DESC",

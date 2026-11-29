@@ -18,7 +18,10 @@ impl DomainError {
     }
 
     pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
-        DomainError::Conflict { code, message: message.into() }
+        DomainError::Conflict {
+            code,
+            message: message.into(),
+        }
     }
 }
 

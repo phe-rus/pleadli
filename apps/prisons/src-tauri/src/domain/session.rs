@@ -16,13 +16,18 @@ pub struct HqConfig {
 }
 
 pub async fn get_hq_config(pool: &SqlitePool) -> Result<HqConfig, sqlx::Error> {
-    sqlx::query_as::<_, HqConfig>("SELECT is_head_office, role, activated_at FROM hq_config WHERE id = 'default'")
-        .fetch_one(pool)
-        .await
+    sqlx::query_as::<_, HqConfig>(
+        "SELECT is_head_office, role, activated_at FROM hq_config WHERE id = 'default'",
+    )
+    .fetch_one(pool)
+    .await
 }
 
 pub async fn is_head_office(pool: &SqlitePool) -> bool {
-    get_hq_config(pool).await.map(|c| c.is_head_office).unwrap_or(false)
+    get_hq_config(pool)
+        .await
+        .map(|c| c.is_head_office)
+        .unwrap_or(false)
 }
 
 /// Debug builds only: flips `is_head_office` and its matching `role`
@@ -31,7 +36,11 @@ pub async fn is_head_office(pool: &SqlitePool) -> bool {
 /// builds entirely.
 #[cfg(debug_assertions)]
 pub async fn set_dev_role(pool: &SqlitePool, is_head_office: bool) -> Result<(), sqlx::Error> {
-    let role = if is_head_office { "head_office" } else { "facility" };
+    let role = if is_head_office {
+        "head_office"
+    } else {
+        "facility"
+    };
     sqlx::query("UPDATE hq_config SET is_head_office = ?, role = ? WHERE id = 'default'")
         .bind(is_head_office)
         .bind(role)

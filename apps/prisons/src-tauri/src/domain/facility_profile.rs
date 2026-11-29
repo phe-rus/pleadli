@@ -54,28 +54,48 @@ const SELECT: &str = "SELECT name, facility_number, location, region, approved_c
      FROM facility_profile WHERE id = 'default'";
 
 pub async fn get(pool: &SqlitePool) -> Result<FacilityProfile, sqlx::Error> {
-    sqlx::query_as::<_, FacilityProfile>(SELECT).fetch_one(pool).await
+    sqlx::query_as::<_, FacilityProfile>(SELECT)
+        .fetch_one(pool)
+        .await
 }
 
 pub async fn get_conn(conn: &mut SqliteConnection) -> Result<FacilityProfile, sqlx::Error> {
-    sqlx::query_as::<_, FacilityProfile>(SELECT).fetch_one(&mut *conn).await
+    sqlx::query_as::<_, FacilityProfile>(SELECT)
+        .fetch_one(&mut *conn)
+        .await
 }
 
 /// The name written on a dossier and shown to a receiving facility.
 pub async fn display_name(conn: &mut SqliteConnection) -> Result<String, sqlx::Error> {
-    Ok(get_conn(conn).await?.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Unnamed facility".to_string()))
+    Ok(get_conn(conn)
+        .await?
+        .name
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "Unnamed facility".to_string()))
 }
 
 fn clean(value: &Option<String>) -> Option<String> {
-    value.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string)
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
 }
 
 /// A prefix is printed on badges and documents, so keep it to characters that
 /// survive a print run and a filename.
 fn check_prefix(label: &str, value: &Option<String>) -> Result<Option<String>, DomainError> {
-    let Some(value) = clean(value) else { return Ok(None) };
-    if value.chars().count() > 12 || !value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '/' | '.')) {
-        return Err(DomainError::rejected(format!("{label} can be up to 12 letters, digits, - . or /.")));
+    let Some(value) = clean(value) else {
+        return Ok(None);
+    };
+    if value.chars().count() > 12
+        || !value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '/' | '.'))
+    {
+        return Err(DomainError::rejected(format!(
+            "{label} can be up to 12 letters, digits, - . or /."
+        )));
     }
     Ok(Some(value))
 }
@@ -83,14 +103,24 @@ fn check_prefix(label: &str, value: &Option<String>) -> Result<Option<String>, D
 /// Saves the profile. The facility code, once set, cannot change after the
 /// first person has been admitted: it is printed on every document and is how
 /// Head Office recognises this facility.
-pub async fn save(conn: &mut SqliteConnection, actor: &Actor, input: SaveFacilityProfileInput) -> Result<FacilityProfile, DomainError> {
+pub async fn save(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: SaveFacilityProfileInput,
+) -> Result<FacilityProfile, DomainError> {
     let before = get_conn(conn).await?;
     if input.name.trim().is_empty() {
         return Err(DomainError::rejected("Give the facility a name."));
     }
     let number = clean(&input.facility_number);
-    if let (Some(existing), true) = (clean(&before.facility_number), number != clean(&before.facility_number)) {
-        let admitted: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL").fetch_one(&mut *conn).await?;
+    if let (Some(existing), true) = (
+        clean(&before.facility_number),
+        number != clean(&before.facility_number),
+    ) {
+        let admitted: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM prisoners WHERE facility_id IS NULL")
+                .fetch_one(&mut *conn)
+                .await?;
         if admitted > 0 {
             return Err(DomainError::conflict(
                 "FACILITY_CODE_LOCKED",
@@ -98,9 +128,15 @@ pub async fn save(conn: &mut SqliteConnection, actor: &Actor, input: SaveFacilit
             ));
         }
     }
-    let jurisdiction = input.jurisdiction.as_deref().unwrap_or(&before.jurisdiction);
-    let pack = super::jurisdiction::rules(jurisdiction)
-        .ok_or_else(|| DomainError::rejected("That jurisdiction is not available in this version. Uganda is currently supported."))?;
+    let jurisdiction = input
+        .jurisdiction
+        .as_deref()
+        .unwrap_or(&before.jurisdiction);
+    let pack = super::jurisdiction::rules(jurisdiction).ok_or_else(|| {
+        DomainError::rejected(
+            "That jurisdiction is not available in this version. Uganda is currently supported.",
+        )
+    })?;
     if let Some(country) = clean(&input.country) {
         if !country.eq_ignore_ascii_case(pack.country) {
             return Err(DomainError::rejected("The country must match the legal jurisdiction. Congo (DRC) and Kenya need their own legal packs."));
@@ -108,7 +144,9 @@ pub async fn save(conn: &mut SqliteConnection, actor: &Actor, input: SaveFacilit
     }
     if let Some(language) = input.language.as_deref() {
         if !LANGUAGES.contains(&language) {
-            return Err(DomainError::rejected("That language is not available yet. English is."));
+            return Err(DomainError::rejected(
+                "That language is not available yet. English is.",
+            ));
         }
     }
     let badge_prefix = check_prefix("The badge prefix", &input.badge_prefix)?;
@@ -135,6 +173,17 @@ pub async fn save(conn: &mut SqliteConnection, actor: &Actor, input: SaveFacilit
     .execute(&mut *conn)
     .await?;
     let after = get_conn(conn).await?;
-    audit::record(conn, actor, AuditEntry::new("facility.profile_saved", "facility_profile", Some("default")).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "facility.profile_saved",
+            "facility_profile",
+            Some("default"),
+        )
+        .before(&before)
+        .after(&after),
+    )
+    .await?;
     Ok(after)
 }

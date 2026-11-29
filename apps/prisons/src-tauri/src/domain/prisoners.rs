@@ -137,15 +137,26 @@ pub(crate) async fn insert_prisoner(
     .execute(&mut *conn)
     .await?;
 
-    let prisoner = get_prisoner_conn(conn, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
-    audit::record(conn, actor, AuditEntry::new(audit_action, "prisoner", Some(&id)).after(&prisoner)).await?;
+    let prisoner = get_prisoner_conn(conn, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(audit_action, "prisoner", Some(&id)).after(&prisoner),
+    )
+    .await?;
     Ok(prisoner)
 }
 
 /// Development seed only: a prisoner with a stay and a verified instrument,
 /// without going through the reception procedure.
 #[cfg(debug_assertions)]
-pub async fn create_prisoner(conn: &mut SqliteConnection, actor: &Actor, input: CreatePrisonerInput) -> Result<Prisoner, sqlx::Error> {
+pub async fn create_prisoner(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreatePrisonerInput,
+) -> Result<Prisoner, sqlx::Error> {
     let episode_id = Uuid::new_v4().simple().to_string();
     let admitted_at = input.admitted_at;
     let kind = input.admission_instrument_type.clone();
@@ -166,8 +177,15 @@ pub async fn create_prisoner(conn: &mut SqliteConnection, actor: &Actor, input: 
     Ok(prisoner)
 }
 
-pub async fn update_prisoner(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: UpdatePrisonerInput) -> Result<Prisoner, sqlx::Error> {
-    let before = get_prisoner_conn(conn, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+pub async fn update_prisoner(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: UpdatePrisonerInput,
+) -> Result<Prisoner, sqlx::Error> {
+    let before = get_prisoner_conn(conn, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     sqlx::query(
         "UPDATE prisoners
          SET first_name = ?, last_name = ?, other_names = ?, national_id = ?, reference = ?,
@@ -194,8 +212,17 @@ pub async fn update_prisoner(conn: &mut SqliteConnection, actor: &Actor, id: &st
     .execute(&mut *conn)
     .await?;
 
-    let after = get_prisoner_conn(conn, id).await?.ok_or(sqlx::Error::RowNotFound)?;
-    audit::record(conn, actor, AuditEntry::new("custody.edit", "prisoner", Some(id)).before(&before).after(&after)).await?;
+    let after = get_prisoner_conn(conn, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("custody.edit", "prisoner", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -243,9 +270,11 @@ pub async fn list_prisoners(pool: &SqlitePool, query: &str) -> Result<Vec<Prison
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
-        return sqlx::query_as::<_, Prisoner>("SELECT * FROM prisoners ORDER BY admitted_at DESC LIMIT 200")
-            .fetch_all(pool)
-            .await;
+        return sqlx::query_as::<_, Prisoner>(
+            "SELECT * FROM prisoners ORDER BY admitted_at DESC LIMIT 200",
+        )
+        .fetch_all(pool)
+        .await;
     }
 
     let like = format!("%{trimmed}%");
@@ -277,7 +306,10 @@ pub async fn get_prisoner(pool: &SqlitePool, id: &str) -> Result<Option<Prisoner
         .await
 }
 
-pub(crate) async fn get_prisoner_conn(conn: &mut SqliteConnection, id: &str) -> Result<Option<Prisoner>, sqlx::Error> {
+pub(crate) async fn get_prisoner_conn(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Prisoner>, sqlx::Error> {
     sqlx::query_as::<_, Prisoner>("SELECT * FROM prisoners WHERE id = ?")
         .bind(id)
         .fetch_optional(&mut *conn)
@@ -289,8 +321,12 @@ pub(crate) async fn get_prisoner_conn(conn: &mut SqliteConnection, id: &str) -> 
 /// the setup is about to choose, which a real install never has.
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners").fetch_one(pool).await?;
-    let officers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officers").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners")
+        .fetch_one(pool)
+        .await?;
+    let officers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officers")
+        .fetch_one(pool)
+        .await?;
     if count > 0 || officers == 0 {
         return Ok(());
     }

@@ -47,25 +47,47 @@ pub struct ApiResponse {
 const FORWARDED_HEADERS: &[&str] = &["authorization", "x-pleadli-api-level"];
 
 #[tauri::command]
-pub async fn api_request(api: tauri::State<'_, LocalApi>, req: ApiRequest) -> Result<ApiResponse, String> {
+pub async fn api_request(
+    api: tauri::State<'_, LocalApi>,
+    req: ApiRequest,
+) -> Result<ApiResponse, String> {
     if !req.path.starts_with("/api/") || req.path.contains("..") {
         return Err("Not an API path.".to_string());
     }
-    let method = Method::from_bytes(req.method.to_uppercase().as_bytes()).map_err(|_| "Bad method.".to_string())?;
+    let method = Method::from_bytes(req.method.to_uppercase().as_bytes())
+        .map_err(|_| "Bad method.".to_string())?;
 
     // A workstation forwards everything to its facility node, except the few
     // routes about this machine's own connection.
-    let remote = api.node.as_ref().and_then(|node| node.remote.read().unwrap().clone());
+    let remote = api
+        .node
+        .as_ref()
+        .and_then(|node| node.remote.read().unwrap().clone());
     if let Some(remote) = remote {
-        let local_only = req.path.starts_with("/api/system/local/") || req.path == "/api/system/onboarding/connect";
+        let local_only = req.path.starts_with("/api/system/local/")
+            || req.path == "/api/system/onboarding/connect";
         if !local_only {
-            let authorization = req.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("authorization")).map(|(_, v)| v.as_str());
-            let (status, body) = forward::forward(&remote, method.as_str(), &req.path, authorization, req.body.as_ref()).await;
+            let authorization = req
+                .headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                .map(|(_, v)| v.as_str());
+            let (status, body) = forward::forward(
+                &remote,
+                method.as_str(),
+                &req.path,
+                authorization,
+                req.body.as_ref(),
+            )
+            .await;
             return Ok(ApiResponse { status, body });
         }
     }
 
-    let mut builder = Request::builder().method(method).uri(&req.path).header(header::CONTENT_TYPE, "application/json");
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(&req.path)
+        .header(header::CONTENT_TYPE, "application/json");
     for (name, value) in &req.headers {
         if FORWARDED_HEADERS.contains(&name.to_lowercase().as_str()) {
             builder = builder.header(name.as_str(), value.as_str());
@@ -78,13 +100,21 @@ pub async fn api_request(api: tauri::State<'_, LocalApi>, req: ApiRequest) -> Re
     let mut request = builder.body(body).map_err(|e| e.to_string())?;
     request.extensions_mut().insert(Ingress::Local);
 
-    let response = api.router.clone().oneshot(request).await.map_err(|e| e.to_string())?;
+    let response = api
+        .router
+        .clone()
+        .oneshot(request)
+        .await
+        .map_err(|e| e.to_string())?;
     let status = response.status().as_u16();
-    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024).await.map_err(|e| e.to_string())?;
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .map_err(|e| e.to_string())?;
     let body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
     };
     Ok(ApiResponse { status, body })
 }
@@ -101,14 +131,22 @@ pub struct PickedFile {
 /// what the officer picks.
 #[tauri::command]
 pub async fn pick_file(app: AppHandle) -> Result<Option<PickedFile>, String> {
-    let picked = tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_file())
-        .await
-        .map_err(|e| e.to_string())?;
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || app.dialog().file().blocking_pick_file())
+            .await
+            .map_err(|e| e.to_string())?;
     let Some(file) = picked else { return Ok(None) };
     let path = file.into_path().map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("document").to_string();
-    Ok(Some(PickedFile { file_name, content_base64: base64::engine::general_purpose::STANDARD.encode(bytes) }))
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("document")
+        .to_string();
+    Ok(Some(PickedFile {
+        file_name,
+        content_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
 }
 
 /// Restarts the application, used to finish a staged restore: the swap of the

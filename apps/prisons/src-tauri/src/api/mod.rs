@@ -18,7 +18,6 @@
 pub mod auth;
 pub mod capture;
 pub mod court_orders;
-pub mod relay;
 pub mod documents;
 pub mod error;
 pub mod guard;
@@ -28,9 +27,10 @@ pub mod network;
 pub mod numbering;
 pub mod orchestra;
 pub mod paper;
-pub mod records;
 pub mod prisons;
+pub mod records;
 pub mod recovery;
+pub mod relay;
 pub mod report_drafts;
 pub mod system;
 
@@ -43,9 +43,9 @@ use sqlx::SqliteConnection;
 
 use crate::node::NodeRef;
 use error::ApiError;
-use guard::RouteTable;
 #[cfg(test)]
 use guard::RouteSpec;
+use guard::RouteTable;
 
 /// Large enough for a 25 MB document carried as base64 in JSON.
 const MAX_BODY_BYTES: usize = 40 * 1024 * 1024;
@@ -87,7 +87,9 @@ pub fn route_table(node: NodeRef) -> RouteTable {
 
 pub fn router(node: NodeRef) -> Router {
     let (router, _) = route_table(node.clone()).into_parts();
-    router.layer(DefaultBodyLimit::max(MAX_BODY_BYTES)).with_state(node)
+    router
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .with_state(node)
 }
 
 #[cfg(test)]

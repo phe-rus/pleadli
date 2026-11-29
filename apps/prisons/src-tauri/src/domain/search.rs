@@ -1,7 +1,10 @@
 use serde::Serialize;
 use sqlx::SqlitePool;
 
-use super::{court_productions, health_events, programmes, property_records, prisoners, releases, requests, transfers, visits};
+use super::{
+    court_productions, health_events, prisoners, programmes, property_records, releases, requests,
+    transfers, visits,
+};
 
 const EXACT_IDENTIFIER: i32 = 1000;
 const EXACT_NAME: i32 = 800;
@@ -14,7 +17,12 @@ enum FieldKind {
     Name,
 }
 
-fn field_match(query_lower: &str, kind: FieldKind, field_name: &str, value: Option<&str>) -> Option<(String, String, i32)> {
+fn field_match(
+    query_lower: &str,
+    kind: FieldKind,
+    field_name: &str,
+    value: Option<&str>,
+) -> Option<(String, String, i32)> {
     let value = value?;
     if value.is_empty() {
         return None;
@@ -34,7 +42,11 @@ fn field_match(query_lower: &str, kind: FieldKind, field_name: &str, value: Opti
 }
 
 fn best_match(candidates: Vec<Option<(String, String, i32)>>) -> (String, Option<String>, i32) {
-    match candidates.into_iter().flatten().max_by_key(|(_, _, score)| *score) {
+    match candidates
+        .into_iter()
+        .flatten()
+        .max_by_key(|(_, _, score)| *score)
+    {
         Some((field, value, score)) => (field, Some(value), score),
         None => ("id".to_string(), None, PARTIAL),
     }
@@ -75,7 +87,11 @@ pub struct SearchScope {
     pub requests: bool,
 }
 
-pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Result<Vec<SearchResult>, sqlx::Error> {
+pub async fn search(
+    pool: &SqlitePool,
+    query: &str,
+    scope: SearchScope,
+) -> Result<Vec<SearchResult>, sqlx::Error> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
@@ -90,8 +106,18 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
         .map(|p| {
             let name = full_name(&p.first_name, &p.last_name, p.other_names.as_deref());
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "nationalId", p.national_id.as_deref()),
-                field_match(&query_lower, FieldKind::Identifier, "reference", p.reference.as_deref()),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "nationalId",
+                    p.national_id.as_deref(),
+                ),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "reference",
+                    p.reference.as_deref(),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             (
@@ -100,7 +126,10 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
                     id: p.id.clone(),
                     entity_type: "prisoner".to_string(),
                     title: name,
-                    subtitle: p.reference.clone().unwrap_or_else(|| p.current_status.clone()),
+                    subtitle: p
+                        .reference
+                        .clone()
+                        .unwrap_or_else(|| p.current_status.clone()),
                     matched_on: MatchedOn { field, value },
                     route: format!("/prisoners?open={}", p.id),
                 },
@@ -110,53 +139,71 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
     prisoner_results.truncate(PER_DOMAIN_CAP);
     scored.extend(prisoner_results);
 
-    let mut court_production_results: Vec<(i32, SearchResult)> = court_productions::search(pool, trimmed)
-        .await?
-        .into_iter()
-        .map(|cp| {
-            let name = full_name(&cp.first_name, &cp.last_name, None);
-            let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "courtReference", cp.court_reference.as_deref()),
-                field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
-            ]);
-            (
-                score,
-                SearchResult {
-                    id: cp.id.clone(),
-                    entity_type: "court_production".to_string(),
-                    title: name,
-                    subtitle: format!("{} production", cp.production_method),
-                    matched_on: MatchedOn { field, value },
-                    route: format!("/prisoners/{}", cp.prisoner_id),
-                },
-            )
-        })
-        .collect();
+    let mut court_production_results: Vec<(i32, SearchResult)> =
+        court_productions::search(pool, trimmed)
+            .await?
+            .into_iter()
+            .map(|cp| {
+                let name = full_name(&cp.first_name, &cp.last_name, None);
+                let (field, value, score) = best_match(vec![
+                    field_match(
+                        &query_lower,
+                        FieldKind::Identifier,
+                        "courtReference",
+                        cp.court_reference.as_deref(),
+                    ),
+                    field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
+                ]);
+                (
+                    score,
+                    SearchResult {
+                        id: cp.id.clone(),
+                        entity_type: "court_production".to_string(),
+                        title: name,
+                        subtitle: format!("{} production", cp.production_method),
+                        matched_on: MatchedOn { field, value },
+                        route: format!("/prisoners/{}", cp.prisoner_id),
+                    },
+                )
+            })
+            .collect();
     court_production_results.truncate(PER_DOMAIN_CAP);
     scored.extend(court_production_results);
 
-    let mut health_event_results: Vec<(i32, SearchResult)> = if !scope.clinical { Vec::new() } else { health_events::search(pool, trimmed)
-        .await?
-        .into_iter()
-        .map(|he| {
-            let name = full_name(&he.first_name, &he.last_name, None);
-            let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Name, "facilityName", he.facility_name.as_deref()),
-                field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
-            ]);
-            (
-                score,
-                SearchResult {
-                    id: he.id.clone(),
-                    entity_type: "health_event".to_string(),
-                    title: name,
-                    subtitle: he.facility_name.clone().unwrap_or_else(|| he.event_type.clone()),
-                    matched_on: MatchedOn { field, value },
-                    route: format!("/prisoners/{}", he.prisoner_id),
-                },
-            )
-        })
-        .collect() };
+    let mut health_event_results: Vec<(i32, SearchResult)> = if !scope.clinical {
+        Vec::new()
+    } else {
+        health_events::search(pool, trimmed)
+            .await?
+            .into_iter()
+            .map(|he| {
+                let name = full_name(&he.first_name, &he.last_name, None);
+                let (field, value, score) = best_match(vec![
+                    field_match(
+                        &query_lower,
+                        FieldKind::Name,
+                        "facilityName",
+                        he.facility_name.as_deref(),
+                    ),
+                    field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
+                ]);
+                (
+                    score,
+                    SearchResult {
+                        id: he.id.clone(),
+                        entity_type: "health_event".to_string(),
+                        title: name,
+                        subtitle: he
+                            .facility_name
+                            .clone()
+                            .unwrap_or_else(|| he.event_type.clone()),
+                        matched_on: MatchedOn { field, value },
+                        route: format!("/prisoners/{}", he.prisoner_id),
+                    },
+                )
+            })
+            .collect()
+    };
     health_event_results.truncate(PER_DOMAIN_CAP);
     scored.extend(health_event_results);
 
@@ -166,8 +213,18 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
         .map(|pp| {
             let name = full_name(&pp.first_name, &pp.last_name, None);
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "certificateReference", pp.certificate_reference.as_deref()),
-                field_match(&query_lower, FieldKind::Name, "programmeName", Some(&pp.programme_name)),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "certificateReference",
+                    pp.certificate_reference.as_deref(),
+                ),
+                field_match(
+                    &query_lower,
+                    FieldKind::Name,
+                    "programmeName",
+                    Some(&pp.programme_name),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             (
@@ -186,28 +243,34 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
     programme_results.truncate(PER_DOMAIN_CAP);
     scored.extend(programme_results);
 
-    let mut property_record_results: Vec<(i32, SearchResult)> = property_records::search(pool, trimmed)
-        .await?
-        .into_iter()
-        .map(|pr| {
-            let name = full_name(&pr.first_name, &pr.last_name, None);
-            let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Name, "description", Some(&pr.description)),
-                field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
-            ]);
-            (
-                score,
-                SearchResult {
-                    id: pr.id.clone(),
-                    entity_type: "property_record".to_string(),
-                    title: name,
-                    subtitle: pr.description.clone(),
-                    matched_on: MatchedOn { field, value },
-                    route: format!("/prisoners/{}", pr.prisoner_id),
-                },
-            )
-        })
-        .collect();
+    let mut property_record_results: Vec<(i32, SearchResult)> =
+        property_records::search(pool, trimmed)
+            .await?
+            .into_iter()
+            .map(|pr| {
+                let name = full_name(&pr.first_name, &pr.last_name, None);
+                let (field, value, score) = best_match(vec![
+                    field_match(
+                        &query_lower,
+                        FieldKind::Name,
+                        "description",
+                        Some(&pr.description),
+                    ),
+                    field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
+                ]);
+                (
+                    score,
+                    SearchResult {
+                        id: pr.id.clone(),
+                        entity_type: "property_record".to_string(),
+                        title: name,
+                        subtitle: pr.description.clone(),
+                        matched_on: MatchedOn { field, value },
+                        route: format!("/prisoners/{}", pr.prisoner_id),
+                    },
+                )
+            })
+            .collect();
     property_record_results.truncate(PER_DOMAIN_CAP);
     scored.extend(property_record_results);
 
@@ -217,7 +280,12 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
         .map(|r| {
             let name = full_name(&r.first_name, &r.last_name, None);
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Name, "releaseType", Some(&r.release_type)),
+                field_match(
+                    &query_lower,
+                    FieldKind::Name,
+                    "releaseType",
+                    Some(&r.release_type),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             (
@@ -236,36 +304,48 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
     release_results.truncate(PER_DOMAIN_CAP);
     scored.extend(release_results);
 
-    let mut request_results: Vec<(i32, SearchResult)> = if !scope.requests { Vec::new() } else { requests::search(pool, trimmed)
-        .await?
-        .into_iter()
-        .map(|r| {
-            let name = match (r.prisoner_first_name.as_deref(), r.prisoner_last_name.as_deref()) {
-                (Some(first), Some(last)) => full_name(first, last, None),
-                _ => "Unlinked request".to_string(),
-            };
-            let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Name, "category", Some(&r.category)),
-                field_match(&query_lower, FieldKind::Name, "description", Some(&r.description)),
-                field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
-            ]);
-            let route = match r.prisoner_id.as_deref() {
-                Some(prisoner_id) => format!("/prisoners/{}", prisoner_id),
-                None => "/requests".to_string(),
-            };
-            (
-                score,
-                SearchResult {
-                    id: r.id.clone(),
-                    entity_type: "request".to_string(),
-                    title: name,
-                    subtitle: r.category.clone(),
-                    matched_on: MatchedOn { field, value },
-                    route,
-                },
-            )
-        })
-        .collect() };
+    let mut request_results: Vec<(i32, SearchResult)> = if !scope.requests {
+        Vec::new()
+    } else {
+        requests::search(pool, trimmed)
+            .await?
+            .into_iter()
+            .map(|r| {
+                let name = match (
+                    r.prisoner_first_name.as_deref(),
+                    r.prisoner_last_name.as_deref(),
+                ) {
+                    (Some(first), Some(last)) => full_name(first, last, None),
+                    _ => "Unlinked request".to_string(),
+                };
+                let (field, value, score) = best_match(vec![
+                    field_match(&query_lower, FieldKind::Name, "category", Some(&r.category)),
+                    field_match(
+                        &query_lower,
+                        FieldKind::Name,
+                        "description",
+                        Some(&r.description),
+                    ),
+                    field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
+                ]);
+                let route = match r.prisoner_id.as_deref() {
+                    Some(prisoner_id) => format!("/prisoners/{}", prisoner_id),
+                    None => "/requests".to_string(),
+                };
+                (
+                    score,
+                    SearchResult {
+                        id: r.id.clone(),
+                        entity_type: "request".to_string(),
+                        title: name,
+                        subtitle: r.category.clone(),
+                        matched_on: MatchedOn { field, value },
+                        route,
+                    },
+                )
+            })
+            .collect()
+    };
     request_results.truncate(PER_DOMAIN_CAP);
     scored.extend(request_results);
 
@@ -275,7 +355,12 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
         .map(|t| {
             let name = full_name(&t.first_name, &t.last_name, None);
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Name, "otherPrisonName", t.other_prison_name.as_deref()),
+                field_match(
+                    &query_lower,
+                    FieldKind::Name,
+                    "otherPrisonName",
+                    t.other_prison_name.as_deref(),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             let subtitle = match t.other_prison_name.as_deref() {
@@ -304,8 +389,18 @@ pub async fn search(pool: &SqlitePool, query: &str, scope: SearchScope) -> Resul
         .map(|v| {
             let name = full_name(&v.first_name, &v.last_name, None);
             let (field, value, score) = best_match(vec![
-                field_match(&query_lower, FieldKind::Identifier, "visitorIdentification", v.visitor_identification.as_deref()),
-                field_match(&query_lower, FieldKind::Name, "visitorName", Some(&v.visitor_name)),
+                field_match(
+                    &query_lower,
+                    FieldKind::Identifier,
+                    "visitorIdentification",
+                    v.visitor_identification.as_deref(),
+                ),
+                field_match(
+                    &query_lower,
+                    FieldKind::Name,
+                    "visitorName",
+                    Some(&v.visitor_name),
+                ),
                 field_match(&query_lower, FieldKind::Name, "name", Some(&name)),
             ]);
             (

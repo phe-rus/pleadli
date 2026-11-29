@@ -17,8 +17,16 @@ use crate::node::NodeRef;
 pub fn routes(node: NodeRef) -> RouteTable {
     RouteTable::new(node)
         .get("/api/prisons/inbox", Need::Session, list)
-        .post("/api/prisons/inbox", Need::Perm(perm::PRISONER_READ), record)
-        .get("/api/prisons/inbox/unread-count", Need::Session, unread_count)
+        .post(
+            "/api/prisons/inbox",
+            Need::Perm(perm::PRISONER_READ),
+            record,
+        )
+        .get(
+            "/api/prisons/inbox/unread-count",
+            Need::Session,
+            unread_count,
+        )
         .get("/api/prisons/inbox/{id}", Need::Session, get_one)
         .post("/api/prisons/inbox/{id}/read", Need::Session, mark_read)
         .post("/api/prisons/inbox/{id}/status", Need::Session, set_status)
@@ -26,7 +34,10 @@ pub fn routes(node: NodeRef) -> RouteTable {
 
 type Api<T> = Result<Json<T>, ApiError>;
 
-async fn list(State(node): State<NodeRef>, Extension(actor): Extension<Actor>) -> Api<Vec<InboxRow>> {
+async fn list(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+) -> Api<Vec<InboxRow>> {
     Ok(Json(inbox::list(&node.pool, &actor).await?))
 }
 
@@ -35,16 +46,35 @@ struct Count {
     unread: i64,
 }
 
-async fn unread_count(State(node): State<NodeRef>, Extension(actor): Extension<Actor>) -> Api<Count> {
-    Ok(Json(Count { unread: inbox::unread_count(&node.pool, &actor).await? }))
+async fn unread_count(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+) -> Api<Count> {
+    Ok(Json(Count {
+        unread: inbox::unread_count(&node.pool, &actor).await?,
+    }))
 }
 
-async fn get_one(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>) -> Api<InboxDetail> {
-    inbox::get(&node.pool, &actor, &id).await?.map(Json).ok_or_else(|| ApiError::not_found("That inbox item"))
+async fn get_one(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+) -> Api<InboxDetail> {
+    inbox::get(&node.pool, &actor, &id)
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("That inbox item"))
 }
 
-async fn mark_read(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
-    write(&node, |c| Box::pin(async move { Ok(inbox::mark_read(c, &actor, &id).await?) })).await?;
+async fn mark_read(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    write(&node, |c| {
+        Box::pin(async move { Ok(inbox::mark_read(c, &actor, &id).await?) })
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -60,7 +90,12 @@ async fn set_status(
     Path(id): Path<String>,
     Json(body): Json<StatusBody>,
 ) -> Result<StatusCode, ApiError> {
-    write(&node, |c| Box::pin(async move { Ok(inbox::set_status(c, &actor, &id, &body.status, body.note.as_deref()).await?) })).await?;
+    write(&node, |c| {
+        Box::pin(async move {
+            Ok(inbox::set_status(c, &actor, &id, &body.status, body.note.as_deref()).await?)
+        })
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -69,7 +104,14 @@ struct Recorded {
     id: String,
 }
 
-async fn record(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<ManualInput>) -> Api<Recorded> {
-    let id = write(&node, |c| Box::pin(async move { Ok(inbox::record_manual(c, &actor, input).await?) })).await?;
+async fn record(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<ManualInput>,
+) -> Api<Recorded> {
+    let id = write(&node, |c| {
+        Box::pin(async move { Ok(inbox::record_manual(c, &actor, input).await?) })
+    })
+    .await?;
     Ok(Json(Recorded { id }))
 }

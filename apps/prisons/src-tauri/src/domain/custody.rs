@@ -332,8 +332,20 @@ pub async fn receive(
 
     if !refuse {
         let episode_id = Uuid::new_v4().simple().to_string();
-        let transfer_from = input.transfer_from.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        let notes = match (&transfer_from, input.notes.as_deref().map(str::trim).filter(|s| !s.is_empty())) {
+        let transfer_from = input
+            .transfer_from
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let notes = match (
+            &transfer_from,
+            input
+                .notes
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+        ) {
             (Some(from), Some(n)) => Some(format!("Received on transfer from {from}. {n}")),
             (Some(from), None) => Some(format!("Received on transfer from {from}.")),
             (None, _) => input.notes.clone(),
@@ -364,7 +376,11 @@ pub async fn receive(
             conn,
             &prisoner.id,
             &episode_id,
-            if transfer_from.is_some() { "transfer_in" } else { "reception" },
+            if transfer_from.is_some() {
+                "transfer_in"
+            } else {
+                "reception"
+            },
             input.received_at,
         )
         .await?;

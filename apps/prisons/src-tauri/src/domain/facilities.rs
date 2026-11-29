@@ -26,9 +26,25 @@ const PAIRING_CODE_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 use super::time::now_ms;
 
 pub const FACILITY_REGIONS: &[&str] = &[
-    "Southern", "Northern", "Kigezi", "Mid Central", "Central", "Kampala Extra", "Eastern", "North Central", "Mid Western",
-    "Mid Northern", "Mid Eastern", "South Western", "East Central", "North Eastern", "Iganga", "Western", "North Western",
-    "Kooki", "South Eastern",
+    "Southern",
+    "Northern",
+    "Kigezi",
+    "Mid Central",
+    "Central",
+    "Kampala Extra",
+    "Eastern",
+    "North Central",
+    "Mid Western",
+    "Mid Northern",
+    "Mid Eastern",
+    "South Western",
+    "East Central",
+    "North Eastern",
+    "Iganga",
+    "Western",
+    "North Western",
+    "Kooki",
+    "South Eastern",
 ];
 
 fn hash_hex(value: &str) -> String {
@@ -103,7 +119,10 @@ pub struct RegisterFacilityInput {
     pub head_officer_name: String,
 }
 
-async fn get_facility_conn(conn: &mut SqliteConnection, id: &str) -> Result<Option<Facility>, sqlx::Error> {
+async fn get_facility_conn(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<Facility>, sqlx::Error> {
     sqlx::query_as::<_, Facility>(facility_select!("WHERE id = ?"))
         .bind(id)
         .fetch_optional(&mut *conn)
@@ -112,7 +131,10 @@ async fn get_facility_conn(conn: &mut SqliteConnection, id: &str) -> Result<Opti
 
 /// Exact match on the facility number (any case) or the facility id. A
 /// revoked entry loses to a live one when a number was reused.
-pub async fn find_by_number_or_id(pool: &SqlitePool, key: &str) -> Result<Option<Facility>, sqlx::Error> {
+pub async fn find_by_number_or_id(
+    pool: &SqlitePool,
+    key: &str,
+) -> Result<Option<Facility>, sqlx::Error> {
     let key = key.trim();
     if key.is_empty() {
         return Ok(None);
@@ -137,7 +159,11 @@ pub async fn number_taken(conn: &mut SqliteConnection, number: &str) -> Result<b
 /// The row is `pending_verification` with an unusable sync token; the fresh
 /// 8 digit code is the activation code the facility can present to connect
 /// without waiting for approval.
-pub async fn create_facility(conn: &mut SqliteConnection, actor: &Actor, input: RegisterFacilityInput) -> Result<Facility, sqlx::Error> {
+pub async fn create_facility(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: RegisterFacilityInput,
+) -> Result<Facility, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     let code = random_8_digit_code();
     sqlx::query(
@@ -159,8 +185,15 @@ pub async fn create_facility(conn: &mut SqliteConnection, actor: &Actor, input: 
     .bind(hash_hex(&random_secret(32)))
     .execute(&mut *conn)
     .await?;
-    let created = get_facility_conn(conn, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
-    audit::record(conn, actor, AuditEntry::new("facility.created", "facility", Some(&id)).after(&created)).await?;
+    let created = get_facility_conn(conn, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("facility.created", "facility", Some(&id)).after(&created),
+    )
+    .await?;
     Ok(created)
 }
 
@@ -181,29 +214,49 @@ impl From<sqlx::Error> for VerifyFacilityError {
 /// 0001-head-office-peer-sync-network/0002-peer-registration-and-pairing.md,
 /// AC-4) — this is the real, permanent check (hash comparison, expiry),
 /// unaffected by how the plaintext code reached the officer running it.
-pub async fn verify_facility(conn: &mut SqliteConnection, actor: &Actor, facility_id: &str, code: &str) -> Result<Facility, VerifyFacilityError> {
-    let facility = get_facility_conn(conn, facility_id).await?.ok_or(VerifyFacilityError::NotFound)?;
+pub async fn verify_facility(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    facility_id: &str,
+    code: &str,
+) -> Result<Facility, VerifyFacilityError> {
+    let facility = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(VerifyFacilityError::NotFound)?;
     if facility.status != "pending_verification" {
         return Err(VerifyFacilityError::InvalidOrExpired);
     }
 
-    let row: (String, i64) = sqlx::query_as("SELECT verification_code_hash, verification_expires_at FROM facilities WHERE id = ?")
-        .bind(facility_id)
-        .fetch_one(&mut *conn)
-        .await?;
+    let row: (String, i64) = sqlx::query_as(
+        "SELECT verification_code_hash, verification_expires_at FROM facilities WHERE id = ?",
+    )
+    .bind(facility_id)
+    .fetch_one(&mut *conn)
+    .await?;
     let (code_hash, expires_at) = row;
 
     if expires_at < now_ms() || hash_hex(code) != code_hash {
         return Err(VerifyFacilityError::InvalidOrExpired);
     }
 
-    sqlx::query("UPDATE facilities SET status = 'active', verification_code_plaintext = NULL WHERE id = ?")
-        .bind(facility_id)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE facilities SET status = 'active', verification_code_plaintext = NULL WHERE id = ?",
+    )
+    .bind(facility_id)
+    .execute(&mut *conn)
+    .await?;
 
-    let after = get_facility_conn(conn, facility_id).await?.ok_or(VerifyFacilityError::NotFound)?;
-    audit::record(conn, actor, AuditEntry::new("facility.verified", "facility", Some(facility_id)).before(&facility).after(&after)).await?;
+    let after = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(VerifyFacilityError::NotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("facility.verified", "facility", Some(facility_id))
+            .before(&facility)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -260,11 +313,12 @@ fn random_8_digit_code() -> String {
 /// network listener. Saving Cloudflare credentials alone does not make Head
 /// Office reachable, so it must not change what a pairing code points at.
 pub(crate) async fn hq_register_base(conn: &mut SqliteConnection) -> String {
-    let tunnel: Option<String> = sqlx::query_scalar("SELECT hostname FROM cloudflare_tunnel_state WHERE id = 'default'")
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()
-        .flatten();
+    let tunnel: Option<String> =
+        sqlx::query_scalar("SELECT hostname FROM cloudflare_tunnel_state WHERE id = 'default'")
+            .fetch_optional(&mut *conn)
+            .await
+            .ok()
+            .flatten();
     match (tunnel, super::nodeconfig::private_ipv4_addresses().first()) {
         (Some(hostname), _) => format!("https://{hostname}"),
         // A Head Office on a network is reached at its LAN address, over TLS.
@@ -292,7 +346,11 @@ pub struct PairingPayload {
 /// emailed from here — the code is returned to be handed over however the
 /// two officers already communicate; the email address is stored and later
 /// copied onto the facility's row at registration.
-pub async fn generate_pairing_code(conn: &mut SqliteConnection, actor: &Actor, officer_email: &str) -> Result<PairingPayload, sqlx::Error> {
+pub async fn generate_pairing_code(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    officer_email: &str,
+) -> Result<PairingPayload, sqlx::Error> {
     let secret = random_secret(24);
     let hostname = hq_register_base(conn).await;
     let expires_at = now_ms() + PAIRING_CODE_TTL_MS;
@@ -311,12 +369,17 @@ pub async fn generate_pairing_code(conn: &mut SqliteConnection, actor: &Actor, o
     audit::record(
         conn,
         actor,
-        AuditEntry::new("pairing.code_generated", "pairing_code", Some(&code_id))
-            .after(&serde_json::json!({ "verifyingOfficerEmail": officer_email, "expiresAt": expires_at })),
+        AuditEntry::new("pairing.code_generated", "pairing_code", Some(&code_id)).after(
+            &serde_json::json!({ "verifyingOfficerEmail": officer_email, "expiresAt": expires_at }),
+        ),
     )
     .await?;
 
-    Ok(PairingPayload { pairing_code: format!("{hostname}#{secret}"), hostname, expires_at })
+    Ok(PairingPayload {
+        pairing_code: format!("{hostname}#{secret}"),
+        hostname,
+        expires_at,
+    })
 }
 
 #[derive(Debug)]
@@ -367,7 +430,10 @@ pub async fn register_peer(
         return Err(RegisterPeerError::Invalid);
     }
 
-    if find_by_number_or_id(pool, &input.facility_number).await?.is_some() {
+    if find_by_number_or_id(pool, &input.facility_number)
+        .await?
+        .is_some()
+    {
         return Err(RegisterPeerError::Invalid);
     }
 
@@ -382,12 +448,13 @@ pub async fn register_peer(
 
     // Conditional, inside the write transaction: of two simultaneous uses of
     // the same pairing code exactly one sees `used_at IS NULL`.
-    let consumed = sqlx::query("UPDATE hq_pairing_codes SET used_at = ? WHERE id = ? AND used_at IS NULL")
-        .bind(now_ms())
-        .bind(&code_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let consumed =
+        sqlx::query("UPDATE hq_pairing_codes SET used_at = ? WHERE id = ? AND used_at IS NULL")
+            .bind(now_ms())
+            .bind(&code_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
     if consumed != 1 {
         return Err(RegisterPeerError::Invalid);
     }
@@ -416,18 +483,23 @@ pub async fn register_peer(
     audit::record(
         &mut tx,
         &Actor::system("network pairing"),
-        AuditEntry::new("facility.registered", "facility", Some(&facility_id)).after(&serde_json::json!({
-            "name": input.name,
-            "facilityNumber": input.facility_number,
-            "region": input.region,
-            "status": "pending_verification",
-        })),
+        AuditEntry::new("facility.registered", "facility", Some(&facility_id)).after(
+            &serde_json::json!({
+                "name": input.name,
+                "facilityNumber": input.facility_number,
+                "region": input.region,
+                "status": "pending_verification",
+            }),
+        ),
     )
     .await?;
 
     tx.commit().await?;
 
-    Ok(RegisterPeerResult { facility_id, sync_token })
+    Ok(RegisterPeerResult {
+        facility_id,
+        sync_token,
+    })
 }
 
 /// The peer side of registration: after Head Office's `/peers/register`
@@ -437,7 +509,8 @@ pub async fn register_peer(
 /// browser holds its own session cookie, never displayed again (child 2
 /// AC-3 / value sourcing).
 pub async fn save_peer_credentials(
-    conn: &mut SqliteConnection, actor: &Actor,
+    conn: &mut SqliteConnection,
+    actor: &Actor,
     hostname: &str,
     facility_id: &str,
     sync_token: &str,
@@ -484,15 +557,18 @@ pub struct PeerSyncContext {
     pub sync_token: String,
 }
 
-pub async fn get_peer_sync_context(pool: &SqlitePool) -> Result<Option<PeerSyncContext>, sqlx::Error> {
+pub async fn get_peer_sync_context(
+    pool: &SqlitePool,
+) -> Result<Option<PeerSyncContext>, sqlx::Error> {
     let (hostname, facility_id, sync_token): (Option<String>, Option<String>, Option<String>) =
         sqlx::query_as("SELECT hq_hostname, facility_id, sync_token FROM peer_sync_config WHERE id = 'default'")
             .fetch_one(pool)
             .await?;
     match (hostname, facility_id, sync_token) {
-        (Some(hostname), Some(_), Some(sync_token)) => {
-            Ok(Some(PeerSyncContext { hostname, sync_token: super::secrets::open(super::secrets::PEER_SYNC_TOKEN, &sync_token)? }))
-        }
+        (Some(hostname), Some(_), Some(sync_token)) => Ok(Some(PeerSyncContext {
+            hostname,
+            sync_token: super::secrets::open(super::secrets::PEER_SYNC_TOKEN, &sync_token)?,
+        })),
         _ => Ok(None),
     }
 }
@@ -517,8 +593,14 @@ impl From<sqlx::Error> for FacilityError {
 /// expiry rather than allowing two codes to be valid at once. An active
 /// facility can be issued a code too: it is the activation code a facility
 /// presents to reconnect (a reinstalled machine, a replaced computer).
-pub async fn resend_verification_code(conn: &mut SqliteConnection, actor: &Actor, facility_id: &str) -> Result<Facility, FacilityError> {
-    let facility = get_facility_conn(conn, facility_id).await?.ok_or(FacilityError::NotFound)?;
+pub async fn resend_verification_code(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    facility_id: &str,
+) -> Result<Facility, FacilityError> {
+    let facility = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(FacilityError::NotFound)?;
     if facility.status == "revoked" {
         return Err(FacilityError::NotPending);
     }
@@ -537,8 +619,19 @@ pub async fn resend_verification_code(conn: &mut SqliteConnection, actor: &Actor
     .execute(&mut *conn)
     .await?;
 
-    let after = get_facility_conn(conn, facility_id).await?.ok_or(FacilityError::NotFound)?;
-    audit::record(conn, actor, AuditEntry::new("facility.activation_code_issued", "facility", Some(facility_id))).await?;
+    let after = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(FacilityError::NotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "facility.activation_code_issued",
+            "facility",
+            Some(facility_id),
+        ),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -547,18 +640,35 @@ pub async fn resend_verification_code(conn: &mut SqliteConnection, actor: &Actor
 /// — only the status — so revocation keeps its own audit trail without a
 /// separate log table, and child 3 resolves a revoked facility to the same
 /// generic failure as an unknown one.
-pub async fn revoke_facility(conn: &mut SqliteConnection, actor: &Actor, facility_id: &str) -> Result<Facility, FacilityError> {
-    let facility = get_facility_conn(conn, facility_id).await?.ok_or(FacilityError::NotFound)?;
+pub async fn revoke_facility(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    facility_id: &str,
+) -> Result<Facility, FacilityError> {
+    let facility = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(FacilityError::NotFound)?;
     if facility.status == "revoked" {
         return Ok(facility);
     }
 
-    sqlx::query("UPDATE facilities SET status = 'revoked', verification_code_plaintext = NULL WHERE id = ?")
-        .bind(facility_id)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE facilities SET status = 'revoked', verification_code_plaintext = NULL WHERE id = ?",
+    )
+    .bind(facility_id)
+    .execute(&mut *conn)
+    .await?;
 
-    let after = get_facility_conn(conn, facility_id).await?.ok_or(FacilityError::NotFound)?;
-    audit::record(conn, actor, AuditEntry::new("facility.revoked", "facility", Some(facility_id)).before(&facility).after(&after)).await?;
+    let after = get_facility_conn(conn, facility_id)
+        .await?
+        .ok_or(FacilityError::NotFound)?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("facility.revoked", "facility", Some(facility_id))
+            .before(&facility)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }

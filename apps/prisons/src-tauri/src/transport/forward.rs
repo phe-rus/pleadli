@@ -14,10 +14,21 @@ use crate::node::Remote;
 /// what the officer did.
 pub const UNREACHABLE_CODE: &str = "NODE_UNREACHABLE";
 
-pub async fn forward(remote: &Remote, method: &str, path: &str, authorization: Option<&str>, body: Option<&Value>) -> (u16, Value) {
+pub async fn forward(
+    remote: &Remote,
+    method: &str,
+    path: &str,
+    authorization: Option<&str>,
+    body: Option<&Value>,
+) -> (u16, Value) {
     let method = match reqwest::Method::from_bytes(method.to_uppercase().as_bytes()) {
         Ok(m) => m,
-        Err(_) => return (400, serde_json::json!({ "code": "BAD_REQUEST", "message": "Bad method." })),
+        Err(_) => {
+            return (
+                400,
+                serde_json::json!({ "code": "BAD_REQUEST", "message": "Bad method." }),
+            )
+        }
     };
     let mut request = remote
         .client
@@ -38,7 +49,8 @@ pub async fn forward(remote: &Remote, method: &str, path: &str, authorization: O
             let value = if bytes.is_empty() {
                 Value::Null
             } else {
-                serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
+                serde_json::from_slice(&bytes)
+                    .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
             };
             (status, value)
         }

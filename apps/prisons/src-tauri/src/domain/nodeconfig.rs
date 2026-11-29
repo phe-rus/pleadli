@@ -39,7 +39,10 @@ pub async fn get(pool: &SqlitePool) -> Result<NodeConfig, sqlx::Error> {
     )
     .fetch_one(pool)
     .await?;
-    config.remote_device_token = config.remote_device_token.map(|token| super::secrets::open(super::secrets::DEVICE_TOKEN, &token)).transpose()?;
+    config.remote_device_token = config
+        .remote_device_token
+        .map(|token| super::secrets::open(super::secrets::DEVICE_TOKEN, &token))
+        .transpose()?;
     Ok(config)
 }
 
@@ -51,7 +54,12 @@ pub fn private_ipv4_addresses() -> Vec<String> {
             interfaces
                 .into_iter()
                 .filter_map(|(_, ip)| match ip {
-                    std::net::IpAddr::V4(v4) if v4.is_private() || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1])) => Some(v4),
+                    std::net::IpAddr::V4(v4)
+                        if v4.is_private()
+                            || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1])) =>
+                    {
+                        Some(v4)
+                    }
                     _ => None,
                 })
                 .map(|v4| v4.to_string())
@@ -60,7 +68,17 @@ pub fn private_ipv4_addresses() -> Vec<String> {
         .map(|mut addresses| {
             // A facility LAN is usually 192.168/16 or 10/8; 172.16/12 is what
             // container bridges use, so it goes last.
-            addresses.sort_by_key(|a| if a.starts_with("192.168.") { 0 } else if a.starts_with("10.") { 1 } else if a.starts_with("172.") { 3 } else { 2 });
+            addresses.sort_by_key(|a| {
+                if a.starts_with("192.168.") {
+                    0
+                } else if a.starts_with("10.") {
+                    1
+                } else if a.starts_with("172.") {
+                    3
+                } else {
+                    2
+                }
+            });
             addresses
         })
         .unwrap_or_default()
@@ -69,25 +87,54 @@ pub fn private_ipv4_addresses() -> Vec<String> {
 /// Whether this Head Office accepts facilities on its local network. On unless
 /// it was switched off.
 pub async fn network_lan_enabled(pool: &SqlitePool) -> bool {
-    sqlx::query_scalar::<_, bool>("SELECT network_lan FROM node_config WHERE id = 'default'").fetch_one(pool).await.unwrap_or(true)
+    sqlx::query_scalar::<_, bool>("SELECT network_lan FROM node_config WHERE id = 'default'")
+        .fetch_one(pool)
+        .await
+        .unwrap_or(true)
 }
 
-pub async fn set_network_lan(conn: &mut SqliteConnection, actor: &Actor, enabled: bool) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE node_config SET network_lan = ? WHERE id = 'default'").bind(enabled).execute(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("network.lan_changed", "node_config", Some("default")).after(&serde_json::json!({ "enabled": enabled }))).await
+pub async fn set_network_lan(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    enabled: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE node_config SET network_lan = ? WHERE id = 'default'")
+        .bind(enabled)
+        .execute(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("network.lan_changed", "node_config", Some("default"))
+            .after(&serde_json::json!({ "enabled": enabled })),
+    )
+    .await
 }
 
 /// Serving workstations is switched on and off here. Becoming a workstation
 /// happens only through `connect_as_workstation`.
-pub async fn set_serving(conn: &mut SqliteConnection, actor: &Actor, serve: bool, port: Option<i64>) -> Result<(), sqlx::Error> {
-    let before: String = sqlx::query_scalar("SELECT node_mode FROM node_config WHERE id = 'default'").fetch_one(&mut *conn).await?;
+pub async fn set_serving(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    serve: bool,
+    port: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    let before: String =
+        sqlx::query_scalar("SELECT node_mode FROM node_config WHERE id = 'default'")
+            .fetch_one(&mut *conn)
+            .await?;
     if before == "client" {
-        return Err(sqlx::Error::Protocol("this machine is a workstation of another node".into()));
+        return Err(sqlx::Error::Protocol(
+            "this machine is a workstation of another node".into(),
+        ));
     }
     if serve {
         let policy = super::auth_policy::get_conn(conn).await?;
         if policy.mode == "badge_only" {
-            return Err(sqlx::Error::Protocol("badge-only sign-in is on; change the sign-in policy before serving workstations".into()));
+            return Err(sqlx::Error::Protocol(
+                "badge-only sign-in is on; change the sign-in policy before serving workstations"
+                    .into(),
+            ));
         }
     }
     let mode = if serve { "node" } else { "standalone" };
@@ -145,21 +192,36 @@ fn base_url(address: &str) -> Result<String, ConnectError> {
     };
     let authority = with_scheme.trim_start_matches("https://");
     if authority.is_empty() || authority.contains('/') || authority.contains(' ') {
-        return Err(ConnectError::Malformed("Enter the node address as host:port, for example 192.168.1.10:47921."));
+        return Err(ConnectError::Malformed(
+            "Enter the node address as host:port, for example 192.168.1.10:47921.",
+        ));
     }
-    Ok(if authority.contains(':') { with_scheme } else { format!("{with_scheme}:{DEFAULT_LAN_PORT}") })
+    Ok(if authority.contains(':') {
+        with_scheme
+    } else {
+        format!("{with_scheme}:{DEFAULT_LAN_PORT}")
+    })
 }
 
 /// Turns a fresh installation into a workstation of `address`. The node's
 /// certificate must match `fingerprint` (given to the person enrolling, from
 /// the node's own screen); nothing is trusted on first use.
-pub async fn connect_as_workstation(node: &NodeRef, address: &str, fingerprint: &str, code: &str) -> Result<(), ConnectError> {
+pub async fn connect_as_workstation(
+    node: &NodeRef,
+    address: &str,
+    fingerprint: &str,
+    code: &str,
+) -> Result<(), ConnectError> {
     let fingerprint_norm = tls::normalise_fingerprint(fingerprint);
     if fingerprint_norm.len() != 64 {
-        return Err(ConnectError::Malformed("The fingerprint is 64 hexadecimal characters, as shown on the node."));
+        return Err(ConnectError::Malformed(
+            "The fingerprint is 64 hexadecimal characters, as shown on the node.",
+        ));
     }
     if code.trim().is_empty() {
-        return Err(ConnectError::Malformed("Enter the enrolment code shown on the node."));
+        return Err(ConnectError::Malformed(
+            "Enter the enrolment code shown on the node.",
+        ));
     }
     let base = base_url(address)?;
 
@@ -172,25 +234,34 @@ pub async fn connect_as_workstation(node: &NodeRef, address: &str, fingerprint: 
         return Err(ConnectError::NotFresh);
     }
 
-    let client = tls::pinned_client(&fingerprint_norm, Duration::from_secs(15)).map_err(ConnectError::Unreachable)?;
+    let client = tls::pinned_client(&fingerprint_norm, Duration::from_secs(15))
+        .map_err(ConnectError::Unreachable)?;
     let response = client
         .post(format!("{base}/api/auth/devices/enrol"))
         .json(&serde_json::json!({ "code": code.trim() }))
         .send()
         .await
         .map_err(|e| ConnectError::Unreachable(e.to_string()))?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED
+        || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+    {
         return Err(ConnectError::Refused);
     }
     if !response.status().is_success() {
-        return Err(ConnectError::Unreachable(format!("the node answered {}", response.status())));
+        return Err(ConnectError::Unreachable(format!(
+            "the node answered {}",
+            response.status()
+        )));
     }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Enrolled {
         device_token: String,
     }
-    let enrolled: Enrolled = response.json().await.map_err(|e| ConnectError::Unreachable(e.to_string()))?;
+    let enrolled: Enrolled = response
+        .json()
+        .await
+        .map_err(|e| ConnectError::Unreachable(e.to_string()))?;
 
     let mut tx = crate::db::begin_write(&node.pool).await?;
     sqlx::query(
@@ -204,12 +275,21 @@ pub async fn connect_as_workstation(node: &NodeRef, address: &str, fingerprint: 
     audit::record(
         &mut tx,
         &Actor::system("workstation setup"),
-        AuditEntry::new("node.connected_as_workstation", "node_config", Some("default")).after(&serde_json::json!({ "node": base })),
+        AuditEntry::new(
+            "node.connected_as_workstation",
+            "node_config",
+            Some("default"),
+        )
+        .after(&serde_json::json!({ "node": base })),
     )
     .await?;
     tx.commit().await?;
 
-    *node.remote.write().unwrap() = Some(Arc::new(Remote { base, device_token: enrolled.device_token, client }));
+    *node.remote.write().unwrap() = Some(Arc::new(Remote {
+        base,
+        device_token: enrolled.device_token,
+        client,
+    }));
     Ok(())
 }
 
@@ -221,7 +301,16 @@ pub async fn disconnect(node: &NodeRef) -> Result<(), sqlx::Error> {
     )
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, &Actor::system("workstation setup"), AuditEntry::new("node.disconnected_from_node", "node_config", Some("default"))).await?;
+    audit::record(
+        &mut tx,
+        &Actor::system("workstation setup"),
+        AuditEntry::new(
+            "node.disconnected_from_node",
+            "node_config",
+            Some("default"),
+        ),
+    )
+    .await?;
     tx.commit().await?;
     *node.remote.write().unwrap() = None;
     Ok(())
@@ -230,15 +319,27 @@ pub async fn disconnect(node: &NodeRef) -> Result<(), sqlx::Error> {
 /// At startup: if this machine was set up as a workstation, rebuild its
 /// pinned connection.
 pub async fn load_remote(node: &NodeRef) {
-    let Ok(config) = get(&node.pool).await else { return };
+    let Ok(config) = get(&node.pool).await else {
+        return;
+    };
     if config.node_mode != "client" {
         return;
     }
-    let (Some(base), Some(fingerprint), Some(token)) = (config.remote_node_url, config.remote_node_fingerprint, config.remote_device_token) else {
+    let (Some(base), Some(fingerprint), Some(token)) = (
+        config.remote_node_url,
+        config.remote_node_fingerprint,
+        config.remote_device_token,
+    ) else {
         return;
     };
     match tls::pinned_client(&fingerprint, Duration::from_secs(30)) {
-        Ok(client) => *node.remote.write().unwrap() = Some(Arc::new(Remote { base, device_token: token, client })),
+        Ok(client) => {
+            *node.remote.write().unwrap() = Some(Arc::new(Remote {
+                base,
+                device_token: token,
+                client,
+            }))
+        }
         Err(e) => log::error!("could not rebuild the workstation connection: {e}"),
     }
 }
@@ -306,7 +407,12 @@ pub struct Environment {
 /// three intervals of the five-minute schedule.
 const FRESH_MS: i64 = 15 * 60 * 1000;
 
-pub fn head_office_status(paired: bool, last_status: Option<&str>, last_synced_at: Option<i64>, now: i64) -> String {
+pub fn head_office_status(
+    paired: bool,
+    last_status: Option<&str>,
+    last_synced_at: Option<i64>,
+    now: i64,
+) -> String {
     if !paired {
         return "unpaired".into();
     }
@@ -327,8 +433,17 @@ pub fn head_office_status(paired: bool, last_status: Option<&str>, last_synced_a
 
 pub async fn environment(node: &NodeRef) -> Result<Environment, sqlx::Error> {
     let config = get(&node.pool).await?;
-    let fingerprint = if config.node_mode == "node" { tls::load_or_create(&node.data_dir).ok().map(|c| c.fingerprint) } else { None };
-    let active_devices: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM devices WHERE revoked_at IS NULL").fetch_one(&node.pool).await?;
+    let fingerprint = if config.node_mode == "node" {
+        tls::load_or_create(&node.data_dir)
+            .ok()
+            .map(|c| c.fingerprint)
+    } else {
+        None
+    };
+    let active_devices: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM devices WHERE revoked_at IS NULL")
+            .fetch_one(&node.pool)
+            .await?;
     let addresses = if config.node_mode == "node" {
         local_ip_address::list_afinet_netifas()
             .map(|ifs| {
@@ -344,14 +459,21 @@ pub async fn environment(node: &NodeRef) -> Result<Environment, sqlx::Error> {
 
     let peer = super::facilities::get_peer_sync_config(&node.pool).await?;
     let head_office = HeadOfficeState {
-        status: head_office_status(peer.facility_id.is_some(), peer.last_sync_status.as_deref(), peer.last_synced_at, now_ms()),
+        status: head_office_status(
+            peer.facility_id.is_some(),
+            peer.last_sync_status.as_deref(),
+            peer.last_synced_at,
+            now_ms(),
+        ),
         last_synced_at: peer.last_synced_at,
         last_error: peer.last_error,
     };
 
     let backup_config = backup::get_config(&node.pool, Path::new(&node.data_dir)).await?;
     let overdue = backup_config.configured
-        && backup_config.last_backup_at.is_none_or(|at| now_ms() - at > 2 * backup_config.backup_interval_hours * 3_600_000);
+        && backup_config
+            .last_backup_at
+            .is_none_or(|at| now_ms() - at > 2 * backup_config.backup_interval_hours * 3_600_000);
 
     Ok(Environment {
         network: NetworkState {
@@ -363,8 +485,15 @@ pub async fn environment(node: &NodeRef) -> Result<Environment, sqlx::Error> {
             active_devices,
         },
         head_office,
-        backup: BackupState { configured: backup_config.configured, last_backup_at: backup_config.last_backup_at, overdue },
-        at_rest: AtRestState { encrypted: super::keys::protection().is_some(), key_held_in: super::keys::protection() },
+        backup: BackupState {
+            configured: backup_config.configured,
+            last_backup_at: backup_config.last_backup_at,
+            overdue,
+        },
+        at_rest: AtRestState {
+            encrypted: super::keys::protection().is_some(),
+            key_held_in: super::keys::protection(),
+        },
     })
 }
 
@@ -375,21 +504,53 @@ mod tests {
     #[test]
     fn head_office_is_only_connected_after_a_recent_success() {
         let now = 10_000_000_000;
-        assert_eq!(head_office_status(false, Some("ok"), Some(now), now), "unpaired");
-        assert_eq!(head_office_status(true, Some("ok"), Some(now - 60_000), now), "connected");
-        assert_eq!(head_office_status(true, Some("ok"), Some(now - 3_600_000), now), "behind", "an old success is not connected");
+        assert_eq!(
+            head_office_status(false, Some("ok"), Some(now), now),
+            "unpaired"
+        );
+        assert_eq!(
+            head_office_status(true, Some("ok"), Some(now - 60_000), now),
+            "connected"
+        );
+        assert_eq!(
+            head_office_status(true, Some("ok"), Some(now - 3_600_000), now),
+            "behind",
+            "an old success is not connected"
+        );
         assert_eq!(head_office_status(true, Some("ok"), None, now), "behind");
-        assert_eq!(head_office_status(true, Some("offline"), Some(now - 1_000), now), "offline");
-        assert_eq!(head_office_status(true, Some("error"), Some(now), now), "degraded");
-        assert_eq!(head_office_status(true, Some("rejected"), None, now), "rejected");
-        assert_eq!(head_office_status(true, None, None, now), "behind", "paired but never exchanged is not connected");
+        assert_eq!(
+            head_office_status(true, Some("offline"), Some(now - 1_000), now),
+            "offline"
+        );
+        assert_eq!(
+            head_office_status(true, Some("error"), Some(now), now),
+            "degraded"
+        );
+        assert_eq!(
+            head_office_status(true, Some("rejected"), None, now),
+            "rejected"
+        );
+        assert_eq!(
+            head_office_status(true, None, None, now),
+            "behind",
+            "paired but never exchanged is not connected"
+        );
     }
 
     #[test]
     fn node_addresses_are_normalised() {
-        assert_eq!(base_url("192.168.1.10:47921").ok().as_deref(), Some("https://192.168.1.10:47921"));
-        assert_eq!(base_url("https://node.local").ok().as_deref(), Some("https://node.local:47921"));
-        assert!(base_url("http://192.168.1.10:47921").is_err(), "plain http is refused");
+        assert_eq!(
+            base_url("192.168.1.10:47921").ok().as_deref(),
+            Some("https://192.168.1.10:47921")
+        );
+        assert_eq!(
+            base_url("https://node.local").ok().as_deref(),
+            Some("https://node.local:47921")
+        );
+        assert!(
+            base_url("http://192.168.1.10:47921").is_err(),
+            "plain http is refused"
+        );
         assert!(base_url("192.168.1.10/x").is_err());
         assert!(base_url("").is_err());
     }

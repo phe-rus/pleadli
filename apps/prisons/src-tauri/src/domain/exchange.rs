@@ -58,7 +58,12 @@ pub struct SyncRunResult {
 
 /// The last outcome kept on the singleton `peer_sync_config` row, which the
 /// older status readers still use.
-pub(crate) async fn set_peer_status(pool: &SqlitePool, status: &str, last_synced_at: Option<i64>, last_error: Option<String>) -> Result<(), sqlx::Error> {
+pub(crate) async fn set_peer_status(
+    pool: &SqlitePool,
+    status: &str,
+    last_synced_at: Option<i64>,
+    last_error: Option<String>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE peer_sync_config
          SET last_sync_status = ?, last_synced_at = COALESCE(?, last_synced_at), last_error = ?
@@ -146,11 +151,22 @@ pub async fn begin_round(pool: &SqlitePool, trigger: Trigger) -> Result<String, 
         .execute(pool)
         .await?;
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO exchange_rounds (id, started_at, trigger) VALUES (?, ?, ?)").bind(&id).bind(now).bind(trigger.word()).execute(pool).await?;
+    sqlx::query("INSERT INTO exchange_rounds (id, started_at, trigger) VALUES (?, ?, ?)")
+        .bind(&id)
+        .bind(now)
+        .bind(trigger.word())
+        .execute(pool)
+        .await?;
     Ok(id)
 }
 
-pub async fn finish_round(pool: &SqlitePool, id: &str, outcome: Outcome, counts: Counts, error: Option<&str>) -> Result<(), sqlx::Error> {
+pub async fn finish_round(
+    pool: &SqlitePool,
+    id: &str,
+    outcome: Outcome,
+    counts: Counts,
+    error: Option<&str>,
+) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE exchange_rounds SET finished_at = ?, outcome = ?, sent_roster = ?, sent_status = ?, sent_returns = ?, received_policy = ?, error = ? WHERE id = ?")
         .bind(now_ms())
         .bind(outcome.word())
@@ -214,16 +230,32 @@ fn is_success(outcome: &str) -> bool {
 ///   being delivered.
 pub fn state_from(rounds: &[Round], pending: i64, now: i64) -> ExchangeStatus {
     let recent: Vec<Round> = rounds.iter().take(8).cloned().collect();
-    let open = rounds.iter().find(|r| r.finished_at.is_none() && now - r.started_at <= ROUND_ABANDONED_MS);
+    let open = rounds
+        .iter()
+        .find(|r| r.finished_at.is_none() && now - r.started_at <= ROUND_ABANDONED_MS);
     let finished: Vec<&Round> = rounds.iter().filter(|r| r.finished_at.is_some()).collect();
     let last = finished.first().copied();
-    let last_success = finished.iter().find(|r| r.outcome.as_deref().is_some_and(is_success));
+    let last_success = finished
+        .iter()
+        .find(|r| r.outcome.as_deref().is_some_and(is_success));
     let last_success_at = last_success.and_then(|r| r.finished_at);
-    let since_success: Vec<&&Round> = finished.iter().take_while(|r| !r.outcome.as_deref().is_some_and(is_success)).collect();
-    let failures = since_success.iter().filter(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused"))).count() as i64;
-    let first_failure_at = since_success.iter().filter(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused"))).map(|r| r.started_at).min();
+    let since_success: Vec<&&Round> = finished
+        .iter()
+        .take_while(|r| !r.outcome.as_deref().is_some_and(is_success))
+        .collect();
+    let failures = since_success
+        .iter()
+        .filter(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused")))
+        .count() as i64;
+    let first_failure_at = since_success
+        .iter()
+        .filter(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused")))
+        .map(|r| r.started_at)
+        .min();
 
-    let waited_too_long = pending > 0 && failures > 0 && now - last_success_at.unwrap_or(first_failure_at.unwrap_or(now)) > STALL_AFTER_MS;
+    let waited_too_long = pending > 0
+        && failures > 0
+        && now - last_success_at.unwrap_or(first_failure_at.unwrap_or(now)) > STALL_AFTER_MS;
     let stalled = failures >= STALL_AFTER_FAILURES || waited_too_long;
 
     let state = if open.is_some() {
@@ -262,7 +294,11 @@ pub fn state_from(rounds: &[Round], pending: i64, now: i64) -> ExchangeStatus {
         last_attempt_at: rounds.first().map(|r| r.started_at),
         last_outcome: last.and_then(|r| r.outcome.clone()),
         consecutive_failures: failures,
-        stalled_since: if state == "stalled" { first_failure_at } else { None },
+        stalled_since: if state == "stalled" {
+            first_failure_at
+        } else {
+            None
+        },
         recent,
     }
 }
@@ -279,7 +315,10 @@ pub async fn status(pool: &SqlitePool, pending: i64) -> Result<ExchangeStatus, s
 
 /// The same, ignoring a round that is open right now: what the facility tells
 /// Head Office is the last thing that finished, not a round that is mid-way.
-pub async fn status_finished(pool: &SqlitePool, pending: i64) -> Result<ExchangeStatus, sqlx::Error> {
+pub async fn status_finished(
+    pool: &SqlitePool,
+    pending: i64,
+) -> Result<ExchangeStatus, sqlx::Error> {
     let rounds: Vec<Round> = sqlx::query_as(
         "SELECT started_at, finished_at, trigger, outcome, sent_roster, sent_status, sent_returns, received_policy, error
          FROM exchange_rounds WHERE finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 60",
@@ -325,7 +364,14 @@ pub enum Taken {
 /// Records what a facility did to Head Office. Metadata only. An accepted
 /// event also counts as the facility having been heard from and having last
 /// exchanged successfully.
-pub async fn record_event(pool: &SqlitePool, facility_id: &str, kind: Kind, result: Taken, detail: Option<&str>, via: &str) {
+pub async fn record_event(
+    pool: &SqlitePool,
+    facility_id: &str,
+    kind: Kind,
+    result: Taken,
+    detail: Option<&str>,
+    via: &str,
+) {
     let now = now_ms();
     let result_word = match result {
         Taken::Accepted => "accepted",
@@ -363,7 +409,12 @@ pub async fn record_event(pool: &SqlitePool, facility_id: &str, kind: Kind, resu
 /// The facility a sync token belongs to, whatever its status, so a refusal can
 /// be attributed. `None` for a token nobody holds.
 pub async fn facility_for_token(pool: &SqlitePool, token: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT id FROM facilities WHERE sync_token_hash = ?").bind(super::facilities::hash_secret(token)).fetch_optional(pool).await.ok().flatten()
+    sqlx::query_scalar("SELECT id FROM facilities WHERE sync_token_hash = ?")
+        .bind(super::facilities::hash_secret(token))
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -444,17 +495,27 @@ struct FacilityRow {
 
 /// How Head Office reads one facility's exchange, from its own events and
 /// contact, and from what the facility reported. Pure, for a fixed clock.
-pub fn hq_view(standing: &str, last_contact_at: Option<i64>, reported: Option<&str>, refused_last_day: i64, last_success_at: Option<i64>, now: i64) -> HqView {
+pub fn hq_view(
+    standing: &str,
+    last_contact_at: Option<i64>,
+    reported: Option<&str>,
+    refused_last_day: i64,
+    last_success_at: Option<i64>,
+    now: i64,
+) -> HqView {
     if standing != "active" {
         return HqView::NotActive;
     }
-    let Some(contact) = last_contact_at else { return HqView::Never };
+    let Some(contact) = last_contact_at else {
+        return HqView::Never;
+    };
     let age = now - contact;
     if age > 7 * DAY_MS {
         return HqView::Silent;
     }
     let says_stuck = matches!(reported, Some("stalled" | "failed"));
-    let refused_without_success = refused_last_day > 0 && last_success_at.is_none_or(|at| now - at > DAY_MS);
+    let refused_without_success =
+        refused_last_day > 0 && last_success_at.is_none_or(|at| now - at > DAY_MS);
     if age <= 2 * DAY_MS && (says_stuck || refused_without_success) {
         return HqView::Stalled;
     }
@@ -464,7 +525,10 @@ pub fn hq_view(standing: &str, last_contact_at: Option<i64>, reported: Option<&s
     HqView::Current
 }
 
-pub async fn overview(pool: &SqlitePool, events_limit: i64) -> Result<ExchangeOverview, sqlx::Error> {
+pub async fn overview(
+    pool: &SqlitePool,
+    events_limit: i64,
+) -> Result<ExchangeOverview, sqlx::Error> {
     let now = now_ms();
     let rows: Vec<FacilityRow> = sqlx::query_as(
         "SELECT f.id, f.name, f.facility_number, f.region, f.status, f.last_contact_at,
@@ -480,7 +544,14 @@ pub async fn overview(pool: &SqlitePool, events_limit: i64) -> Result<ExchangeOv
     let facilities = rows
         .into_iter()
         .map(|r| FacilityExchange {
-            view: hq_view(&r.status, r.last_contact_at, r.reported_exchange_state.as_deref(), r.refused_last_day, r.last_success_at, now),
+            view: hq_view(
+                &r.status,
+                r.last_contact_at,
+                r.reported_exchange_state.as_deref(),
+                r.refused_last_day,
+                r.last_success_at,
+                now,
+            ),
             facility_id: r.id,
             name: r.name,
             facility_number: r.facility_number,
@@ -499,7 +570,11 @@ pub async fn overview(pool: &SqlitePool, events_limit: i64) -> Result<ExchangeOv
     Ok(ExchangeOverview { facilities, events })
 }
 
-pub async fn list_events(pool: &SqlitePool, facility_id: Option<&str>, limit: i64) -> Result<Vec<ExchangeEvent>, sqlx::Error> {
+pub async fn list_events(
+    pool: &SqlitePool,
+    facility_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<ExchangeEvent>, sqlx::Error> {
     sqlx::query_as(
         "SELECT e.id, e.facility_id, f.name AS facility_name, e.at, e.kind, e.result, e.detail, e.via
          FROM exchange_events e JOIN facilities f ON f.id = e.facility_id
@@ -528,7 +603,12 @@ pub async fn background_loop(pool: SqlitePool) {
     let mut trigger = Trigger::Startup;
 
     loop {
-        let is_head_office: Option<bool> = sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'").fetch_optional(&pool).await.ok().flatten();
+        let is_head_office: Option<bool> =
+            sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'")
+                .fetch_optional(&pool)
+                .await
+                .ok()
+                .flatten();
         if is_head_office != Some(true) {
             if let Err(e) = super::peer::refresh_connection(&pool).await {
                 log::info!("connection check skipped: {e:?}");
@@ -549,7 +629,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -577,44 +661,96 @@ mod tests {
         assert_eq!(state_from(&[], 0, NOW).state, "idle");
         assert_eq!(state_from(&[], 2, NOW).state, "pending");
         // A round is open right now.
-        assert_eq!(state_from(&[round(NOW - 10_000, None)], 0, NOW).state, "in_progress");
+        assert_eq!(
+            state_from(&[round(NOW - 10_000, None)], 0, NOW).state,
+            "in_progress"
+        );
         // ...but one left open long ago was cut short and is not in progress.
-        assert_ne!(state_from(&[round(NOW - 20 * MIN, None)], 0, NOW).state, "in_progress");
+        assert_ne!(
+            state_from(&[round(NOW - 20 * MIN, None)], 0, NOW).state,
+            "in_progress"
+        );
         // The last round went through.
         let ok = [round(NOW - MIN, Some("completed"))];
         assert_eq!(state_from(&ok, 0, NOW).state, "completed");
-        assert_eq!(state_from(&ok, 3, NOW).state, "pending", "work has built up since");
-        assert_eq!(state_from(&[round(NOW - MIN, Some("nothing_to_send"))], 0, NOW).state, "completed");
+        assert_eq!(
+            state_from(&ok, 3, NOW).state,
+            "pending",
+            "work has built up since"
+        );
+        assert_eq!(
+            state_from(&[round(NOW - MIN, Some("nothing_to_send"))], 0, NOW).state,
+            "completed"
+        );
         // Head Office could not be reached: the network's problem, not a stall.
-        let offline = [round(NOW - MIN, Some("unreachable")), round(NOW - 2 * MIN, Some("unreachable")), round(NOW - 3 * MIN, Some("unreachable")), round(NOW - 4 * MIN, Some("unreachable"))];
+        let offline = [
+            round(NOW - MIN, Some("unreachable")),
+            round(NOW - 2 * MIN, Some("unreachable")),
+            round(NOW - 3 * MIN, Some("unreachable")),
+            round(NOW - 4 * MIN, Some("unreachable")),
+        ];
         assert_eq!(state_from(&offline, 5, NOW).state, "offline");
         // Approval is not a failure.
-        assert_eq!(state_from(&[round(NOW - MIN, Some("awaiting_approval"))], 0, NOW).state, "pending");
+        assert_eq!(
+            state_from(&[round(NOW - MIN, Some("awaiting_approval"))], 0, NOW).state,
+            "pending"
+        );
     }
 
     #[test]
     fn a_link_that_is_up_but_not_delivering_becomes_stalled() {
-        let one = [round(NOW - MIN, Some("failed")), round(NOW - 10 * MIN, Some("completed"))];
+        let one = [
+            round(NOW - MIN, Some("failed")),
+            round(NOW - 10 * MIN, Some("completed")),
+        ];
         let first = state_from(&one, 2, NOW);
-        assert_eq!((first.state.as_str(), first.consecutive_failures), ("failed", 1), "one failure is a failure, not a stall");
+        assert_eq!(
+            (first.state.as_str(), first.consecutive_failures),
+            ("failed", 1),
+            "one failure is a failure, not a stall"
+        );
         assert!(first.stalled_since.is_none());
 
-        let three = [round(NOW - MIN, Some("failed")), round(NOW - 2 * MIN, Some("refused")), round(NOW - 3 * MIN, Some("failed")), round(NOW - 10 * MIN, Some("completed"))];
+        let three = [
+            round(NOW - MIN, Some("failed")),
+            round(NOW - 2 * MIN, Some("refused")),
+            round(NOW - 3 * MIN, Some("failed")),
+            round(NOW - 10 * MIN, Some("completed")),
+        ];
         let stalled = state_from(&three, 2, NOW);
         assert_eq!(stalled.state, "stalled");
         assert_eq!(stalled.consecutive_failures, 3);
-        assert_eq!(stalled.stalled_since, Some(NOW - 3 * MIN), "since the first round that failed");
+        assert_eq!(
+            stalled.stalled_since,
+            Some(NOW - 3 * MIN),
+            "since the first round that failed"
+        );
         assert_eq!(stalled.last_success_at, Some(NOW - 10 * MIN + 1_000));
 
         // Work waiting past the limit with a failure in between is a stall too.
-        let waiting = [round(NOW - MIN, Some("failed")), round(NOW - 90 * MIN, Some("completed"))];
+        let waiting = [
+            round(NOW - MIN, Some("failed")),
+            round(NOW - 90 * MIN, Some("completed")),
+        ];
         assert_eq!(state_from(&waiting, 4, NOW).state, "stalled");
-        assert_eq!(state_from(&waiting, 0, NOW).state, "failed", "nothing waiting, so nothing is stuck");
+        assert_eq!(
+            state_from(&waiting, 0, NOW).state,
+            "failed",
+            "nothing waiting, so nothing is stuck"
+        );
 
         // A success clears it.
-        let cleared = [round(NOW, Some("completed")), round(NOW - MIN, Some("failed")), round(NOW - 2 * MIN, Some("failed")), round(NOW - 3 * MIN, Some("failed"))];
+        let cleared = [
+            round(NOW, Some("completed")),
+            round(NOW - MIN, Some("failed")),
+            round(NOW - 2 * MIN, Some("failed")),
+            round(NOW - 3 * MIN, Some("failed")),
+        ];
         let now_ok = state_from(&cleared, 0, NOW + MIN);
-        assert_eq!((now_ok.state.as_str(), now_ok.consecutive_failures), ("completed", 0));
+        assert_eq!(
+            (now_ok.state.as_str(), now_ok.consecutive_failures),
+            ("completed", 0)
+        );
     }
 
     #[tokio::test]
@@ -622,14 +758,44 @@ mod tests {
         let pool = pool().await;
         let id = begin_round(&pool, Trigger::Manual).await.unwrap();
         assert_eq!(status(&pool, 0).await.unwrap().state, "in_progress");
-        finish_round(&pool, &id, Outcome::Completed, Counts { roster: 2, status: 1, returns: 0, policy: 1 }, None).await.unwrap();
+        finish_round(
+            &pool,
+            &id,
+            Outcome::Completed,
+            Counts {
+                roster: 2,
+                status: 1,
+                returns: 0,
+                policy: 1,
+            },
+            None,
+        )
+        .await
+        .unwrap();
         let done = status(&pool, 0).await.unwrap();
-        assert_eq!((done.state.as_str(), done.recent[0].sent_roster, done.recent[0].trigger.as_str()), ("completed", 2, "manual"));
+        assert_eq!(
+            (
+                done.state.as_str(),
+                done.recent[0].sent_roster,
+                done.recent[0].trigger.as_str()
+            ),
+            ("completed", 2, "manual")
+        );
 
         // The app was closed mid-round long ago.
-        sqlx::query("INSERT INTO exchange_rounds (id, started_at, trigger) VALUES ('cut', ?, 'scheduled')").bind(now_ms() - 10 * MIN).execute(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO exchange_rounds (id, started_at, trigger) VALUES ('cut', ?, 'scheduled')",
+        )
+        .bind(now_ms() - 10 * MIN)
+        .execute(&pool)
+        .await
+        .unwrap();
         begin_round(&pool, Trigger::Scheduled).await.unwrap();
-        let (outcome, error): (Option<String>, Option<String>) = sqlx::query_as("SELECT outcome, error FROM exchange_rounds WHERE id = 'cut'").fetch_one(&pool).await.unwrap();
+        let (outcome, error): (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT outcome, error FROM exchange_rounds WHERE id = 'cut'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(outcome.as_deref(), Some("failed"));
         assert!(error.unwrap().contains("interrupted"));
     }
@@ -651,46 +817,120 @@ mod tests {
     async fn head_office_keeps_what_each_facility_did_and_only_as_metadata() {
         let pool = pool().await;
         add_facility(&pool, "fac", "active", "tok").await;
-        assert_eq!(facility_for_token(&pool, "tok").await.as_deref(), Some("fac"));
+        assert_eq!(
+            facility_for_token(&pool, "tok").await.as_deref(),
+            Some("fac")
+        );
         assert_eq!(facility_for_token(&pool, "nobody").await, None);
 
         record_event(&pool, "fac", Kind::Status, Taken::Accepted, None, "lan").await;
-        record_event(&pool, "fac", Kind::Return, Taken::Refused, Some("The facility is not verified."), "lan").await;
+        record_event(
+            &pool,
+            "fac",
+            Kind::Return,
+            Taken::Refused,
+            Some("The facility is not verified."),
+            "lan",
+        )
+        .await;
         let events = list_events(&pool, Some("fac"), 10).await.unwrap();
         assert_eq!(events.len(), 2);
-        assert_eq!((events[0].kind.as_str(), events[0].result.as_str(), events[0].via.as_str()), ("return", "refused", "lan"));
+        assert_eq!(
+            (
+                events[0].kind.as_str(),
+                events[0].result.as_str(),
+                events[0].via.as_str()
+            ),
+            ("return", "refused", "lan")
+        );
 
-        let (contact, synced): (Option<i64>, Option<i64>) = sqlx::query_as("SELECT last_contact_at, last_synced_at FROM facilities WHERE id = 'fac'").fetch_one(&pool).await.unwrap();
-        assert!(contact.is_some() && synced.is_some(), "an accepted event is contact");
+        let (contact, synced): (Option<i64>, Option<i64>) = sqlx::query_as(
+            "SELECT last_contact_at, last_synced_at FROM facilities WHERE id = 'fac'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            contact.is_some() && synced.is_some(),
+            "an accepted event is contact"
+        );
 
         let overview = overview(&pool, 10).await.unwrap();
         let fac = &overview.facilities[0];
-        assert_eq!((fac.last_via.as_deref(), fac.refused_last_day), (Some("lan"), 1));
+        assert_eq!(
+            (fac.last_via.as_deref(), fac.refused_last_day),
+            (Some("lan"), 1)
+        );
         assert!(fac.last_success_at.is_some());
     }
 
     #[test]
     fn head_office_reads_a_facility_from_what_it_holds() {
         let now = 100 * DAY_MS;
-        assert_eq!(hq_view("pending_verification", None, None, 0, None, now), HqView::NotActive);
-        assert_eq!(hq_view("revoked", Some(now), None, 0, None, now), HqView::NotActive);
+        assert_eq!(
+            hq_view("pending_verification", None, None, 0, None, now),
+            HqView::NotActive
+        );
+        assert_eq!(
+            hq_view("revoked", Some(now), None, 0, None, now),
+            HqView::NotActive
+        );
         assert_eq!(hq_view("active", None, None, 0, None, now), HqView::Never);
-        assert_eq!(hq_view("active", Some(now - 1000), Some("completed"), 0, Some(now - 1000), now), HqView::Current);
-        assert_eq!(hq_view("active", Some(now - 3 * DAY_MS), None, 0, None, now), HqView::Stale);
-        assert_eq!(hq_view("active", Some(now - 8 * DAY_MS), None, 0, None, now), HqView::Silent);
+        assert_eq!(
+            hq_view(
+                "active",
+                Some(now - 1000),
+                Some("completed"),
+                0,
+                Some(now - 1000),
+                now
+            ),
+            HqView::Current
+        );
+        assert_eq!(
+            hq_view("active", Some(now - 3 * DAY_MS), None, 0, None, now),
+            HqView::Stale
+        );
+        assert_eq!(
+            hq_view("active", Some(now - 8 * DAY_MS), None, 0, None, now),
+            HqView::Silent
+        );
         // In contact and saying it cannot deliver: stalled, not fine.
-        assert_eq!(hq_view("active", Some(now - 1000), Some("stalled"), 0, Some(now - 1000), now), HqView::Stalled);
+        assert_eq!(
+            hq_view(
+                "active",
+                Some(now - 1000),
+                Some("stalled"),
+                0,
+                Some(now - 1000),
+                now
+            ),
+            HqView::Stalled
+        );
         // In contact, being refused, and nothing has gone through today.
-        assert_eq!(hq_view("active", Some(now - 1000), None, 3, None, now), HqView::Stalled);
+        assert_eq!(
+            hq_view("active", Some(now - 1000), None, 3, None, now),
+            HqView::Stalled
+        );
         // A refusal beside a fresh success is noise, not a stall.
-        assert_eq!(hq_view("active", Some(now - 1000), None, 1, Some(now - 1000), now), HqView::Current);
+        assert_eq!(
+            hq_view("active", Some(now - 1000), None, 1, Some(now - 1000), now),
+            HqView::Current
+        );
     }
 
     #[tokio::test]
     async fn the_scrub_migration_reduces_rows_head_office_already_holds_and_leaves_local_records() {
         // 0140 ran on every install that still held copies; it stays valid history.
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
-        sqlx::migrate!("./migrations").run_to(130, &pool).await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations")
+            .run_to(130, &pool)
+            .await
+            .unwrap();
         add_facility(&pool, "fac-1", "active", "th").await;
         for (id, facility) in [("copy", Some("fac-1")), ("local", None)] {
             sqlx::query(
@@ -703,17 +943,41 @@ mod tests {
             .await
             .unwrap();
         }
-        sqlx::raw_sql(include_str!("../../migrations/0140_scrub_synced_prisoners.sql")).execute(&pool).await.unwrap();
-        let copy: (String, Option<String>, Option<String>) = sqlx::query_as("SELECT first_name, national_id, notes FROM prisoners WHERE id = 'copy'").fetch_one(&pool).await.unwrap();
+        sqlx::raw_sql(include_str!(
+            "../../migrations/0140_scrub_synced_prisoners.sql"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let copy: (String, Option<String>, Option<String>) = sqlx::query_as(
+            "SELECT first_name, national_id, notes FROM prisoners WHERE id = 'copy'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!((copy.0.as_str(), copy.1, copy.2), ("", None, None));
-        let local: (String, Option<String>) = sqlx::query_as("SELECT first_name, national_id FROM prisoners WHERE id = 'local'").fetch_one(&pool).await.unwrap();
-        assert_eq!((local.0.as_str(), local.1.as_deref()), ("Amina", Some("CM9000123")));
+        let local: (String, Option<String>) =
+            sqlx::query_as("SELECT first_name, national_id FROM prisoners WHERE id = 'local'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            (local.0.as_str(), local.1.as_deref()),
+            ("Amina", Some("CM9000123"))
+        );
 
         // ...and the migration that retires the push removes the copies, never the local records.
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-        let left: Vec<String> = sqlx::query_scalar("SELECT id FROM prisoners ORDER BY id").fetch_all(&pool).await.unwrap();
+        let left: Vec<String> = sqlx::query_scalar("SELECT id FROM prisoners ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
         assert_eq!(left, ["local"]);
-        let classes: Vec<String> = sqlx::query_scalar("SELECT class FROM sync_classes ORDER BY class").fetch_all(&pool).await.unwrap();
+        let classes: Vec<String> =
+            sqlx::query_scalar("SELECT class FROM sync_classes ORDER BY class")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
         assert!(!classes.contains(&"legacy_snapshot".to_string()));
         let triggers: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'sync_track_prisoner%'").fetch_one(&pool).await.unwrap();
         assert_eq!(triggers, 0, "nothing tracks prisoners for a push any more");

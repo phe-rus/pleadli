@@ -71,7 +71,11 @@ pub struct TunnelState {
     pub hostname: String,
 }
 
-pub async fn save_config(conn: &mut SqliteConnection, actor: &Actor, input: SaveCloudflareConfigInput) -> Result<(), sqlx::Error> {
+pub async fn save_config(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: SaveCloudflareConfigInput,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO cloudflare_config (id, api_token, account_id, domain, station_name)
          VALUES ('default', ?, ?, ?, ?)
@@ -81,7 +85,10 @@ pub async fn save_config(conn: &mut SqliteConnection, actor: &Actor, input: Save
             domain = excluded.domain,
             station_name = excluded.station_name",
     )
-    .bind(super::secrets::seal(super::secrets::CLOUDFLARE_API_TOKEN, &input.api_token)?)
+    .bind(super::secrets::seal(
+        super::secrets::CLOUDFLARE_API_TOKEN,
+        &input.api_token,
+    )?)
     .bind(&input.account_id)
     .bind(&input.domain)
     .bind(&input.station_name)
@@ -91,7 +98,12 @@ pub async fn save_config(conn: &mut SqliteConnection, actor: &Actor, input: Save
     audit::record(
         conn,
         actor,
-        AuditEntry::new("network.cloudflare_config_saved", "cloudflare_config", Some("default")).after(&serde_json::json!({
+        AuditEntry::new(
+            "network.cloudflare_config_saved",
+            "cloudflare_config",
+            Some("default"),
+        )
+        .after(&serde_json::json!({
             "accountId": input.account_id,
             "domain": input.domain,
             "stationName": input.station_name,
@@ -118,7 +130,9 @@ async fn full_config(pool: &SqlitePool) -> Result<SaveCloudflareConfigInput, Clo
     .fetch_optional(pool)
     .await?
     .ok_or(CloudflareError::NotConfigured)?;
-    config.api_token = super::secrets::open(super::secrets::CLOUDFLARE_API_TOKEN, &config.api_token).map_err(sqlx::Error::from)?;
+    config.api_token =
+        super::secrets::open(super::secrets::CLOUDFLARE_API_TOKEN, &config.api_token)
+            .map_err(sqlx::Error::from)?;
     Ok(config)
 }
 
@@ -133,8 +147,13 @@ pub async fn get_tunnel_state(pool: &SqlitePool) -> Result<Option<TunnelState>, 
 /// The secret the connector runs with. Only the connector reads it; it is
 /// never part of anything sent to the frontend.
 pub async fn get_run_token(pool: &SqlitePool) -> Result<Option<String>, sqlx::Error> {
-    let stored: Option<String> = sqlx::query_scalar("SELECT run_token FROM cloudflare_tunnel_state WHERE id = 'default'").fetch_optional(pool).await?;
-    Ok(stored.map(|token| super::secrets::open(super::secrets::TUNNEL_RUN_TOKEN, &token)).transpose()?)
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT run_token FROM cloudflare_tunnel_state WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?;
+    Ok(stored
+        .map(|token| super::secrets::open(super::secrets::TUNNEL_RUN_TOKEN, &token))
+        .transpose()?)
 }
 
 async fn save_tunnel_state(
@@ -172,10 +191,21 @@ struct CfErrorDetail {
 
 fn extract<T>(response: CfResponse<T>) -> Result<T, CloudflareError> {
     if !response.success {
-        let message = response.errors.into_iter().map(|e| e.message).collect::<Vec<_>>().join("; ");
-        return Err(CloudflareError::Api(if message.is_empty() { "unknown error".to_string() } else { message }));
+        let message = response
+            .errors
+            .into_iter()
+            .map(|e| e.message)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(CloudflareError::Api(if message.is_empty() {
+            "unknown error".to_string()
+        } else {
+            message
+        }));
     }
-    response.result.ok_or_else(|| CloudflareError::Api("empty result".to_string()))
+    response
+        .result
+        .ok_or_else(|| CloudflareError::Api("empty result".to_string()))
 }
 
 #[derive(Deserialize)]
@@ -183,7 +213,11 @@ struct CfZone {
     id: String,
 }
 
-async fn find_zone_id(client: &reqwest::Client, token: &str, domain: &str) -> Result<String, CloudflareError> {
+async fn find_zone_id(
+    client: &reqwest::Client,
+    token: &str,
+    domain: &str,
+) -> Result<String, CloudflareError> {
     let response: CfResponse<Vec<CfZone>> = client
         .get(format!("{API_BASE}/zones"))
         .bearer_auth(token)
@@ -193,11 +227,9 @@ async fn find_zone_id(client: &reqwest::Client, token: &str, domain: &str) -> Re
         .json()
         .await?;
     let zones = extract(response)?;
-    zones
-        .into_iter()
-        .next()
-        .map(|z| z.id)
-        .ok_or_else(|| CloudflareError::Api(format!("no Cloudflare zone found for domain {domain}")))
+    zones.into_iter().next().map(|z| z.id).ok_or_else(|| {
+        CloudflareError::Api(format!("no Cloudflare zone found for domain {domain}"))
+    })
 }
 
 #[derive(Deserialize)]
@@ -205,7 +237,12 @@ struct CfTunnel {
     id: String,
 }
 
-async fn create_tunnel(client: &reqwest::Client, token: &str, account_id: &str, name: &str) -> Result<String, CloudflareError> {
+async fn create_tunnel(
+    client: &reqwest::Client,
+    token: &str,
+    account_id: &str,
+    name: &str,
+) -> Result<String, CloudflareError> {
     let response: CfResponse<CfTunnel> = client
         .post(format!("{API_BASE}/accounts/{account_id}/cfd_tunnel"))
         .bearer_auth(token)
@@ -217,9 +254,16 @@ async fn create_tunnel(client: &reqwest::Client, token: &str, account_id: &str, 
     Ok(extract(response)?.id)
 }
 
-async fn get_tunnel_token(client: &reqwest::Client, token: &str, account_id: &str, tunnel_id: &str) -> Result<String, CloudflareError> {
+async fn get_tunnel_token(
+    client: &reqwest::Client,
+    token: &str,
+    account_id: &str,
+    tunnel_id: &str,
+) -> Result<String, CloudflareError> {
     let response: CfResponse<String> = client
-        .get(format!("{API_BASE}/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"))
+        .get(format!(
+            "{API_BASE}/accounts/{account_id}/cfd_tunnel/{tunnel_id}/token"
+        ))
         .bearer_auth(token)
         .send()
         .await?
@@ -237,7 +281,9 @@ async fn set_ingress(
     local_port: u16,
 ) -> Result<(), CloudflareError> {
     let response: CfResponse<serde_json::Value> = client
-        .put(format!("{API_BASE}/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations"))
+        .put(format!(
+            "{API_BASE}/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations"
+        ))
         .bearer_auth(token)
         .json(&serde_json::json!({
             "config": {
@@ -298,25 +344,66 @@ pub struct ProvisionResult {
 /// `<station_name>.<domain>` at `hq_server.rs` running on `local_port`.
 /// Safe to call again — an existing tunnel for this station is reused
 /// rather than duplicated.
-pub async fn provision(pool: &SqlitePool, local_port: u16) -> Result<ProvisionResult, CloudflareError> {
+pub async fn provision(
+    pool: &SqlitePool,
+    local_port: u16,
+) -> Result<ProvisionResult, CloudflareError> {
     let config = full_config(pool).await?;
     // Bounded: a stalled Cloudflare call must not hold the request open.
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build()?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()?;
     let hostname = format!("{}.{}", config.station_name, config.domain);
 
     if let Some(existing) = get_tunnel_state(pool).await? {
-        let run_token = get_tunnel_token(&client, &config.api_token, &config.account_id, &existing.tunnel_id).await?;
-        set_ingress(&client, &config.api_token, &config.account_id, &existing.tunnel_id, &hostname, local_port).await?;
+        let run_token = get_tunnel_token(
+            &client,
+            &config.api_token,
+            &config.account_id,
+            &existing.tunnel_id,
+        )
+        .await?;
+        set_ingress(
+            &client,
+            &config.api_token,
+            &config.account_id,
+            &existing.tunnel_id,
+            &hostname,
+            local_port,
+        )
+        .await?;
         save_tunnel_state(pool, &existing.tunnel_id, &hostname, &run_token).await?;
         return Ok(ProvisionResult { hostname });
     }
 
-    let tunnel_id = create_tunnel(&client, &config.api_token, &config.account_id, &config.station_name).await?;
-    let run_token = get_tunnel_token(&client, &config.api_token, &config.account_id, &tunnel_id).await?;
-    set_ingress(&client, &config.api_token, &config.account_id, &tunnel_id, &hostname, local_port).await?;
+    let tunnel_id = create_tunnel(
+        &client,
+        &config.api_token,
+        &config.account_id,
+        &config.station_name,
+    )
+    .await?;
+    let run_token =
+        get_tunnel_token(&client, &config.api_token, &config.account_id, &tunnel_id).await?;
+    set_ingress(
+        &client,
+        &config.api_token,
+        &config.account_id,
+        &tunnel_id,
+        &hostname,
+        local_port,
+    )
+    .await?;
 
     let zone_id = find_zone_id(&client, &config.api_token, &config.domain).await?;
-    create_dns_record(&client, &config.api_token, &zone_id, &config.station_name, &tunnel_id).await?;
+    create_dns_record(
+        &client,
+        &config.api_token,
+        &zone_id,
+        &config.station_name,
+        &tunnel_id,
+    )
+    .await?;
 
     save_tunnel_state(pool, &tunnel_id, &hostname, &run_token).await?;
     Ok(ProvisionResult { hostname })

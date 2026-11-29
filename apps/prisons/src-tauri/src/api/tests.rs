@@ -717,11 +717,17 @@ async fn discharge_is_authorised_by_one_officer_and_carried_out_at_the_gate_by_a
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{release}");
-    assert!(release["exceptionGates"].is_null(), "unreturned property is not a waived gate");
-    // The unreturned property stays on the obligations list until it is handed back.
-    let due = crate::domain::obligations::derive(&h.node.pool, now).await.unwrap();
     assert!(
-        due.iter().any(|o| o.kind == "regularise" && o.title.contains("Return the property")),
+        release["exceptionGates"].is_null(),
+        "unreturned property is not a waived gate"
+    );
+    // The unreturned property stays on the obligations list until it is handed back.
+    let due = crate::domain::obligations::derive(&h.node.pool, now)
+        .await
+        .unwrap();
+    assert!(
+        due.iter()
+            .any(|o| o.kind == "regularise" && o.title.contains("Return the property")),
         "the handback is followed up after the release"
     );
     // The release names who authorised it, not the officer who opened the gate.
@@ -2013,18 +2019,68 @@ async fn the_gate_records_court_trips_and_the_count_reconciles_against_the_regis
         "records orders the trip; the gate lets the person out"
     );
     // Missing particulars are an indication, never a block: the officer records them from the paperwork in hand.
-    let (status, body) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{bare}/depart")).token(&gate)).await;
-    assert_eq!(status, StatusCode::OK, "missing particulars never block the gate: {body}");
-    let (status, body) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{bare}/return")).token(&gate).body(json!({}))).await;
+    let (status, body) = send(
+        &h.router,
+        Call::new(
+            Method::POST,
+            &format!("/api/prisons/court-productions/{bare}/depart"),
+        )
+        .token(&gate),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "missing particulars never block the gate: {body}"
+    );
+    let (status, body) = send(
+        &h.router,
+        Call::new(
+            Method::POST,
+            &format!("/api/prisons/court-productions/{bare}/return"),
+        )
+        .token(&gate)
+        .body(json!({})),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{bare}/particulars")).token(&gate).body(json!({ "courtReference": "CRB 114/2026" }))).await;
+    let (status, body) = send(
+        &h.router,
+        Call::new(
+            Method::POST,
+            &format!("/api/prisons/court-productions/{bare}/particulars"),
+        )
+        .token(&gate)
+        .body(json!({ "courtReference": "CRB 114/2026" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["courtReference"], "CRB 114/2026");
-    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{bare}/particulars")).token(&records).body(json!({ "courtReference": "CRB 114/2026 (corrected)" }))).await;
+    let (status, _) = send(
+        &h.router,
+        Call::new(
+            Method::POST,
+            &format!("/api/prisons/court-productions/{bare}/particulars"),
+        )
+        .token(&records)
+        .body(json!({ "courtReference": "CRB 114/2026 (corrected)" })),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     // There is no second approval step any more.
-    let (status, _) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/authorise")).token(&records)).await;
-    assert!(status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED, "the authorise step is gone, got {status}");
+    let (status, _) = send(
+        &h.router,
+        Call::new(
+            Method::POST,
+            &format!("/api/prisons/court-productions/{pid}/authorise"),
+        )
+        .token(&records),
+    )
+    .await;
+    assert!(
+        status == StatusCode::NOT_FOUND || status == StatusCode::METHOD_NOT_ALLOWED,
+        "the authorise step is gone, got {status}"
+    );
     let (status, body) = send(
         &h.router,
         Call::new(
@@ -2575,42 +2631,90 @@ async fn an_active_detention_authority_ends_only_by_recording_what_ended_it() {
         .execute(&h.node.pool)
         .await
         .unwrap();
-    let first: String = sqlx::query_scalar("SELECT id FROM remand_proceedings WHERE prisoner_id = ? AND id <> 'rp-second'")
-        .bind(&id)
-        .fetch_one(&h.node.pool)
-        .await
-        .unwrap();
+    let first: String = sqlx::query_scalar(
+        "SELECT id FROM remand_proceedings WHERE prisoner_id = ? AND id <> 'rp-second'",
+    )
+    .bind(&id)
+    .fetch_one(&h.node.pool)
+    .await
+    .unwrap();
     let order = |exception: Value| json!({ "prisonerId": id, "releaseType": "bail", "releasedAt": now, "orderedBy": "Court", "exception": exception });
     let try_authorise = |exception: Value| {
         let (router, token, body) = (h.router.clone(), records.clone(), order(exception));
-        async move { send(&router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&token).body(body)).await }
+        async move {
+            send(
+                &router,
+                Call::new(Method::POST, "/api/prisons/discharge-orders")
+                    .token(&token)
+                    .body(body),
+            )
+            .await
+        }
     };
     let event = |body: Value| {
         let (router, token) = (h.router.clone(), admin.clone());
-        async move { send(&router, Call::new(Method::POST, "/api/prisons/authorities/event").token(&token).body(body)).await }
+        async move {
+            send(
+                &router,
+                Call::new(Method::POST, "/api/prisons/authorities/event")
+                    .token(&token)
+                    .body(body),
+            )
+            .await
+        }
     };
 
     // Two active authorities: blocked, and the actual authorities are listed.
     let (status, body) = try_authorise(Value::Null).await;
-    assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("DISCHARGE_GATES_UNMET")));
-    let (_, assessment) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}/discharge-check")).token(&records)).await;
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("DISCHARGE_GATES_UNMET"))
+    );
+    let (_, assessment) = send(
+        &h.router,
+        Call::new(
+            Method::GET,
+            &format!("/api/prisons/prisoners/{id}/discharge-check"),
+        )
+        .token(&records),
+    )
+    .await;
     assert_eq!(assessment["authorities"].as_array().unwrap().len(), 2);
-    assert!(assessment["gates"].as_array().unwrap().iter().any(|g| g["key"] == "other_authority" && g["blocking"] == true));
+    assert!(assessment["gates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|g| g["key"] == "other_authority" && g["blocking"] == true));
     // The missing administrative document is only a warning.
-    assert!(assessment["gates"].as_array().unwrap().iter().any(|g| g["key"] == "documents_pending" && g["blocking"] == false));
+    assert!(assessment["gates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|g| g["key"] == "documents_pending" && g["blocking"] == false));
 
     // A typed reason with the Officer in Charge's own credentials does not dismiss it.
     let oic = json!({ "reason": "Other order has ended", "authoriser": { "badgeNumber": "OIC-1", "password": "correct-horse" } });
     let (status, body) = try_authorise(oic).await;
-    assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("DISCHARGE_GATES_UNMET")), "{body}");
+    assert_eq!(
+        (status, body["code"].as_str()),
+        (StatusCode::CONFLICT, Some("DISCHARGE_GATES_UNMET")),
+        "{body}"
+    );
 
     // Nothing is recorded without a date, a basis and its support; a future date is refused.
     let bad = |extra: Value| {
         let mut b = json!({ "authorityKind": "proceeding", "authorityId": "rp-second", "event": "ended", "basis": "court_order", "eventOn": now, "reference": "CO/9/2026", "documentForm": "paper" });
-        for (k, v) in extra.as_object().unwrap() { b[k] = v.clone(); }
+        for (k, v) in extra.as_object().unwrap() {
+            b[k] = v.clone();
+        }
         b
     };
-    for body in [bad(json!({ "reference": null })), bad(json!({ "eventOn": null })), bad(json!({ "basis": "because" })), bad(json!({ "eventOn": now + 10 * 86_400_000_i64 }))] {
+    for body in [
+        bad(json!({ "reference": null })),
+        bad(json!({ "eventOn": null })),
+        bad(json!({ "basis": "because" })),
+        bad(json!({ "eventOn": now + 10 * 86_400_000_i64 })),
+    ] {
         let (status, _) = event(body).await;
         assert_ne!(status, StatusCode::NO_CONTENT);
     }
@@ -2618,23 +2722,50 @@ async fn an_active_detention_authority_ends_only_by_recording_what_ended_it() {
     // Uncertainty: asked for clarification. The authority stays active and the indication shows.
     let (status, _) = event(json!({ "authorityKind": "proceeding", "authorityId": "rp-second", "event": "clarification_requested", "note": "Court file says bail, warrant says remand" })).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (_, assessment) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}/discharge-check")).token(&records)).await;
-    assert_eq!(assessment["authorities"].as_array().unwrap().len(), 2, "uncertainty is not an end");
-    assert!(assessment["authorities"].as_array().unwrap().iter().any(|a| a["clarification"].is_string()));
+    let (_, assessment) = send(
+        &h.router,
+        Call::new(
+            Method::GET,
+            &format!("/api/prisons/prisoners/{id}/discharge-check"),
+        )
+        .token(&records),
+    )
+    .await;
+    assert_eq!(
+        assessment["authorities"].as_array().unwrap().len(),
+        2,
+        "uncertainty is not an end"
+    );
+    assert!(assessment["authorities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["clarification"].is_string()));
 
     // The second authority was recorded in error: end it with the reason, date and document (electronic is as good as paper).
-    let (status, _) = event(bad(json!({ "basis": "recorded_in_error", "documentForm": "electronic" }))).await;
+    let (status, _) = event(bad(
+        json!({ "basis": "recorded_in_error", "documentForm": "electronic" }),
+    ))
+    .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = event(bad(json!({}))).await;
     assert_eq!(status, StatusCode::CONFLICT, "its end is already on record");
     // The proceeding itself is kept, not deleted, and the event names the officer and the real date.
-    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM remand_proceedings WHERE id = 'rp-second' AND closed_on IS NOT NULL")
-        .fetch_one(&h.node.pool).await.unwrap();
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM remand_proceedings WHERE id = 'rp-second' AND closed_on IS NOT NULL",
+    )
+    .fetch_one(&h.node.pool)
+    .await
+    .unwrap();
     assert_eq!(kept, 1);
     let (who, on): (String, i64) = sqlx::query_as("SELECT recorded_by, event_on FROM authority_events WHERE authority_id = 'rp-second' AND event = 'ended'")
         .fetch_one(&h.node.pool).await.unwrap();
     assert!(!who.is_empty() && on == now);
-    let audited: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'authority.ended'").fetch_one(&h.node.pool).await.unwrap();
+    let audited: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'authority.ended'")
+            .fetch_one(&h.node.pool)
+            .await
+            .unwrap();
     assert_eq!(audited, 1);
 
     // One authority left: the discharge proceeds, with the administrative paper still missing.
@@ -2644,7 +2775,15 @@ async fn an_active_detention_authority_ends_only_by_recording_what_ended_it() {
     // Ending the last one as well leaves no authority at all, and the first is still on record, not erased.
     let (status, _) = event(json!({ "authorityKind": "proceeding", "authorityId": first, "event": "ended", "basis": "court_order", "eventOn": now, "note": "Bail order read out in court" })).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let (_, assessment) = send(&h.router, Call::new(Method::GET, &format!("/api/prisons/prisoners/{id}/discharge-check")).token(&records)).await;
+    let (_, assessment) = send(
+        &h.router,
+        Call::new(
+            Method::GET,
+            &format!("/api/prisons/prisoners/{id}/discharge-check"),
+        )
+        .token(&records),
+    )
+    .await;
     assert_eq!(assessment["authorities"].as_array().unwrap().len(), 0);
     assert_eq!(assessment["blocked"], false);
 }

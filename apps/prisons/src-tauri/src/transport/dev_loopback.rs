@@ -49,8 +49,13 @@ pub async fn serve(node: NodeRef) {
 }
 
 pub async fn serve_router(router: axum::Router) {
-    let origins = ["http://localhost:3005", "http://127.0.0.1:3005", "http://localhost:3001", "http://127.0.0.1:3001"]
-        .map(|o| HeaderValue::from_static(o));
+    let origins = [
+        "http://localhost:3005",
+        "http://127.0.0.1:3005",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    ]
+    .map(|o| HeaderValue::from_static(o));
     let cors = CorsLayer::new()
         .allow_origin(origins)
         .allow_methods(Any)

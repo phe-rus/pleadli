@@ -98,7 +98,8 @@ pub struct BailMatter {
 impl BailMatter {
     /// Needs an officer to act or a court to be told: the states the queues list.
     pub fn is_open_matter(&self) -> bool {
-        matches!(self.state, "reached" | "accrued_before_stop" | "unverified") || self.needs_verification
+        matches!(self.state, "reached" | "accrued_before_stop" | "unverified")
+            || self.needs_verification
     }
 }
 
@@ -111,12 +112,19 @@ pub fn evaluate(p: &RemandProceeding, now: i64, rules: &JurisdictionRules) -> Op
     let (reference, stop_kind, stop_on) = if p.high_court_only {
         (rules.bail_high_court_reference, "committed", p.committed_on)
     } else {
-        (rules.bail_ordinary_reference, "trial_commenced", p.trial_commenced_on)
+        (
+            rules.bail_ordinary_reference,
+            "trial_commenced",
+            p.trial_commenced_on,
+        )
     };
 
     let mut reasons: Vec<String> = Vec::new();
     if p.first_remand_on.is_none() {
-        reasons.push("The date the person was first remanded in custody for this offence is not recorded.".into());
+        reasons.push(
+            "The date the person was first remanded in custody for this offence is not recorded."
+                .into(),
+        );
     } else if !p.first_remand_verified {
         reasons.push(match p.first_remand_basis.as_deref() {
             Some("earliest_warrant_on_file") => "The first remand date is the earliest warrant on file. Confirm it from the court record.".into(),
@@ -149,7 +157,9 @@ pub fn evaluate(p: &RemandProceeding, now: i64, rules: &JurisdictionRules) -> Op
         bail_ordered_on: p.bail_ordered_on,
     };
 
-    let Some(first) = p.first_remand_on else { return Some(matter) };
+    let Some(first) = p.first_remand_on else {
+        return Some(matter);
+    };
     let threshold = add_calendar(first, 0, 0, threshold_days);
     matter.threshold_on = Some(threshold);
     let end = stop_on.unwrap_or(now).min(now);
@@ -161,7 +171,11 @@ pub fn evaluate(p: &RemandProceeding, now: i64, rules: &JurisdictionRules) -> Op
     } else if let Some(stop) = stop_on {
         // The threshold had been reached on or before the day the clock stopped:
         // the entitlement accrued first. It is kept, not erased (Vasta).
-        if start_of_day(stop) >= threshold { "accrued_before_stop" } else { "not_applicable" }
+        if start_of_day(stop) >= threshold {
+            "accrued_before_stop"
+        } else {
+            "not_applicable"
+        }
     } else if start_of_day(now) >= threshold {
         "reached"
     } else {
@@ -170,29 +184,52 @@ pub fn evaluate(p: &RemandProceeding, now: i64, rules: &JurisdictionRules) -> Op
     Some(matter)
 }
 
-pub fn evaluate_all(proceedings: &[RemandProceeding], now: i64, rules: &JurisdictionRules) -> Vec<BailMatter> {
-    let mut out: Vec<BailMatter> = proceedings.iter().filter_map(|p| evaluate(p, now, rules)).collect();
+pub fn evaluate_all(
+    proceedings: &[RemandProceeding],
+    now: i64,
+    rules: &JurisdictionRules,
+) -> Vec<BailMatter> {
+    let mut out: Vec<BailMatter> = proceedings
+        .iter()
+        .filter_map(|p| evaluate(p, now, rules))
+        .collect();
     out.sort_by_key(|m| m.threshold_on.unwrap_or(i64::MAX));
     out
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<RemandProceeding>, sqlx::Error> {
-    sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE prisoner_id = ? ORDER BY created_at ASC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<RemandProceeding>, sqlx::Error> {
+    sqlx::query_as::<_, RemandProceeding>(
+        "SELECT * FROM remand_proceedings WHERE prisoner_id = ? ORDER BY created_at ASC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
-pub async fn list_for_prisoner_conn(conn: &mut SqliteConnection, prisoner_id: &str) -> Result<Vec<RemandProceeding>, sqlx::Error> {
-    sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE prisoner_id = ? ORDER BY created_at ASC")
-        .bind(prisoner_id)
-        .fetch_all(&mut *conn)
-        .await
+pub async fn list_for_prisoner_conn(
+    conn: &mut SqliteConnection,
+    prisoner_id: &str,
+) -> Result<Vec<RemandProceeding>, sqlx::Error> {
+    sqlx::query_as::<_, RemandProceeding>(
+        "SELECT * FROM remand_proceedings WHERE prisoner_id = ? ORDER BY created_at ASC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(&mut *conn)
+    .await
 }
 
 /// Every open proceeding, grouped by prisoner, for the queues.
-pub async fn open_by_prisoner(pool: &SqlitePool) -> Result<HashMap<String, Vec<RemandProceeding>>, sqlx::Error> {
-    let rows = sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE closed_on IS NULL ORDER BY created_at ASC").fetch_all(pool).await?;
+pub async fn open_by_prisoner(
+    pool: &SqlitePool,
+) -> Result<HashMap<String, Vec<RemandProceeding>>, sqlx::Error> {
+    let rows = sqlx::query_as::<_, RemandProceeding>(
+        "SELECT * FROM remand_proceedings WHERE closed_on IS NULL ORDER BY created_at ASC",
+    )
+    .fetch_all(pool)
+    .await?;
     let mut map: HashMap<String, Vec<RemandProceeding>> = HashMap::new();
     for row in rows {
         map.entry(row.prisoner_id.clone()).or_default().push(row);
@@ -236,34 +273,56 @@ fn check_order(input: &RecordProceedingInput) -> Result<(), DomainError> {
     let first = input.first_remand_on;
     if let (Some(a), Some(f)) = (input.arrested_on, first) {
         if f < start_of_day(a) {
-            return Err(DomainError::rejected("The first remand cannot be before the arrest."));
+            return Err(DomainError::rejected(
+                "The first remand cannot be before the arrest.",
+            ));
         }
     }
-    for (label, date) in [("Trial commenced", input.trial_commenced_on), ("Committal", input.committed_on), ("The bail order", input.bail_ordered_on)] {
+    for (label, date) in [
+        ("Trial commenced", input.trial_commenced_on),
+        ("Committal", input.committed_on),
+        ("The bail order", input.bail_ordered_on),
+    ] {
         if let (Some(d), Some(f)) = (date, first) {
             if start_of_day(d) < start_of_day(f) {
-                return Err(DomainError::rejected(format!("{label} cannot be before the first remand.")));
+                return Err(DomainError::rejected(format!(
+                    "{label} cannot be before the first remand."
+                )));
             }
         }
     }
-    if matches!(input.first_remand_basis.as_deref(), Some(b) if !matches!(b, "court_record" | "warrant" | "earliest_warrant_on_file" | "transfer_dossier")) {
-        return Err(DomainError::rejected("Say where the first remand date comes from: the court record or the warrant."));
+    if matches!(input.first_remand_basis.as_deref(), Some(b) if !matches!(b, "court_record" | "warrant" | "earliest_warrant_on_file" | "transfer_dossier"))
+    {
+        return Err(DomainError::rejected(
+            "Say where the first remand date comes from: the court record or the warrant.",
+        ));
     }
     if input.first_remand_verified && input.first_remand_on.is_none() {
-        return Err(DomainError::rejected("Enter the first remand date before confirming it."));
+        return Err(DomainError::rejected(
+            "Enter the first remand date before confirming it.",
+        ));
     }
     Ok(())
 }
 
 /// Records a proceeding, or corrects one. Every change is audited with the
 /// before and after, and a correction needs a reason.
-pub async fn record(conn: &mut SqliteConnection, actor: &Actor, input: RecordProceedingInput) -> Result<RemandProceeding, DomainError> {
+pub async fn record(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: RecordProceedingInput,
+) -> Result<RemandProceeding, DomainError> {
     check_order(&input)?;
     let now = now_ms();
     let id = match &input.id {
         None => {
             let id = Uuid::new_v4().to_string();
-            let episode: Option<String> = sqlx::query_scalar("SELECT episode_id FROM prisoners WHERE id = ?").bind(&input.prisoner_id).fetch_optional(&mut *conn).await?.flatten();
+            let episode: Option<String> =
+                sqlx::query_scalar("SELECT episode_id FROM prisoners WHERE id = ?")
+                    .bind(&input.prisoner_id)
+                    .fetch_optional(&mut *conn)
+                    .await?
+                    .flatten();
             sqlx::query(
                 "INSERT INTO remand_proceedings
                     (id, prisoner_id, episode_id, offence, high_court_only, arrested_on, first_remand_on, first_remand_basis,
@@ -288,24 +347,43 @@ pub async fn record(conn: &mut SqliteConnection, actor: &Actor, input: RecordPro
             .bind(now)
             .execute(&mut *conn)
             .await?;
-            let after = sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
-            audit::record(conn, actor, AuditEntry::new("custody.remand_proceeding_recorded", "remand_proceeding", Some(&id)).after(&after)).await?;
+            let after = sqlx::query_as::<_, RemandProceeding>(
+                "SELECT * FROM remand_proceedings WHERE id = ?",
+            )
+            .bind(&id)
+            .fetch_one(&mut *conn)
+            .await?;
+            audit::record(
+                conn,
+                actor,
+                AuditEntry::new(
+                    "custody.remand_proceeding_recorded",
+                    "remand_proceeding",
+                    Some(&id),
+                )
+                .after(&after),
+            )
+            .await?;
             return Ok(after);
         }
         Some(id) => id.clone(),
     };
 
-    let before = sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ? AND prisoner_id = ?")
-        .bind(&id)
-        .bind(&input.prisoner_id)
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or(DomainError::NotFound("That proceeding"))?;
+    let before = sqlx::query_as::<_, RemandProceeding>(
+        "SELECT * FROM remand_proceedings WHERE id = ? AND prisoner_id = ?",
+    )
+    .bind(&id)
+    .bind(&input.prisoner_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(DomainError::NotFound("That proceeding"))?;
     if before.closed_on.is_some() {
         return Err(DomainError::rejected("That proceeding is closed."));
     }
     if input.reason.as_deref().unwrap_or("").trim().is_empty() {
-        return Err(DomainError::rejected("Say why the dates are being changed."));
+        return Err(DomainError::rejected(
+            "Say why the dates are being changed.",
+        ));
     }
     sqlx::query(
         "UPDATE remand_proceedings SET offence = ?, high_court_only = ?, arrested_on = ?, first_remand_on = ?, first_remand_basis = ?,
@@ -327,11 +405,22 @@ pub async fn record(conn: &mut SqliteConnection, actor: &Actor, input: RecordPro
     .bind(&id)
     .execute(&mut *conn)
     .await?;
-    let after = sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
+    let after =
+        sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ?")
+            .bind(&id)
+            .fetch_one(&mut *conn)
+            .await?;
     audit::record(
         conn,
         actor,
-        AuditEntry::new("custody.remand_proceeding_corrected", "remand_proceeding", Some(&id)).before(&before).after(&after).reason(input.reason.as_deref().unwrap_or("")),
+        AuditEntry::new(
+            "custody.remand_proceeding_corrected",
+            "remand_proceeding",
+            Some(&id),
+        )
+        .before(&before)
+        .after(&after)
+        .reason(input.reason.as_deref().unwrap_or("")),
     )
     .await?;
     Ok(after)
@@ -339,8 +428,14 @@ pub async fn record(conn: &mut SqliteConnection, actor: &Actor, input: RecordPro
 
 /// New proceeding for a person received on remand. A first remand date that
 /// is not given stays empty: it is never filled from the admission date.
-pub async fn open_at_reception(conn: &mut SqliteConnection, actor: &Actor, prisoner_id: &str, entry: &ProceedingEntry) -> Result<RemandProceeding, DomainError> {
-    let confirmed = matches!(entry.first_remand_basis.as_deref(), Some("court_record")) && entry.first_remand_on.is_some();
+pub async fn open_at_reception(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    prisoner_id: &str,
+    entry: &ProceedingEntry,
+) -> Result<RemandProceeding, DomainError> {
+    let confirmed = matches!(entry.first_remand_basis.as_deref(), Some("court_record"))
+        && entry.first_remand_on.is_some();
     record(
         conn,
         actor,
@@ -367,15 +462,27 @@ pub async fn open_at_reception(conn: &mut SqliteConnection, actor: &Actor, priso
 /// A court outcome moves the clocks only where it is unambiguous: with one
 /// open proceeding it is that one; with several, the officer is asked which.
 /// Returns whether a date was applied.
-pub async fn apply_court_outcome(conn: &mut SqliteConnection, actor: &Actor, prisoner_id: &str, outcome: &str, on: i64) -> Result<bool, DomainError> {
+pub async fn apply_court_outcome(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    prisoner_id: &str,
+    outcome: &str,
+    on: i64,
+) -> Result<bool, DomainError> {
     let sql = match outcome {
         "trial_started" => "UPDATE remand_proceedings SET trial_commenced_on = COALESCE(trial_commenced_on, ?), updated_at = ? WHERE id = ?",
         "committed_for_trial" => "UPDATE remand_proceedings SET committed_on = COALESCE(committed_on, ?), updated_at = ? WHERE id = ?",
         "bail_granted" => "UPDATE remand_proceedings SET bail_ordered_on = COALESCE(bail_ordered_on, ?), updated_at = ? WHERE id = ?",
         _ => return Ok(false),
     };
-    let open: Vec<RemandProceeding> = list_for_prisoner_conn(conn, prisoner_id).await?.into_iter().filter(|p| p.closed_on.is_none()).collect();
-    let [only] = open.as_slice() else { return Ok(false) };
+    let open: Vec<RemandProceeding> = list_for_prisoner_conn(conn, prisoner_id)
+        .await?
+        .into_iter()
+        .filter(|p| p.closed_on.is_none())
+        .collect();
+    let [only] = open.as_slice() else {
+        return Ok(false);
+    };
     let before = only.clone();
     sqlx::query(sql)
         .bind(on)
@@ -383,15 +490,41 @@ pub async fn apply_court_outcome(conn: &mut SqliteConnection, actor: &Actor, pri
         .bind(&only.id)
         .execute(&mut *conn)
         .await?;
-    let after = sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ?").bind(&only.id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("custody.remand_proceeding_updated", "remand_proceeding", Some(&only.id)).before(&before).after(&after).reason(&format!("court outcome: {outcome}"))).await?;
+    let after =
+        sqlx::query_as::<_, RemandProceeding>("SELECT * FROM remand_proceedings WHERE id = ?")
+            .bind(&only.id)
+            .fetch_one(&mut *conn)
+            .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "custody.remand_proceeding_updated",
+            "remand_proceeding",
+            Some(&only.id),
+        )
+        .before(&before)
+        .after(&after)
+        .reason(&format!("court outcome: {outcome}")),
+    )
+    .await?;
     Ok(true)
 }
 
 /// A conviction closes the proceeding it concerns. With several open and none
 /// named, nothing is closed: the officer says which.
-pub async fn close_on_conviction(conn: &mut SqliteConnection, actor: &Actor, prisoner_id: &str, named: Option<&str>, on: i64) -> Result<(), DomainError> {
-    let open: Vec<RemandProceeding> = list_for_prisoner_conn(conn, prisoner_id).await?.into_iter().filter(|p| p.closed_on.is_none()).collect();
+pub async fn close_on_conviction(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    prisoner_id: &str,
+    named: Option<&str>,
+    on: i64,
+) -> Result<(), DomainError> {
+    let open: Vec<RemandProceeding> = list_for_prisoner_conn(conn, prisoner_id)
+        .await?
+        .into_iter()
+        .filter(|p| p.closed_on.is_none())
+        .collect();
     let target = match named {
         Some(id) => open.iter().find(|p| p.id == id),
         None if open.len() == 1 => open.first(),
@@ -399,7 +532,18 @@ pub async fn close_on_conviction(conn: &mut SqliteConnection, actor: &Actor, pri
     };
     if let Some(p) = target {
         sqlx::query("UPDATE remand_proceedings SET closed_on = ?, closed_reason = 'convicted', updated_at = ? WHERE id = ?").bind(on).bind(now_ms()).bind(&p.id).execute(&mut *conn).await?;
-        audit::record(conn, actor, AuditEntry::new("custody.remand_proceeding_closed", "remand_proceeding", Some(&p.id)).before(p).reason("convicted")).await?;
+        audit::record(
+            conn,
+            actor,
+            AuditEntry::new(
+                "custody.remand_proceeding_closed",
+                "remand_proceeding",
+                Some(&p.id),
+            )
+            .before(p)
+            .reason("convicted"),
+        )
+        .await?;
     }
     Ok(())
 }
@@ -411,17 +555,35 @@ mod tests {
     use chrono::{FixedOffset, TimeZone};
 
     fn eat(y: i32, m: u32, d: u32, h: u32) -> i64 {
-        FixedOffset::east_opt(3 * 3600).unwrap().with_ymd_and_hms(y, m, d, h, 0, 0).unwrap().timestamp_millis()
+        FixedOffset::east_opt(3 * 3600)
+            .unwrap()
+            .with_ymd_and_hms(y, m, d, h, 0, 0)
+            .unwrap()
+            .timestamp_millis()
     }
     fn day(y: i32, m: u32, d: u32) -> i64 {
         eat(y, m, d, 0)
     }
     fn proceeding(hc: bool, first: Option<i64>) -> RemandProceeding {
         RemandProceeding {
-            id: "p".into(), prisoner_id: "x".into(), episode_id: None, offence: None, high_court_only: hc, arrested_on: None,
-            first_remand_on: first, first_remand_basis: first.map(|_| "court_record".into()), first_remand_verified: first.is_some(),
-            custody_interrupted: false, trial_commenced_on: None, committed_on: None, bail_ordered_on: None, closed_on: None,
-            closed_reason: None, note: None, created_at: 0, updated_at: 0,
+            id: "p".into(),
+            prisoner_id: "x".into(),
+            episode_id: None,
+            offence: None,
+            high_court_only: hc,
+            arrested_on: None,
+            first_remand_on: first,
+            first_remand_basis: first.map(|_| "court_record".into()),
+            first_remand_verified: first.is_some(),
+            custody_interrupted: false,
+            trial_commenced_on: None,
+            committed_on: None,
+            bail_ordered_on: None,
+            closed_on: None,
+            closed_reason: None,
+            note: None,
+            created_at: 0,
+            updated_at: 0,
         }
     }
     fn state(p: &RemandProceeding, now: i64) -> &'static str {
@@ -452,7 +614,10 @@ mod tests {
         assert_eq!(m.threshold_on, Some(day(2026, 6, 30)));
         assert_eq!(m.state, "running");
         assert_eq!(state(&p, day(2026, 6, 30)), "reached");
-        assert_eq!(evaluate(&p, day(2026, 6, 30), &UGANDA).unwrap().reference, "Art. 23(6)(c)");
+        assert_eq!(
+            evaluate(&p, day(2026, 6, 30), &UGANDA).unwrap().reference,
+            "Art. 23(6)(c)"
+        );
     }
 
     #[test]
@@ -528,7 +693,10 @@ mod tests {
     fn a_later_warrant_or_transfer_does_not_move_the_date() {
         // The proceeding carries one first-remand date; nothing else is an input.
         let p = proceeding(false, Some(day(2026, 1, 1)));
-        assert_eq!(evaluate(&p, day(2026, 2, 1), &UGANDA).unwrap().threshold_on, evaluate(&p, day(2026, 3, 1), &UGANDA).unwrap().threshold_on);
+        assert_eq!(
+            evaluate(&p, day(2026, 2, 1), &UGANDA).unwrap().threshold_on,
+            evaluate(&p, day(2026, 3, 1), &UGANDA).unwrap().threshold_on
+        );
     }
 
     #[test]
@@ -554,7 +722,10 @@ mod tests {
     #[test]
     fn the_local_day_decides_the_boundary() {
         // 21:30 UTC on 31 Dec is already 1 Jan in Kampala.
-        let first = chrono::Utc.with_ymd_and_hms(2025, 12, 31, 21, 30, 0).unwrap().timestamp_millis();
+        let first = chrono::Utc
+            .with_ymd_and_hms(2025, 12, 31, 21, 30, 0)
+            .unwrap()
+            .timestamp_millis();
         let m = evaluate(&proceeding(false, Some(first)), day(2026, 1, 2), &UGANDA).unwrap();
         assert_eq!(m.threshold_on, Some(day(2026, 3, 2)));
     }

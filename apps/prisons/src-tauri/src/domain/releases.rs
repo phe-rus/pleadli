@@ -51,7 +51,11 @@ impl std::fmt::Display for ReleaseError {
                     .filter(|g| g.blocking && !g.met)
                     .map(|g| g.label.as_str())
                     .collect();
-                write!(f, "Cannot discharge yet: {}. Complete these, or record why the release stands.", unmet.join("; "))
+                write!(
+                    f,
+                    "Cannot discharge yet: {}. Complete these, or record why the release stands.",
+                    unmet.join("; ")
+                )
             }
             ReleaseError::ExceptionNeedsAuthority => {
                 write!(
@@ -221,9 +225,18 @@ pub async fn record_authority_event(
     let owner_sql = match input.authority_kind.as_str() {
         "proceeding" => "SELECT prisoner_id FROM remand_proceedings WHERE id = ?",
         "sentence" => "SELECT prisoner_id FROM sentences WHERE id = ?",
-        _ => return Err(DomainError::rejected("Say whether this is a remand proceeding or a sentence.")),
+        _ => {
+            return Err(DomainError::rejected(
+                "Say whether this is a remand proceeding or a sentence.",
+            ))
+        }
     };
-    let clean = |v: &Option<String>| v.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let clean = |v: &Option<String>| {
+        v.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
     let (reference, note) = (clean(&input.reference), clean(&input.note));
     let prisoner_id: Option<String> = sqlx::query_scalar(owner_sql)
         .bind(&input.authority_id)
@@ -236,19 +249,31 @@ pub async fn record_authority_event(
         .fetch_one(&mut *conn)
         .await?;
     if already > 0 {
-        return Err(DomainError::conflict("ALREADY_ENDED", "The end of that authority is already recorded."));
+        return Err(DomainError::conflict(
+            "ALREADY_ENDED",
+            "The end of that authority is already recorded.",
+        ));
     }
     let basis = match input.event.as_str() {
         "ended" => {
             let basis = input.basis.as_deref().unwrap_or("");
-            if !matches!(basis, "court_order" | "sentence_completed" | "amended_instrument" | "recorded_in_error" | "other_lawful_termination") {
+            if !matches!(
+                basis,
+                "court_order"
+                    | "sentence_completed"
+                    | "amended_instrument"
+                    | "recorded_in_error"
+                    | "other_lawful_termination"
+            ) {
                 return Err(DomainError::rejected("Say how the authority ended: a court order, the sentence completed, an amended instrument, recorded in error, or another lawful termination."));
             }
             let Some(on) = input.event_on else {
                 return Err(DomainError::rejected("Give the date it actually ended."));
             };
             if on > now_ms() + 86_400_000 {
-                return Err(DomainError::rejected("That date is in the future. Give the date it actually ended."));
+                return Err(DomainError::rejected(
+                    "That date is in the future. Give the date it actually ended.",
+                ));
             }
             if reference.is_none() && note.is_none() {
                 return Err(DomainError::rejected("Give the reference of the order or document it rests on, or describe it, so the record carries its support."));
@@ -257,14 +282,25 @@ pub async fn record_authority_event(
         }
         "clarification_requested" => {
             if note.is_none() {
-                return Err(DomainError::rejected("Say what is unclear, so it can be put to the court or a legal adviser."));
+                return Err(DomainError::rejected(
+                    "Say what is unclear, so it can be put to the court or a legal adviser.",
+                ));
             }
             "legal_query".to_string()
         }
-        _ => return Err(DomainError::rejected("Say whether the authority ended or needs clarification.")),
+        _ => {
+            return Err(DomainError::rejected(
+                "Say whether the authority ended or needs clarification.",
+            ))
+        }
     };
-    if !matches!(input.document_form.as_deref(), None | Some("paper") | Some("electronic") | Some("other")) {
-        return Err(DomainError::rejected("The document is on paper, electronic or other."));
+    if !matches!(
+        input.document_form.as_deref(),
+        None | Some("paper") | Some("electronic") | Some("other")
+    ) {
+        return Err(DomainError::rejected(
+            "The document is on paper, electronic or other.",
+        ));
     }
     let id = Uuid::new_v4().to_string();
     sqlx::query(
@@ -359,7 +395,10 @@ pub async fn assess(
     // authorities still recorded as active are listed so each can be resolved by recording what happened to it. Sentences in
     // force count as one authority (they run to one release date); each remand proceeding counts on its own.
     let authorities = active_authorities(conn, prisoner_id).await?;
-    let held_under = authorities.iter().filter(|a| a.kind == "proceeding").count()
+    let held_under = authorities
+        .iter()
+        .filter(|a| a.kind == "proceeding")
+        .count()
         + usize::from(authorities.iter().any(|a| a.kind == "sentence"));
     if held_under > 1 {
         let unclear = authorities.iter().any(|a| a.clarification.is_some());
@@ -513,7 +552,10 @@ fn accept_exception(
     let Some(auth) = authoriser else {
         return Err(ReleaseError::ExceptionNeedsAuthority);
     };
-    Ok((ex.reason.trim().to_string(), format!("{} ({})", auth.name, auth.badge_number)))
+    Ok((
+        ex.reason.trim().to_string(),
+        format!("{} ({})", auth.name, auth.badge_number),
+    ))
 }
 
 pub async fn create_release(

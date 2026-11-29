@@ -31,12 +31,19 @@ pub struct PolicyReport {
 
 /// Head Office side. `None` for an unknown, unverified or revoked facility,
 /// which the caller turns into the uniform 401.
-pub async fn serve_policy(pool: &SqlitePool, sync_token: &str, report: PolicyReport) -> Result<Option<PolicyPayload>, sqlx::Error> {
-    let row: Option<(String, String)> = sqlx::query_as("SELECT id, status FROM facilities WHERE sync_token_hash = ?")
-        .bind(facilities::hash_secret(sync_token))
-        .fetch_optional(pool)
-        .await?;
-    let Some((facility_id, status)) = row else { return Ok(None) };
+pub async fn serve_policy(
+    pool: &SqlitePool,
+    sync_token: &str,
+    report: PolicyReport,
+) -> Result<Option<PolicyPayload>, sqlx::Error> {
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT id, status FROM facilities WHERE sync_token_hash = ?")
+            .bind(facilities::hash_secret(sync_token))
+            .fetch_optional(pool)
+            .await?;
+    let Some((facility_id, status)) = row else {
+        return Ok(None);
+    };
     if status != "active" {
         return Ok(None);
     }
@@ -53,7 +60,11 @@ pub async fn serve_policy(pool: &SqlitePool, sync_token: &str, report: PolicyRep
     .await?;
 
     let estate = numbering::get_estate_policy(pool).await?;
-    Ok(Some(PolicyPayload { pattern: estate.pattern, reset: estate.reset, uniforms: estate.uniforms }))
+    Ok(Some(PolicyPayload {
+        pattern: estate.pattern,
+        reset: estate.reset,
+        uniforms: estate.uniforms,
+    }))
 }
 
 #[derive(Debug, Serialize)]
@@ -72,39 +83,67 @@ pub async fn pull_policy(pool: &SqlitePool) -> Result<PolicyPullResult, String> 
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "This installation is not paired with a Head Office yet.".to_string())?;
 
-    let config = numbering::get_config(pool).await.map_err(|e| e.to_string())?;
-    let admitted = numbering::admitted_count(pool).await.map_err(|e| e.to_string())?;
+    let config = numbering::get_config(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let admitted = numbering::admitted_count(pool)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let response = super::peer::hq_client(pool, 20)
         .await?
-        .get(format!("{}/api/network/v1/policy", ctx.hostname.trim_end_matches('/')))
+        .get(format!(
+            "{}/api/network/v1/policy",
+            ctx.hostname.trim_end_matches('/')
+        ))
         .bearer_auth(&ctx.sync_token)
-        .query(&[("pattern", config.pattern.as_str()), ("source", config.source.as_str()), ("locked", if admitted > 0 { "true" } else { "false" })])
+        .query(&[
+            ("pattern", config.pattern.as_str()),
+            ("source", config.source.as_str()),
+            ("locked", if admitted > 0 { "true" } else { "false" }),
+        ])
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("Head Office did not accept the request. It may not have approved this facility yet.".to_string());
+        return Err(
+            "Head Office did not accept the request. It may not have approved this facility yet."
+                .to_string(),
+        );
     }
     if !response.status().is_success() {
         return Err(format!("Head Office responded {}", response.status()));
     }
     let payload: PolicyPayload = response.json().await.map_err(|e| e.to_string())?;
 
-    apply(pool, payload, &config.source, &config.pattern, admitted).await.map_err(|e| e.to_string())
+    apply(pool, payload, &config.source, &config.pattern, admitted)
+        .await
+        .map_err(|e| e.to_string())
 }
 
-async fn apply(pool: &SqlitePool, payload: PolicyPayload, local_source: &str, local_pattern: &str, admitted: i64) -> Result<PolicyPullResult, sqlx::Error> {
+async fn apply(
+    pool: &SqlitePool,
+    payload: PolicyPayload,
+    local_source: &str,
+    local_pattern: &str,
+    admitted: i64,
+) -> Result<PolicyPullResult, sqlx::Error> {
     let actor = Actor::system("policy sync");
     let mut tx = crate::db::begin_write(pool).await?;
-    let mut result = PolicyPullResult { numbering_applied: false, numbering_kept_reason: None, uniforms_applied: 0 };
+    let mut result = PolicyPullResult {
+        numbering_applied: false,
+        numbering_kept_reason: None,
+        uniforms_applied: 0,
+    };
 
     if local_source == "facility" {
         result.numbering_kept_reason = Some("This facility set its own numbering.".to_string());
     } else if admitted > 0 {
-        result.numbering_kept_reason = Some("People have already been admitted, so numbering is locked.".to_string());
+        result.numbering_kept_reason =
+            Some("People have already been admitted, so numbering is locked.".to_string());
     } else if numbering::validate(&payload.pattern, &payload.reset).is_err() {
-        result.numbering_kept_reason = Some("Head Office sent a numbering pattern that cannot be used.".to_string());
+        result.numbering_kept_reason =
+            Some("Head Office sent a numbering pattern that cannot be used.".to_string());
     } else if payload.pattern != local_pattern || local_source != "head_office" {
         sqlx::query("UPDATE numbering_config SET pattern = ?, reset = ?, source = 'head_office', updated_at = ?, updated_by = 'Head Office' WHERE id = 'default'")
             .bind(&payload.pattern)
@@ -115,8 +154,16 @@ async fn apply(pool: &SqlitePool, payload: PolicyPayload, local_source: &str, lo
         result.numbering_applied = true;
     }
 
-    for entry in payload.uniforms.iter().filter(|e| numbering::CATEGORIES.contains(&e.category.as_str())) {
-        if entry.colour.as_deref().is_some_and(|c| !numbering::PALETTE.contains(&c)) {
+    for entry in payload
+        .uniforms
+        .iter()
+        .filter(|e| numbering::CATEGORIES.contains(&e.category.as_str()))
+    {
+        if entry
+            .colour
+            .as_deref()
+            .is_some_and(|c| !numbering::PALETTE.contains(&c))
+        {
             continue;
         }
         let changed = sqlx::query(
@@ -138,7 +185,12 @@ async fn apply(pool: &SqlitePool, payload: PolicyPayload, local_source: &str, lo
         audit::record(
             &mut tx,
             &actor,
-            AuditEntry::new("numbering.policy_applied", "numbering_config", Some("default")).after(&serde_json::json!({
+            AuditEntry::new(
+                "numbering.policy_applied",
+                "numbering_config",
+                Some("default"),
+            )
+            .after(&serde_json::json!({
                 "numberingApplied": result.numbering_applied,
                 "uniformsApplied": result.uniforms_applied,
                 "pattern": payload.pattern,

@@ -79,7 +79,8 @@ const VISIBLE: &str = "(i.recipient_officer_id IS NULL OR i.recipient_officer_id
      AND (i.required_permission IS NULL OR i.required_permission IN (SELECT value FROM json_each(?2)))";
 
 fn permissions_json(actor: &Actor) -> String {
-    serde_json::to_string(&actor.permissions().collect::<Vec<_>>()).unwrap_or_else(|_| "[]".to_string())
+    serde_json::to_string(&actor.permissions().collect::<Vec<_>>())
+        .unwrap_or_else(|_| "[]".to_string())
 }
 
 pub async fn list(pool: &SqlitePool, actor: &Actor) -> Result<Vec<InboxRow>, sqlx::Error> {
@@ -99,10 +100,18 @@ pub async fn unread_count(pool: &SqlitePool, actor: &Actor) -> Result<i64, sqlx:
         "SELECT COUNT(*) FROM inbox_items i WHERE {VISIBLE} AND i.status IN ('new', 'acknowledged')
          AND NOT EXISTS (SELECT 1 FROM inbox_reads r WHERE r.item_id = i.id AND r.officer_id = ?1)"
     );
-    sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(actor.officer_id.as_deref()).bind(permissions_json(actor)).fetch_one(pool).await
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(actor.officer_id.as_deref())
+        .bind(permissions_json(actor))
+        .fetch_one(pool)
+        .await
 }
 
-async fn visible_row(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<Option<InboxRow>, sqlx::Error> {
+async fn visible_row(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<Option<InboxRow>, sqlx::Error> {
     let sql = format!("{ROW_SELECT} WHERE i.id = ?3 AND {VISIBLE}");
     sqlx::query_as::<_, InboxRow>(sqlx::AssertSqlSafe(sql))
         .bind(actor.officer_id.as_deref())
@@ -112,9 +121,15 @@ async fn visible_row(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Re
         .await
 }
 
-pub async fn get(pool: &SqlitePool, actor: &Actor, id: &str) -> Result<Option<InboxDetail>, sqlx::Error> {
+pub async fn get(
+    pool: &SqlitePool,
+    actor: &Actor,
+    id: &str,
+) -> Result<Option<InboxDetail>, sqlx::Error> {
     let mut conn = pool.acquire().await?;
-    let Some(item) = visible_row(&mut conn, actor, id).await? else { return Ok(None) };
+    let Some(item) = visible_row(&mut conn, actor, id).await? else {
+        return Ok(None);
+    };
     let reads = sqlx::query_as::<_, ReadRow>(
         "SELECT COALESCE(o.name, r.officer_id) AS officer_name, r.read_at FROM inbox_reads r LEFT JOIN officers o ON o.id = r.officer_id
          WHERE r.item_id = ? ORDER BY r.read_at",
@@ -126,31 +141,60 @@ pub async fn get(pool: &SqlitePool, actor: &Actor, id: &str) -> Result<Option<In
 }
 
 /// Records that this officer opened the item. Audited the first time only.
-pub async fn mark_read(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<(), DomainError> {
-    let officer = actor.officer_id.as_deref().ok_or_else(|| DomainError::rejected("Only a signed-in officer can open an item."))?;
-    visible_row(conn, actor, id).await?.ok_or(DomainError::NotFound("That inbox item"))?;
-    let inserted = sqlx::query("INSERT OR IGNORE INTO inbox_reads (item_id, officer_id, read_at) VALUES (?, ?, ?)")
-        .bind(id)
-        .bind(officer)
-        .bind(now_ms())
-        .execute(&mut *conn)
+pub async fn mark_read(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<(), DomainError> {
+    let officer = actor
+        .officer_id
+        .as_deref()
+        .ok_or_else(|| DomainError::rejected("Only a signed-in officer can open an item."))?;
+    visible_row(conn, actor, id)
         .await?
-        .rows_affected();
+        .ok_or(DomainError::NotFound("That inbox item"))?;
+    let inserted = sqlx::query(
+        "INSERT OR IGNORE INTO inbox_reads (item_id, officer_id, read_at) VALUES (?, ?, ?)",
+    )
+    .bind(id)
+    .bind(officer)
+    .bind(now_ms())
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
     if inserted > 0 {
-        audit::record(conn, actor, AuditEntry::new("inbox.read", "inbox_item", Some(id))).await?;
+        audit::record(
+            conn,
+            actor,
+            AuditEntry::new("inbox.read", "inbox_item", Some(id)),
+        )
+        .await?;
     }
     Ok(())
 }
 
 /// Acknowledge, mark actioned, or dismiss. Opening is implied: whoever acts on
 /// an item has seen it. An item that is already closed stays closed.
-pub async fn set_status(conn: &mut SqliteConnection, actor: &Actor, id: &str, status: &str, note: Option<&str>) -> Result<(), DomainError> {
+pub async fn set_status(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    status: &str,
+    note: Option<&str>,
+) -> Result<(), DomainError> {
     if !matches!(status, "acknowledged" | "actioned" | "dismissed") {
-        return Err(DomainError::rejected("An item can be acknowledged, marked as actioned, or dismissed."));
+        return Err(DomainError::rejected(
+            "An item can be acknowledged, marked as actioned, or dismissed.",
+        ));
     }
-    let item = visible_row(conn, actor, id).await?.ok_or(DomainError::NotFound("That inbox item"))?;
+    let item = visible_row(conn, actor, id)
+        .await?
+        .ok_or(DomainError::NotFound("That inbox item"))?;
     if matches!(item.status.as_str(), "actioned" | "dismissed") {
-        return Err(DomainError::conflict("INBOX_CLOSED", "That item is already closed."));
+        return Err(DomainError::conflict(
+            "INBOX_CLOSED",
+            "That item is already closed.",
+        ));
     }
     let closing = status != "acknowledged";
     sqlx::query("UPDATE inbox_items SET status = ?, actioned_at = ?, actioned_by = ?, resolution = ? WHERE id = ?")
@@ -162,7 +206,13 @@ pub async fn set_status(conn: &mut SqliteConnection, actor: &Actor, id: &str, st
         .execute(&mut *conn)
         .await?;
     mark_read(conn, actor, id).await?;
-    audit::record(conn, actor, AuditEntry::new(&format!("inbox.{status}"), "inbox_item", Some(id)).reason(note.unwrap_or(""))).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(&format!("inbox.{status}"), "inbox_item", Some(id))
+            .reason(note.unwrap_or("")),
+    )
+    .await?;
     Ok(())
 }
 
@@ -179,12 +229,22 @@ pub struct ManualInput {
 /// An official communication received on paper, by phone or in person and
 /// recorded by an officer, so the offline path is the same as the connected
 /// one.
-pub async fn record_manual(conn: &mut SqliteConnection, actor: &Actor, input: ManualInput) -> Result<String, DomainError> {
+pub async fn record_manual(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: ManualInput,
+) -> Result<String, DomainError> {
     let (source, subject) = (input.source.trim(), input.subject.trim());
     if source.is_empty() || subject.is_empty() {
-        return Err(DomainError::rejected("Say who it came from and what it is about."));
+        return Err(DomainError::rejected(
+            "Say who it came from and what it is about.",
+        ));
     }
-    let route = input.related_prisoner_id.as_deref().filter(|p| !p.is_empty()).map(|p| format!("/prisoners/{p}"));
+    let route = input
+        .related_prisoner_id
+        .as_deref()
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("/prisoners/{p}"));
     let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO inbox_items (id, kind, origin, source, subject, body, related_type, related_id, related_route, required_permission, created_at, recorded_by)
@@ -202,7 +262,12 @@ pub async fn record_manual(conn: &mut SqliteConnection, actor: &Actor, input: Ma
     .bind(actor.officer_id.as_deref())
     .execute(&mut *conn)
     .await?;
-    audit::record(conn, actor, AuditEntry::new("inbox.recorded", "inbox_item", Some(&id)).reason(subject)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("inbox.recorded", "inbox_item", Some(&id)).reason(subject),
+    )
+    .await?;
     Ok(id)
 }
 
@@ -262,7 +327,11 @@ pub async fn refresh_local(pool: &SqlitePool, force: bool) -> Result<(), sqlx::E
     }
     LAST_REFRESH.store(now, Ordering::Relaxed);
 
-    let head_office: bool = sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'").fetch_optional(pool).await?.unwrap_or(false);
+    let head_office: bool =
+        sqlx::query_scalar("SELECT is_head_office FROM hq_config WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or(false);
     let mut live: Vec<Derived> = Vec::new();
 
     if !head_office {
@@ -276,7 +345,11 @@ pub async fn refresh_local(pool: &SqlitePool, force: bool) -> Result<(), sqlx::E
                 source: "Obligations",
                 subject: o.title.clone(),
                 body: o.detail.clone(),
-                route: o.prisoner_id.as_ref().map(|id| format!("/prisoners/{id}")).or_else(|| Some("/".to_string())),
+                route: o
+                    .prisoner_id
+                    .as_ref()
+                    .map(|id| format!("/prisoners/{id}"))
+                    .or_else(|| Some("/".to_string())),
                 permission: perm::PRISONER_READ,
             });
         }
@@ -321,8 +394,14 @@ pub async fn refresh_local(pool: &SqlitePool, force: bool) -> Result<(), sqlx::E
                     key: "backup:overdue".into(),
                     kind: "backup",
                     source: "Backups",
-                    subject: if status.as_deref() == Some("error") { "The last backup failed".into() } else { "The scheduled backup is overdue".into() },
-                    body: Some("A facility's records are only as safe as its latest backup.".into()),
+                    subject: if status.as_deref() == Some("error") {
+                        "The last backup failed".into()
+                    } else {
+                        "The scheduled backup is overdue".into()
+                    },
+                    body: Some(
+                        "A facility's records are only as safe as its latest backup.".into(),
+                    ),
                     route: Some("/settings?tab=node".into()),
                     permission: perm::NODE_MANAGE,
                 });
@@ -382,7 +461,8 @@ pub async fn refresh_local(pool: &SqlitePool, force: bool) -> Result<(), sqlx::E
             sqlx::query("DELETE FROM inbox_reads WHERE item_id = (SELECT id FROM inbox_items WHERE dedupe_key = ?)").bind(&item.key).execute(&mut *tx).await?;
         }
     }
-    let keys = serde_json::to_string(&live.iter().map(|d| d.key.as_str()).collect::<Vec<_>>()).unwrap_or_else(|_| "[]".into());
+    let keys = serde_json::to_string(&live.iter().map(|d| d.key.as_str()).collect::<Vec<_>>())
+        .unwrap_or_else(|_| "[]".into());
     sqlx::query(
         "UPDATE inbox_items SET status = 'actioned', actioned_at = ?, resolution = ?
          WHERE dedupe_key IS NOT NULL AND status IN ('new', 'acknowledged') AND dedupe_key NOT IN (SELECT value FROM json_each(?))",
@@ -403,31 +483,67 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
 
-    async fn officer(pool: &SqlitePool, admin: Option<&Actor>, badge: &str, role: &str) -> (Officer, Actor) {
+    async fn officer(
+        pool: &SqlitePool,
+        admin: Option<&Actor>,
+        badge: &str,
+        role: &str,
+    ) -> (Officer, Actor) {
         let mut tx = pool.begin().await.unwrap();
         let created = match admin {
-            None => officers::create_first_admin(&mut tx, badge, badge, "correct-horse").await.unwrap(),
+            None => officers::create_first_admin(&mut tx, badge, badge, "correct-horse")
+                .await
+                .unwrap(),
             Some(actor) => officers::create_officer(
                 &mut tx,
                 actor,
-                CreateOfficerInput { badge_number: badge.into(), name: badge.into(), password: "another-password".into(), role: role.into(), profile: ProfileInput::default(), ..Default::default() },
+                CreateOfficerInput {
+                    badge_number: badge.into(),
+                    name: badge.into(),
+                    password: "another-password".into(),
+                    role: role.into(),
+                    profile: ProfileInput::default(),
+                    ..Default::default()
+                },
             )
             .await
             .unwrap(),
         };
         tx.commit().await.unwrap();
-        let actor = Actor::officer(created.id.clone(), created.badge_number.clone(), created.name.clone(), created.role.clone(), created.is_admin, None);
+        let actor = Actor::officer(
+            created.id.clone(),
+            created.badge_number.clone(),
+            created.name.clone(),
+            created.role.clone(),
+            created.is_admin,
+            None,
+        );
         (created, actor)
     }
 
     async fn record(pool: &SqlitePool, actor: &Actor, subject: &str) -> String {
         let mut tx = pool.begin().await.unwrap();
-        let id = record_manual(&mut tx, actor, ManualInput { source: "High Court, Kampala".into(), subject: subject.into(), body: None, related_prisoner_id: None }).await.unwrap();
+        let id = record_manual(
+            &mut tx,
+            actor,
+            ManualInput {
+                source: "High Court, Kampala".into(),
+                subject: subject.into(),
+                body: None,
+                related_prisoner_id: None,
+            },
+        )
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
         id
     }
@@ -440,7 +556,11 @@ mod tests {
         let id = record(&pool, &oic, "Production order").await;
 
         assert_eq!(unread_count(&pool, &oic).await.unwrap(), 1);
-        assert_eq!(unread_count(&pool, &clerk).await.unwrap(), 1, "each officer has their own unread state");
+        assert_eq!(
+            unread_count(&pool, &clerk).await.unwrap(),
+            1,
+            "each officer has their own unread state"
+        );
 
         for _ in 0..2 {
             let mut tx = pool.begin().await.unwrap();
@@ -448,10 +568,26 @@ mod tests {
             tx.commit().await.unwrap();
         }
         assert_eq!(unread_count(&pool, &clerk).await.unwrap(), 0);
-        assert_eq!(unread_count(&pool, &oic).await.unwrap(), 1, "the other officer still has it unread");
+        assert_eq!(
+            unread_count(&pool, &oic).await.unwrap(),
+            1,
+            "the other officer still has it unread"
+        );
 
-        let reads = audit::list(&pool, &audit::AuditFilter { entity_id: Some(id.clone()), ..Default::default() }).await.unwrap();
-        assert_eq!(reads.iter().filter(|r| r.action == "inbox.read").count(), 1, "the first opening is audited, not every one");
+        let reads = audit::list(
+            &pool,
+            &audit::AuditFilter {
+                entity_id: Some(id.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            reads.iter().filter(|r| r.action == "inbox.read").count(),
+            1,
+            "the first opening is audited, not every one"
+        );
         let detail = get(&pool, &oic, &id).await.unwrap().unwrap();
         assert_eq!(detail.reads.len(), 1);
     }
@@ -463,10 +599,17 @@ mod tests {
         let (_, admin_only) = officer(&pool, Some(&oic), "ADM-1", "facility_admin").await;
         let id = record(&pool, &oic, "Production order").await;
 
-        assert!(list(&pool, &admin_only).await.unwrap().iter().all(|i| i.id != id));
+        assert!(list(&pool, &admin_only)
+            .await
+            .unwrap()
+            .iter()
+            .all(|i| i.id != id));
         assert!(get(&pool, &admin_only, &id).await.unwrap().is_none());
         let mut tx = pool.begin().await.unwrap();
-        assert!(mark_read(&mut tx, &admin_only, &id).await.is_err(), "an item that is not visible cannot be opened");
+        assert!(
+            mark_read(&mut tx, &admin_only, &id).await.is_err(),
+            "an item that is not visible cannot be opened"
+        );
     }
 
     #[tokio::test]
@@ -476,17 +619,29 @@ mod tests {
         let id = record(&pool, &oic, "Production order").await;
 
         let mut tx = pool.begin().await.unwrap();
-        set_status(&mut tx, &oic, &id, "acknowledged", None).await.unwrap();
-        set_status(&mut tx, &oic, &id, "actioned", Some("Prisoner produced")).await.unwrap();
-        assert!(set_status(&mut tx, &oic, &id, "dismissed", None).await.is_err());
-        assert!(set_status(&mut tx, &oic, &id, "nonsense", None).await.is_err());
+        set_status(&mut tx, &oic, &id, "acknowledged", None)
+            .await
+            .unwrap();
+        set_status(&mut tx, &oic, &id, "actioned", Some("Prisoner produced"))
+            .await
+            .unwrap();
+        assert!(set_status(&mut tx, &oic, &id, "dismissed", None)
+            .await
+            .is_err());
+        assert!(set_status(&mut tx, &oic, &id, "nonsense", None)
+            .await
+            .is_err());
         tx.commit().await.unwrap();
 
         let item = get(&pool, &oic, &id).await.unwrap().unwrap().item;
         assert_eq!(item.status, "actioned");
         assert_eq!(item.actioned_by_name.as_deref(), Some("OIC-1"));
         assert_eq!(item.resolution.as_deref(), Some("Prisoner produced"));
-        assert_eq!(unread_count(&pool, &oic).await.unwrap(), 0, "a closed item no longer counts");
+        assert_eq!(
+            unread_count(&pool, &oic).await.unwrap(),
+            0,
+            "a closed item no longer counts"
+        );
     }
 
     #[tokio::test]
@@ -498,18 +653,34 @@ mod tests {
 
         refresh_local(&pool, true).await.unwrap();
         refresh_local(&pool, true).await.unwrap();
-        let open: Vec<_> = list(&pool, &oic).await.unwrap().into_iter().filter(|i| i.kind == "backup").collect();
+        let open: Vec<_> = list(&pool, &oic)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|i| i.kind == "backup")
+            .collect();
         assert_eq!(open.len(), 1, "refreshing never duplicates a derived item");
         assert_eq!(open[0].status, "new");
 
         sqlx::query("UPDATE node_config SET last_backup_at = ?, last_backup_status = 'ok' WHERE id = 'default'").bind(now_ms()).execute(&pool).await.unwrap();
         refresh_local(&pool, true).await.unwrap();
-        let closed = list(&pool, &oic).await.unwrap().into_iter().find(|i| i.kind == "backup").unwrap();
-        assert_eq!((closed.status.as_str(), closed.resolution.as_deref()), ("actioned", Some("No longer applies")));
+        let closed = list(&pool, &oic)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|i| i.kind == "backup")
+            .unwrap();
+        assert_eq!(
+            (closed.status.as_str(), closed.resolution.as_deref()),
+            ("actioned", Some("No longer applies"))
+        );
         assert_eq!(unread_count(&pool, &oic).await.unwrap(), 0);
 
         // The condition returns: a new occurrence, unread again.
-        sqlx::query("UPDATE node_config SET last_backup_at = 1 WHERE id = 'default'").execute(&pool).await.unwrap();
+        sqlx::query("UPDATE node_config SET last_backup_at = 1 WHERE id = 'default'")
+            .execute(&pool)
+            .await
+            .unwrap();
         refresh_local(&pool, true).await.unwrap();
         assert_eq!(unread_count(&pool, &oic).await.unwrap(), 1);
     }

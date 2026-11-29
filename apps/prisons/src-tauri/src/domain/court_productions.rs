@@ -738,7 +738,10 @@ pub async fn update_particulars(
             .await?
             .ok_or(DomainError::NotFound("That court production"))?;
     if before.state == "cancelled" {
-        return Err(DomainError::conflict("CANCELLED", "That production was cancelled."));
+        return Err(DomainError::conflict(
+            "CANCELLED",
+            "That production was cancelled.",
+        ));
     }
     let clean = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     sqlx::query("UPDATE court_productions SET court_reference = ?, purpose = ? WHERE id = ?")

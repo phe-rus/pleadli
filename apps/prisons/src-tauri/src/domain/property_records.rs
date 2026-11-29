@@ -37,7 +37,11 @@ pub struct ReturnPropertyRecordInput {
     pub returned_note: Option<String>,
 }
 
-pub async fn create_property_record(conn: &mut SqliteConnection, actor: &Actor, input: CreatePropertyRecordInput) -> Result<PropertyRecord, sqlx::Error> {
+pub async fn create_property_record(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreatePropertyRecordInput,
+) -> Result<PropertyRecord, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO property_records (id, prisoner_id, description, recorded_at) VALUES (?, ?, ?, ?)")
         .bind(&id)
@@ -51,11 +55,21 @@ pub async fn create_property_record(conn: &mut SqliteConnection, actor: &Actor, 
         .bind(&id)
         .fetch_one(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("property.take", "property_record", Some(&id)).after(&record)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("property.take", "property_record", Some(&id)).after(&record),
+    )
+    .await?;
     Ok(record)
 }
 
-pub async fn mark_returned(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: ReturnPropertyRecordInput) -> Result<PropertyRecord, sqlx::Error> {
+pub async fn mark_returned(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: ReturnPropertyRecordInput,
+) -> Result<PropertyRecord, sqlx::Error> {
     let before = sqlx::query_as::<_, PropertyRecord>("SELECT * FROM property_records WHERE id = ?")
         .bind(id)
         .fetch_one(&mut *conn)
@@ -71,15 +85,27 @@ pub async fn mark_returned(conn: &mut SqliteConnection, actor: &Actor, id: &str,
         .bind(id)
         .fetch_one(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("property.return", "property_record", Some(id)).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("property.return", "property_record", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<PropertyRecord>, sqlx::Error> {
-    sqlx::query_as::<_, PropertyRecord>("SELECT * FROM property_records WHERE prisoner_id = ? ORDER BY recorded_at DESC")
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<PropertyRecord>, sqlx::Error> {
+    sqlx::query_as::<_, PropertyRecord>(
+        "SELECT * FROM property_records WHERE prisoner_id = ? ORDER BY recorded_at DESC",
+    )
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -93,7 +119,10 @@ pub struct PropertyRecordSearchRow {
     pub recorded_at: i64,
 }
 
-pub async fn search(pool: &SqlitePool, query: &str) -> Result<Vec<PropertyRecordSearchRow>, sqlx::Error> {
+pub async fn search(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<PropertyRecordSearchRow>, sqlx::Error> {
     let like = format!("%{query}%");
     sqlx::query_as::<_, PropertyRecordSearchRow>(
         "SELECT pr.id, pr.prisoner_id, p.first_name, p.last_name, pr.description, pr.recorded_at

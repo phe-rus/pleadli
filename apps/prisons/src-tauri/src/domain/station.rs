@@ -25,12 +25,29 @@ use super::authz::Actor;
 use super::error::DomainError;
 use super::time::now_ms;
 
-pub const UNIT_HOLDS: [&str; 6] = ["any", "unconvicted", "convicted", "civil", "female", "hospital"];
+pub const UNIT_HOLDS: [&str; 6] = [
+    "any",
+    "unconvicted",
+    "convicted",
+    "civil",
+    "female",
+    "hospital",
+];
 pub const UNIT_KINDS: [&str; 5] = ["ward", "cell", "block", "hospital", "other"];
 /// Provisional list: the kinds the Prisons Act itself implies (escape s.79, injury and
 /// death in custody, prohibited articles s.101, confinement s.81) plus a general entry.
-pub const OCCURRENCE_KINDS: [&str; 10] =
-    ["escape", "attempted_escape", "injury", "death", "assault", "prohibited_article", "fire", "disturbance", "illness", "other"];
+pub const OCCURRENCE_KINDS: [&str; 10] = [
+    "escape",
+    "attempted_escape",
+    "injury",
+    "death",
+    "assault",
+    "prohibited_article",
+    "fire",
+    "disturbance",
+    "illness",
+    "other",
+];
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -67,12 +84,21 @@ async fn away_ids(pool: &SqlitePool) -> Result<std::collections::HashSet<String>
     .await?
     .into_iter()
     .collect();
-    out.extend(super::health_events::list_hospitalised(pool).await?.into_iter().map(|h| h.prisoner_id));
+    out.extend(
+        super::health_events::list_hospitalised(pool)
+            .await?
+            .into_iter()
+            .map(|h| h.prisoner_id),
+    );
     Ok(out)
 }
 
 pub async fn list_units(pool: &SqlitePool) -> Result<Vec<Unit>, sqlx::Error> {
-    let mut units = sqlx::query_as::<_, Unit>("SELECT * FROM accommodation_units WHERE active = 1 ORDER BY name").fetch_all(pool).await?;
+    let mut units = sqlx::query_as::<_, Unit>(
+        "SELECT * FROM accommodation_units WHERE active = 1 ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?;
     let away = away_ids(pool).await?;
     let placed: Vec<(String, Option<String>)> =
         sqlx::query_as("SELECT id, accommodation_unit_id FROM prisoners WHERE current_status = 'in_custody' AND accommodation_unit_id IS NOT NULL").fetch_all(pool).await?;
@@ -92,31 +118,57 @@ pub async fn list_units(pool: &SqlitePool) -> Result<Vec<Unit>, sqlx::Error> {
     Ok(units)
 }
 
-pub async fn create_unit(conn: &mut SqliteConnection, actor: &Actor, input: CreateUnitInput) -> Result<Unit, DomainError> {
+pub async fn create_unit(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateUnitInput,
+) -> Result<Unit, DomainError> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err(DomainError::rejected("Name the ward or cell."));
     }
     if !UNIT_KINDS.contains(&input.kind.as_str()) || !UNIT_HOLDS.contains(&input.holds.as_str()) {
-        return Err(DomainError::rejected("Choose what kind of place it is and who it holds."));
+        return Err(DomainError::rejected(
+            "Choose what kind of place it is and who it holds.",
+        ));
     }
     if input.capacity.is_some_and(|c| c < 0) {
         return Err(DomainError::rejected("Capacity cannot be negative."));
     }
-    if sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM accommodation_units WHERE lower(name) = lower(?)").bind(name).fetch_one(&mut *conn).await? > 0 {
-        return Err(DomainError::conflict("UNIT_EXISTS", "A ward or cell with that name already exists."));
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM accommodation_units WHERE lower(name) = lower(?)",
+    )
+    .bind(name)
+    .fetch_one(&mut *conn)
+    .await?
+        > 0
+    {
+        return Err(DomainError::conflict(
+            "UNIT_EXISTS",
+            "A ward or cell with that name already exists.",
+        ));
     }
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO accommodation_units (id, name, kind, holds, capacity) VALUES (?, ?, ?, ?, ?)")
+    sqlx::query(
+        "INSERT INTO accommodation_units (id, name, kind, holds, capacity) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(name)
+    .bind(&input.kind)
+    .bind(&input.holds)
+    .bind(input.capacity)
+    .execute(&mut *conn)
+    .await?;
+    let unit = sqlx::query_as::<_, Unit>("SELECT * FROM accommodation_units WHERE id = ?")
         .bind(&id)
-        .bind(name)
-        .bind(&input.kind)
-        .bind(&input.holds)
-        .bind(input.capacity)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?;
-    let unit = sqlx::query_as::<_, Unit>("SELECT * FROM accommodation_units WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("security.unit_created", "accommodation_unit", Some(&id)).after(&unit)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.unit_created", "accommodation_unit", Some(&id)).after(&unit),
+    )
+    .await?;
     Ok(unit)
 }
 
@@ -129,8 +181,13 @@ pub struct PlaceInput {
 }
 
 /// Separation the law requires, as a pure check so it is tested without a database.
-pub fn separation_problem(holds: &str, legal_status: &str, sex: Option<&str>) -> Option<&'static str> {
-    let female = matches!(sex, Some(s) if s.eq_ignore_ascii_case("female") || s.eq_ignore_ascii_case("f"));
+pub fn separation_problem(
+    holds: &str,
+    legal_status: &str,
+    sex: Option<&str>,
+) -> Option<&'static str> {
+    let female =
+        matches!(sex, Some(s) if s.eq_ignore_ascii_case("female") || s.eq_ignore_ascii_case("f"));
     match holds {
         "hospital" | "any" => None,
         "female" if !female => Some("That place is for female prisoners (Prisons Act s.60)."),
@@ -142,10 +199,25 @@ pub fn separation_problem(holds: &str, legal_status: &str, sex: Option<&str>) ->
     }
 }
 
-pub async fn place(conn: &mut SqliteConnection, actor: &Actor, input: PlaceInput) -> Result<(), DomainError> {
-    let unit = sqlx::query_as::<_, Unit>("SELECT * FROM accommodation_units WHERE id = ? AND active = 1").bind(&input.unit_id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That ward or cell"))?;
+pub async fn place(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: PlaceInput,
+) -> Result<(), DomainError> {
+    let unit =
+        sqlx::query_as::<_, Unit>("SELECT * FROM accommodation_units WHERE id = ? AND active = 1")
+            .bind(&input.unit_id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(DomainError::NotFound("That ward or cell"))?;
     let (status, sex, current_status, from): (String, Option<String>, String, Option<String>) =
-        sqlx::query_as("SELECT status, sex, current_status, accommodation_unit_id FROM prisoners WHERE id = ?").bind(&input.prisoner_id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That prisoner"))?;
+        sqlx::query_as(
+            "SELECT status, sex, current_status, accommodation_unit_id FROM prisoners WHERE id = ?",
+        )
+        .bind(&input.prisoner_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DomainError::NotFound("That prisoner"))?;
     if current_status != "in_custody" {
         return Err(DomainError::rejected("That person is not in custody here."));
     }
@@ -156,7 +228,14 @@ pub async fn place(conn: &mut SqliteConnection, actor: &Actor, input: PlaceInput
         return Ok(());
     }
     let now = now_ms();
-    sqlx::query("UPDATE prisoners SET accommodation_unit_id = ?, current_location = ? WHERE id = ?").bind(&unit.id).bind(&unit.name).bind(&input.prisoner_id).execute(&mut *conn).await?;
+    sqlx::query(
+        "UPDATE prisoners SET accommodation_unit_id = ?, current_location = ? WHERE id = ?",
+    )
+    .bind(&unit.id)
+    .bind(&unit.name)
+    .bind(&input.prisoner_id)
+    .execute(&mut *conn)
+    .await?;
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO accommodation_moves (id, prisoner_id, from_unit_id, to_unit_id, moved_at, moved_by, reason) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(&id)
@@ -168,7 +247,18 @@ pub async fn place(conn: &mut SqliteConnection, actor: &Actor, input: PlaceInput
         .bind(&input.reason)
         .execute(&mut *conn)
         .await?;
-    audit::record(conn, actor, AuditEntry::new("security.accommodation_move", "prisoner", Some(&input.prisoner_id)).before(&serde_json::json!({ "unitId": from })).after(&serde_json::json!({ "unitId": unit.id, "unit": unit.name }))).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(
+            "security.accommodation_move",
+            "prisoner",
+            Some(&input.prisoner_id),
+        )
+        .before(&serde_json::json!({ "unitId": from }))
+        .after(&serde_json::json!({ "unitId": unit.id, "unit": unit.name })),
+    )
+    .await?;
     Ok(())
 }
 
@@ -225,8 +315,14 @@ pub struct RecordCountInput {
 }
 
 /// The register's own figures for a count: per unit, plus everyone in custody who has no place yet.
-pub async fn expected_now(pool: &SqlitePool) -> Result<Vec<(Option<String>, String, i64, i64)>, sqlx::Error> {
-    let mut out: Vec<(Option<String>, String, i64, i64)> = list_units(pool).await?.into_iter().map(|u| (Some(u.id), u.name, u.registered, u.away)).collect();
+pub async fn expected_now(
+    pool: &SqlitePool,
+) -> Result<Vec<(Option<String>, String, i64, i64)>, sqlx::Error> {
+    let mut out: Vec<(Option<String>, String, i64, i64)> = list_units(pool)
+        .await?
+        .into_iter()
+        .map(|u| (Some(u.id), u.name, u.registered, u.away))
+        .collect();
     let away = away_ids(pool).await?;
     let unplaced: Vec<String> = sqlx::query_scalar("SELECT id FROM prisoners WHERE current_status = 'in_custody' AND accommodation_unit_id IS NULL").fetch_all(pool).await?;
     if !unplaced.is_empty() {
@@ -236,7 +332,12 @@ pub async fn expected_now(pool: &SqlitePool) -> Result<Vec<(Option<String>, Stri
     Ok(out)
 }
 
-pub async fn record_count(conn: &mut SqliteConnection, pool: &SqlitePool, actor: &Actor, input: RecordCountInput) -> Result<Headcount, DomainError> {
+pub async fn record_count(
+    conn: &mut SqliteConnection,
+    pool: &SqlitePool,
+    actor: &Actor,
+    input: RecordCountInput,
+) -> Result<Headcount, DomainError> {
     if !matches!(input.kind.as_str(), "unlock" | "lock_up" | "other") {
         return Err(DomainError::rejected("Choose the kind of count."));
     }
@@ -246,10 +347,25 @@ pub async fn record_count(conn: &mut SqliteConnection, pool: &SqlitePool, actor:
     let register = expected_now(pool).await?;
     let id = Uuid::new_v4().to_string();
     let now = now_ms();
-    sqlx::query("INSERT INTO headcounts (id, taken_at, taken_by, kind, note) VALUES (?, ?, ?, ?, ?)").bind(&id).bind(now).bind(&actor.name).bind(&input.kind).bind(&input.note).execute(&mut *conn).await?;
-    let counted: HashMap<Option<String>, i64> = input.entries.iter().map(|e| (e.unit_id.clone(), e.counted)).collect();
+    sqlx::query(
+        "INSERT INTO headcounts (id, taken_at, taken_by, kind, note) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(now)
+    .bind(&actor.name)
+    .bind(&input.kind)
+    .bind(&input.note)
+    .execute(&mut *conn)
+    .await?;
+    let counted: HashMap<Option<String>, i64> = input
+        .entries
+        .iter()
+        .map(|e| (e.unit_id.clone(), e.counted))
+        .collect();
     for (unit_id, name, registered, away) in register {
-        let Some(n) = counted.get(&unit_id) else { continue };
+        let Some(n) = counted.get(&unit_id) else {
+            continue;
+        };
         sqlx::query("INSERT INTO headcount_lines (id, headcount_id, unit_id, unit_name, registered, away, counted) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(Uuid::new_v4().to_string())
             .bind(&id)
@@ -261,23 +377,40 @@ pub async fn record_count(conn: &mut SqliteConnection, pool: &SqlitePool, actor:
             .execute(&mut *conn)
             .await?;
     }
-    if sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM headcount_lines WHERE headcount_id = ?").bind(&id).fetch_one(&mut *conn).await? == 0 {
+    if sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM headcount_lines WHERE headcount_id = ?")
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?
+        == 0
+    {
         return Err(DomainError::rejected("Enter at least one number counted."));
     }
     let count = load_count(&mut *conn, &id).await?;
-    audit::record(conn, actor, AuditEntry::new("security.count_recorded", "headcount", Some(&id)).after(&count)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.count_recorded", "headcount", Some(&id)).after(&count),
+    )
+    .await?;
     Ok(count)
 }
 
 async fn load_count(conn: &mut SqliteConnection, id: &str) -> Result<Headcount, sqlx::Error> {
-    let mut count = sqlx::query_as::<_, Headcount>("SELECT * FROM headcounts WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
+    let mut count = sqlx::query_as::<_, Headcount>("SELECT * FROM headcounts WHERE id = ?")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
     count.lines = sqlx::query_as::<_, CountLine>("SELECT id, unit_id, unit_name, registered, away, counted FROM headcount_lines WHERE headcount_id = ? ORDER BY unit_name").bind(id).fetch_all(&mut *conn).await?;
     count.difference = count.lines.iter().map(|l| l.difference()).sum();
     Ok(count)
 }
 
 pub async fn list_counts(pool: &SqlitePool, limit: i64) -> Result<Vec<Headcount>, sqlx::Error> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM headcounts ORDER BY taken_at DESC LIMIT ?").bind(limit).fetch_all(pool).await?;
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM headcounts ORDER BY taken_at DESC LIMIT ?")
+            .bind(limit)
+            .fetch_all(pool)
+            .await?;
     let mut conn = pool.acquire().await?;
     let mut out = Vec::new();
     for id in ids {
@@ -293,17 +426,42 @@ pub struct ReviewInput {
 }
 
 /// A supervisor signs off a count. A count with a difference needs a note saying what was done.
-pub async fn review_count(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: ReviewInput) -> Result<Headcount, DomainError> {
+pub async fn review_count(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: ReviewInput,
+) -> Result<Headcount, DomainError> {
     let count = load_count(&mut *conn, id).await?;
     if count.reviewed_at.is_some() {
-        return Err(DomainError::conflict("ALREADY_REVIEWED", "That count has already been reviewed."));
+        return Err(DomainError::conflict(
+            "ALREADY_REVIEWED",
+            "That count has already been reviewed.",
+        ));
     }
     if count.difference != 0 && input.note.as_deref().unwrap_or("").trim().is_empty() {
-        return Err(DomainError::rejected("The count and the register differ. Record what was done."));
+        return Err(DomainError::rejected(
+            "The count and the register differ. Record what was done.",
+        ));
     }
-    sqlx::query("UPDATE headcounts SET reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?").bind(&actor.name).bind(now_ms()).bind(&input.note).bind(id).execute(&mut *conn).await?;
+    sqlx::query(
+        "UPDATE headcounts SET reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?",
+    )
+    .bind(&actor.name)
+    .bind(now_ms())
+    .bind(&input.note)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     let after = load_count(&mut *conn, id).await?;
-    audit::record(conn, actor, AuditEntry::new("security.count_reviewed", "headcount", Some(id)).before(&count).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.count_reviewed", "headcount", Some(id))
+            .before(&count)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -334,7 +492,11 @@ pub struct RecordOccurrenceInput {
     pub prisoner_id: Option<String>,
 }
 
-pub async fn record_occurrence(conn: &mut SqliteConnection, actor: &Actor, input: RecordOccurrenceInput) -> Result<Occurrence, DomainError> {
+pub async fn record_occurrence(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: RecordOccurrenceInput,
+) -> Result<Occurrence, DomainError> {
     if !OCCURRENCE_KINDS.contains(&input.kind.as_str()) {
         return Err(DomainError::rejected("Choose what happened."));
     }
@@ -352,26 +514,72 @@ pub async fn record_occurrence(conn: &mut SqliteConnection, actor: &Actor, input
         .bind(&actor.name)
         .execute(&mut *conn)
         .await?;
-    let row = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("security.occurrence_recorded", "occurrence", Some(&id)).after(&row)).await?;
+    let row = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.occurrence_recorded", "occurrence", Some(&id)).after(&row),
+    )
+    .await?;
     Ok(row)
 }
 
-pub async fn list_occurrences(pool: &SqlitePool, limit: i64) -> Result<Vec<Occurrence>, sqlx::Error> {
-    sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences ORDER BY occurred_at DESC LIMIT ?").bind(limit).fetch_all(pool).await
+pub async fn list_occurrences(
+    pool: &SqlitePool,
+    limit: i64,
+) -> Result<Vec<Occurrence>, sqlx::Error> {
+    sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences ORDER BY occurred_at DESC LIMIT ?")
+        .bind(limit)
+        .fetch_all(pool)
+        .await
 }
 
-pub async fn review_occurrence(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: ReviewInput) -> Result<Occurrence, DomainError> {
-    let before = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That occurrence"))?;
+pub async fn review_occurrence(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: ReviewInput,
+) -> Result<Occurrence, DomainError> {
+    let before = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DomainError::NotFound("That occurrence"))?;
     if before.reviewed_at.is_some() {
-        return Err(DomainError::conflict("ALREADY_REVIEWED", "That entry has already been reviewed."));
+        return Err(DomainError::conflict(
+            "ALREADY_REVIEWED",
+            "That entry has already been reviewed.",
+        ));
     }
     if before.reported_by == actor.name {
-        return Err(DomainError::rejected("Another officer reviews an entry, not the one who made it."));
+        return Err(DomainError::rejected(
+            "Another officer reviews an entry, not the one who made it.",
+        ));
     }
-    sqlx::query("UPDATE occurrences SET reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?").bind(&actor.name).bind(now_ms()).bind(&input.note).bind(id).execute(&mut *conn).await?;
-    let after = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("security.occurrence_reviewed", "occurrence", Some(id)).before(&before).after(&after)).await?;
+    sqlx::query(
+        "UPDATE occurrences SET reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?",
+    )
+    .bind(&actor.name)
+    .bind(now_ms())
+    .bind(&input.note)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    let after = sqlx::query_as::<_, Occurrence>("SELECT * FROM occurrences WHERE id = ?")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.occurrence_reviewed", "occurrence", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -394,33 +602,78 @@ pub struct RecordHandoverInput {
     pub notes: String,
 }
 
-pub async fn record_handover(conn: &mut SqliteConnection, actor: &Actor, input: RecordHandoverInput) -> Result<Handover, DomainError> {
+pub async fn record_handover(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: RecordHandoverInput,
+) -> Result<Handover, DomainError> {
     if input.notes.trim().is_empty() {
-        return Err(DomainError::rejected("Write what the next officer needs to know."));
+        return Err(DomainError::rejected(
+            "Write what the next officer needs to know.",
+        ));
     }
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO handovers (id, handed_over_at, shift_label, from_officer, notes) VALUES (?, ?, ?, ?, ?)").bind(&id).bind(now_ms()).bind(&input.shift_label).bind(&actor.name).bind(input.notes.trim()).execute(&mut *conn).await?;
-    let row = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?").bind(&id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("security.handover_recorded", "handover", Some(&id)).after(&row)).await?;
+    let row = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.handover_recorded", "handover", Some(&id)).after(&row),
+    )
+    .await?;
     Ok(row)
 }
 
-pub async fn acknowledge_handover(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<Handover, DomainError> {
-    let before = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.ok_or(DomainError::NotFound("That handover"))?;
+pub async fn acknowledge_handover(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<Handover, DomainError> {
+    let before = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(DomainError::NotFound("That handover"))?;
     if before.acknowledged_at.is_some() {
-        return Err(DomainError::conflict("ALREADY_ACKNOWLEDGED", "That handover has already been taken over."));
+        return Err(DomainError::conflict(
+            "ALREADY_ACKNOWLEDGED",
+            "That handover has already been taken over.",
+        ));
     }
     if before.from_officer == actor.name {
-        return Err(DomainError::rejected("The incoming officer takes over a handover, not the one who wrote it."));
+        return Err(DomainError::rejected(
+            "The incoming officer takes over a handover, not the one who wrote it.",
+        ));
     }
-    sqlx::query("UPDATE handovers SET acknowledged_by = ?, acknowledged_at = ? WHERE id = ?").bind(&actor.name).bind(now_ms()).bind(id).execute(&mut *conn).await?;
-    let after = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
-    audit::record(conn, actor, AuditEntry::new("security.handover_acknowledged", "handover", Some(id)).before(&before).after(&after)).await?;
+    sqlx::query("UPDATE handovers SET acknowledged_by = ?, acknowledged_at = ? WHERE id = ?")
+        .bind(&actor.name)
+        .bind(now_ms())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    let after = sqlx::query_as::<_, Handover>("SELECT * FROM handovers WHERE id = ?")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("security.handover_acknowledged", "handover", Some(id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
 pub async fn list_handovers(pool: &SqlitePool, limit: i64) -> Result<Vec<Handover>, sqlx::Error> {
-    sqlx::query_as::<_, Handover>("SELECT * FROM handovers ORDER BY handed_over_at DESC LIMIT ?").bind(limit).fetch_all(pool).await
+    sqlx::query_as::<_, Handover>("SELECT * FROM handovers ORDER BY handed_over_at DESC LIMIT ?")
+        .bind(limit)
+        .fetch_all(pool)
+        .await
 }
 
 #[cfg(test)]

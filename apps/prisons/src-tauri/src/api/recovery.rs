@@ -51,7 +51,9 @@ async fn status(State(state): State<Arc<RecoveryState>>) -> Json<Status> {
     Json(Status {
         recovering: true,
         reason: state.reason.clone(),
-        default_backup_dir: backup::default_backup_dir(&state.data_dir).to_string_lossy().to_string(),
+        default_backup_dir: backup::default_backup_dir(&state.data_dir)
+            .to_string_lossy()
+            .to_string(),
     })
 }
 
@@ -73,8 +75,14 @@ async fn list(
     Json(body): Json<ListBody>,
 ) -> Result<Json<Vec<BackupInfo>>, ApiError> {
     require_local(ingress)?;
-    let dir = body.dir.filter(|d| !d.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| backup::default_backup_dir(&state.data_dir));
-    backup::list_backups(&dir).map(Json).map_err(|_| ApiError::not_found("That folder"))
+    let dir = body
+        .dir
+        .filter(|d| !d.trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| backup::default_backup_dir(&state.data_dir));
+    backup::list_backups(&dir)
+        .map(Json)
+        .map_err(|_| ApiError::not_found("That folder"))
 }
 
 #[derive(Deserialize)]
@@ -89,6 +97,11 @@ async fn restore(
     Json(body): Json<RestoreBody>,
 ) -> Result<(StatusCode, Json<BackupSummary>), ApiError> {
     require_local(ingress)?;
-    let summary = backup::stage_restore(&state.data_dir, std::path::Path::new(&body.path), &body.passphrase).await?;
+    let summary = backup::stage_restore(
+        &state.data_dir,
+        std::path::Path::new(&body.path),
+        &body.passphrase,
+    )
+    .await?;
     Ok((StatusCode::ACCEPTED, Json(summary)))
 }

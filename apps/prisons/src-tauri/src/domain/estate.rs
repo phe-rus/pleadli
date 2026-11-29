@@ -13,7 +13,6 @@
 //! gives seven days of silence as its example and names no return deadline, so
 //! both are constants to be confirmed with the Prison Service.
 
-
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, Sqlite, SqlitePool};
@@ -92,7 +91,15 @@ pub struct ExchangeReport {
     pub last_error: Option<String>,
 }
 
-const REPORTABLE_STATES: [&str; 7] = ["idle", "pending", "in_progress", "completed", "failed", "stalled", "offline"];
+const REPORTABLE_STATES: [&str; 7] = [
+    "idle",
+    "pending",
+    "in_progress",
+    "completed",
+    "failed",
+    "stalled",
+    "offline",
+];
 
 pub async fn build_report(pool: &SqlitePool) -> Result<StatusReport, sqlx::Error> {
     let (held, convicted, unconvicted, civil): (i64, i64, i64, i64) = sqlx::query_as(
@@ -109,13 +116,33 @@ pub async fn build_report(pool: &SqlitePool) -> Result<StatusReport, sqlx::Error
     let waiting = super::connectivity::pending(pool).await?.total;
     let finished = exchange::status_finished(pool, waiting).await?;
     let last_error = if matches!(finished.state.as_str(), "failed" | "stalled") {
-        finished.recent.iter().find(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused"))).and_then(|r| r.error.clone())
+        finished
+            .recent
+            .iter()
+            .find(|r| matches!(r.outcome.as_deref(), Some("failed" | "refused")))
+            .and_then(|r| r.error.clone())
     } else {
         None
     };
-    let exchange = Some(ExchangeReport { state: finished.state, pending: waiting, last_success_at: finished.last_success_at, last_error });
+    let exchange = Some(ExchangeReport {
+        state: finished.state,
+        pending: waiting,
+        last_success_at: finished.last_success_at,
+        last_error,
+    });
     let urgent = urgent_people(pool).await?;
-    Ok(StatusReport { held, convicted, unconvicted, civil, in_transit, capacity, app_version: env!("CARGO_PKG_VERSION").to_string(), as_at: now_ms(), exchange, urgent })
+    Ok(StatusReport {
+        held,
+        convicted,
+        unconvicted,
+        civil,
+        in_transit,
+        capacity,
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        as_at: now_ms(),
+        exchange,
+        urgent,
+    })
 }
 
 /// Who is past a limit the law sets: on remand past the mandatory-bail
@@ -124,7 +151,13 @@ pub async fn build_report(pool: &SqlitePool) -> Result<StatusReport, sqlx::Error
 async fn urgent_people(pool: &SqlitePool) -> Result<Vec<UrgentPerson>, sqlx::Error> {
     let now = now_ms();
     let numbers: std::collections::HashMap<String, Option<String>> =
-        sqlx::query_as::<_, (String, Option<String>)>("SELECT id, prisoner_number FROM prisoners WHERE current_status = 'in_custody'").fetch_all(pool).await?.into_iter().collect();
+        sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT id, prisoner_number FROM prisoners WHERE current_status = 'in_custody'",
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
     let mut out = Vec::new();
     for o in super::obligations::derive(pool, now).await? {
         let kind = match o.kind.as_str() {
@@ -132,8 +165,15 @@ async fn urgent_people(pool: &SqlitePool) -> Result<Vec<UrgentPerson>, sqlx::Err
             "discharge_due" if o.due_at.is_some_and(|d| d < now) => "overheld",
             _ => continue,
         };
-        let (Some(id), Some(name), Some(since)) = (o.prisoner_id, o.prisoner_name, o.due_at) else { continue };
-        out.push(UrgentPerson { name: name.chars().take(120).collect(), number: numbers.get(&id).cloned().flatten(), kind: kind.into(), since });
+        let (Some(id), Some(name), Some(since)) = (o.prisoner_id, o.prisoner_name, o.due_at) else {
+            continue;
+        };
+        out.push(UrgentPerson {
+            name: name.chars().take(120).collect(),
+            number: numbers.get(&id).cloned().flatten(),
+            kind: kind.into(),
+            since,
+        });
         if out.len() >= MAX_URGENT {
             break;
         }
@@ -151,10 +191,20 @@ fn digest(report: &StatusReport) -> String {
         report.in_transit,
         report.capacity,
         &report.app_version,
-        report.exchange.as_ref().map(|e| (e.state.clone(), e.pending)),
+        report
+            .exchange
+            .as_ref()
+            .map(|e| (e.state.clone(), e.pending)),
         &report.urgent,
     );
-    format!("{:x}", Sha256::digest(serde_json::to_string(&stable).unwrap_or_default().as_bytes()))
+    format!(
+        "{:x}",
+        Sha256::digest(
+            serde_json::to_string(&stable)
+                .unwrap_or_default()
+                .as_bytes()
+        )
+    )
 }
 
 /// Sends the status report when it changed or is due. Returns whether it went.
@@ -167,8 +217,12 @@ pub async fn push_status(pool: &SqlitePool) -> Result<bool, String> {
         .ok_or_else(|| "This installation is not connected to a Head Office yet.".to_string())?;
     let report = build_report(pool).await.map_err(|e| e.to_string())?;
     let now = now_ms();
-    let (last_digest, pushed_at): (Option<String>, Option<i64>) =
-        sqlx::query_as("SELECT status_digest, status_pushed_at FROM peer_sync_config WHERE id = 'default'").fetch_one(pool).await.map_err(|e| e.to_string())?;
+    let (last_digest, pushed_at): (Option<String>, Option<i64>) = sqlx::query_as(
+        "SELECT status_digest, status_pushed_at FROM peer_sync_config WHERE id = 'default'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())?;
     let fresh = pushed_at.is_some_and(|at| now - at < STATUS_REFRESH_MS);
     if fresh && last_digest.as_deref() == Some(digest(&report).as_str()) {
         return Ok(false);
@@ -176,7 +230,10 @@ pub async fn push_status(pool: &SqlitePool) -> Result<bool, String> {
 
     let response = super::peer::hq_client(pool, 20)
         .await?
-        .post(format!("{}/api/network/v1/status", ctx.hostname.trim_end_matches('/')))
+        .post(format!(
+            "{}/api/network/v1/status",
+            ctx.hostname.trim_end_matches('/')
+        ))
         .bearer_auth(&ctx.sync_token)
         .json(&report)
         .send()
@@ -185,12 +242,14 @@ pub async fn push_status(pool: &SqlitePool) -> Result<bool, String> {
     if !response.status().is_success() {
         return Err(format!("Head Office responded {}", response.status()));
     }
-    sqlx::query("UPDATE peer_sync_config SET status_digest = ?, status_pushed_at = ? WHERE id = 'default'")
-        .bind(digest(&report))
-        .bind(now)
-        .execute(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    sqlx::query(
+        "UPDATE peer_sync_config SET status_digest = ?, status_pushed_at = ? WHERE id = 'default'",
+    )
+    .bind(digest(&report))
+    .bind(now)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -204,32 +263,56 @@ pub async fn touch_contact<'e, E>(executor: E, facility_id: &str) -> Result<(), 
 where
     E: sqlx::Executor<'e, Database = Sqlite>,
 {
-    sqlx::query("UPDATE facilities SET last_contact_at = ? WHERE id = ?").bind(now_ms()).bind(facility_id).execute(executor).await?;
+    sqlx::query("UPDATE facilities SET last_contact_at = ? WHERE id = ?")
+        .bind(now_ms())
+        .bind(facility_id)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 
 fn plausible(report: &StatusReport) -> bool {
-    let counts = [report.held, report.convicted, report.unconvicted, report.civil, report.in_transit];
+    let counts = [
+        report.held,
+        report.convicted,
+        report.unconvicted,
+        report.civil,
+        report.in_transit,
+    ];
     counts.iter().all(|n| (0..=MAX_COUNT).contains(n))
         && report.capacity.is_none_or(|c| (0..=MAX_COUNT).contains(&c))
         && report.convicted + report.unconvicted + report.civil <= report.held
         && report.app_version.len() <= 32
-        && report.exchange.as_ref().is_none_or(|e| REPORTABLE_STATES.contains(&e.state.as_str()) && (0..=MAX_COUNT).contains(&e.pending))
+        && report.exchange.as_ref().is_none_or(|e| {
+            REPORTABLE_STATES.contains(&e.state.as_str()) && (0..=MAX_COUNT).contains(&e.pending)
+        })
         && report.urgent.len() <= MAX_URGENT
-        && report.urgent.iter().all(|u| URGENT_KINDS.contains(&u.kind.as_str()) && !u.name.trim().is_empty() && u.name.len() <= 120 && u.number.as_ref().is_none_or(|n| n.len() <= 40))
+        && report.urgent.iter().all(|u| {
+            URGENT_KINDS.contains(&u.kind.as_str())
+                && !u.name.trim().is_empty()
+                && u.name.len() <= 120
+                && u.number.as_ref().is_none_or(|n| n.len() <= 40)
+        })
 }
 
 /// Head Office side of `/api/network/v1/status`. The facility is resolved from
 /// the token. A facility awaiting verification is told so and nothing is kept.
-pub async fn receive_status(pool: &SqlitePool, sync_token: &str, report: StatusReport) -> Result<serde_json::Value, IngestError> {
-    let row: Option<(String, String)> = sqlx::query_as("SELECT id, status FROM facilities WHERE sync_token_hash = ?")
-        .bind(facilities::hash_secret(sync_token))
-        .fetch_optional(pool)
-        .await?;
+pub async fn receive_status(
+    pool: &SqlitePool,
+    sync_token: &str,
+    report: StatusReport,
+) -> Result<serde_json::Value, IngestError> {
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT id, status FROM facilities WHERE sync_token_hash = ?")
+            .bind(facilities::hash_secret(sync_token))
+            .fetch_optional(pool)
+            .await?;
     let (facility_id, status) = row.ok_or(IngestError::Invalid)?;
     match status.as_str() {
         "active" => {}
-        "pending_verification" => return Ok(serde_json::json!({ "status": "pending_verification" })),
+        "pending_verification" => {
+            return Ok(serde_json::json!({ "status": "pending_verification" }))
+        }
         _ => return Err(IngestError::Invalid),
     }
     if !plausible(&report) {
@@ -485,8 +568,15 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
         sqlx::query_as("SELECT id, facility_id, reference, period_from, period_to, received_at FROM received_returns ORDER BY period_to DESC, attested_at DESC")
             .fetch_all(pool)
             .await?;
-    let waiting: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM facility_connection_requests WHERE status = 'pending'").fetch_one(pool).await?;
-    let revoked: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM facilities WHERE status = 'revoked'").fetch_one(pool).await?;
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM facility_connection_requests WHERE status = 'pending'",
+    )
+    .fetch_one(pool)
+    .await?;
+    let revoked: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM facilities WHERE status = 'revoked'")
+            .fetch_one(pool)
+            .await?;
     let events = network_events(pool).await?;
 
     let (month_from, month_to) = last_closed_month(now);
@@ -497,16 +587,21 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
 
     for row in facilities {
         let contact = contact_of(&row.status, row.last_contact_at, now);
-        let latest = returns.iter().find(|r| r.facility_id == row.id).map(|r| LatestReturn {
-            id: r.id.clone(),
-            reference: r.reference.clone(),
-            period_from: r.period_from,
-            period_to: r.period_to,
-            received_at: r.received_at,
-        });
-        let covered = returns
+        let latest = returns
             .iter()
-            .any(|r| r.facility_id == row.id && r.period_from <= month_from + PERIOD_TOLERANCE_MS && r.period_to >= month_to - PERIOD_TOLERANCE_MS);
+            .find(|r| r.facility_id == row.id)
+            .map(|r| LatestReturn {
+                id: r.id.clone(),
+                reference: r.reference.clone(),
+                period_from: r.period_from,
+                period_to: r.period_to,
+                received_at: r.received_at,
+            });
+        let covered = returns.iter().any(|r| {
+            r.facility_id == row.id
+                && r.period_from <= month_from + PERIOD_TOLERANCE_MS
+                && r.period_to >= month_to - PERIOD_TOLERANCE_MS
+        });
         let expected = row.status == "active" && row.created_at < month_to;
         let return_state = if !expected {
             ReturnState::NotDue
@@ -520,23 +615,55 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
 
         // Occupancy needs both numbers, and a capacity of nothing is not one.
         let occupancy_percent = match (row.reported_held, row.reported_capacity) {
-            (Some(held), Some(capacity)) if capacity > 0 => Some((held * 100 + capacity / 2) / capacity),
+            (Some(held), Some(capacity)) if capacity > 0 => {
+                Some((held * 100 + capacity / 2) / capacity)
+            }
             _ => None,
         };
 
         match contact {
-            Contact::Silent => attention.push(Attention { kind: AttentionKind::Silent, facility_id: row.id.clone(), facility_name: row.name.clone(), since: row.last_contact_at, figure: None }),
-            Contact::Never => attention.push(Attention { kind: AttentionKind::NeverContacted, facility_id: row.id.clone(), facility_name: row.name.clone(), since: None, figure: None }),
+            Contact::Silent => attention.push(Attention {
+                kind: AttentionKind::Silent,
+                facility_id: row.id.clone(),
+                facility_name: row.name.clone(),
+                since: row.last_contact_at,
+                figure: None,
+            }),
+            Contact::Never => attention.push(Attention {
+                kind: AttentionKind::NeverContacted,
+                facility_id: row.id.clone(),
+                facility_name: row.name.clone(),
+                since: None,
+                figure: None,
+            }),
             _ => {}
         }
         if row.status == "pending_verification" {
-            attention.push(Attention { kind: AttentionKind::PendingVerification, facility_id: row.id.clone(), facility_name: row.name.clone(), since: None, figure: None });
+            attention.push(Attention {
+                kind: AttentionKind::PendingVerification,
+                facility_id: row.id.clone(),
+                facility_name: row.name.clone(),
+                since: None,
+                figure: None,
+            });
         }
         if return_state == ReturnState::Overdue {
-            attention.push(Attention { kind: AttentionKind::ReturnOverdue, facility_id: row.id.clone(), facility_name: row.name.clone(), since: Some(month_to), figure: None });
+            attention.push(Attention {
+                kind: AttentionKind::ReturnOverdue,
+                facility_id: row.id.clone(),
+                facility_name: row.name.clone(),
+                since: Some(month_to),
+                figure: None,
+            });
         }
         if let Some(percent) = occupancy_percent.filter(|p| *p > 100) {
-            attention.push(Attention { kind: AttentionKind::OverCapacity, facility_id: row.id.clone(), facility_name: row.name.clone(), since: row.status_reported_at, figure: Some(percent) });
+            attention.push(Attention {
+                kind: AttentionKind::OverCapacity,
+                facility_id: row.id.clone(),
+                facility_name: row.name.clone(),
+                since: row.status_reported_at,
+                figure: Some(percent),
+            });
         }
 
         let facility = EstateFacility {
@@ -555,7 +682,11 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
             population_as_at: row.status_reported_at,
             latest_return: latest,
             return_state,
-            urgent: row.reported_urgent.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default(),
+            urgent: row
+                .reported_urgent
+                .as_deref()
+                .and_then(|j| serde_json::from_str(j).ok())
+                .unwrap_or_default(),
         };
         match regions.last_mut().filter(|r| r.region == row.region) {
             Some(region) => region.facilities.push(facility),
@@ -573,8 +704,16 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
     }
 
     for region in &mut regions {
-        region.counted = region.facilities.iter().filter(|f| f.status == "active").count() as i64;
-        region.in_contact = region.facilities.iter().filter(|f| matches!(f.contact, Contact::Current | Contact::Stale)).count() as i64;
+        region.counted = region
+            .facilities
+            .iter()
+            .filter(|f| f.status == "active")
+            .count() as i64;
+        region.in_contact = region
+            .facilities
+            .iter()
+            .filter(|f| matches!(f.contact, Contact::Current | Contact::Stale))
+            .count() as i64;
         let reporting: Vec<(i64, i64)> = region
             .facilities
             .iter()
@@ -599,9 +738,22 @@ pub async fn estate(pool: &SqlitePool, now: i64) -> Result<Estate, sqlx::Error> 
         AttentionKind::ReturnOverdue => 2,
         AttentionKind::OverCapacity => 3,
     };
-    attention.sort_by(|a, b| rank(&a.kind).cmp(&rank(&b.kind)).then_with(|| a.facility_name.cmp(&b.facility_name)));
+    attention.sort_by(|a, b| {
+        rank(&a.kind)
+            .cmp(&rank(&b.kind))
+            .then_with(|| a.facility_name.cmp(&b.facility_name))
+    });
 
-    Ok(Estate { as_of: now, return_period_from: month_from, return_period_to: month_to, regions, attention, connection_requests_waiting: waiting, revoked, events })
+    Ok(Estate {
+        as_of: now,
+        return_period_from: month_from,
+        return_period_to: month_to,
+        regions,
+        attention,
+        connection_requests_waiting: waiting,
+        revoked,
+        events,
+    })
 }
 
 #[cfg(test)]
@@ -610,13 +762,22 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
 
     fn ms(year: i32, month: u32, day: u32) -> i64 {
-        chrono::NaiveDate::from_ymd_opt(year, month, day).unwrap().and_hms_opt(12, 0, 0).unwrap().and_utc().timestamp_millis()
+        chrono::NaiveDate::from_ymd_opt(year, month, day)
+            .unwrap()
+            .and_hms_opt(12, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis()
     }
 
     struct Seed<'a> {
@@ -648,60 +809,186 @@ mod tests {
     }
 
     fn report(held: i64) -> StatusReport {
-        StatusReport { held, convicted: 1, unconvicted: held - 1, civil: 0, in_transit: 0, capacity: Some(100), app_version: "0.1.0".into(), as_at: 5, exchange: None, urgent: Vec::new() }
+        StatusReport {
+            held,
+            convicted: 1,
+            unconvicted: held - 1,
+            civil: 0,
+            in_transit: 0,
+            capacity: Some(100),
+            app_version: "0.1.0".into(),
+            as_at: 5,
+            exchange: None,
+            urgent: Vec::new(),
+        }
     }
 
     #[test]
     fn the_expected_return_is_always_the_last_closed_month() {
         let (from, to) = last_closed_month(ms(2026, 3, 20));
-        assert_eq!((eat_datetime(from).date_naive().to_string(), eat_datetime(to).date_naive().to_string()), ("2026-02-01".to_string(), "2026-03-01".to_string()));
+        assert_eq!(
+            (
+                eat_datetime(from).date_naive().to_string(),
+                eat_datetime(to).date_naive().to_string()
+            ),
+            ("2026-02-01".to_string(), "2026-03-01".to_string())
+        );
         let (from, to) = last_closed_month(ms(2026, 1, 1));
-        assert_eq!((eat_datetime(from).date_naive().to_string(), eat_datetime(to).date_naive().to_string()), ("2025-12-01".to_string(), "2026-01-01".to_string()));
+        assert_eq!(
+            (
+                eat_datetime(from).date_naive().to_string(),
+                eat_datetime(to).date_naive().to_string()
+            ),
+            ("2025-12-01".to_string(), "2026-01-01".to_string())
+        );
     }
 
     #[tokio::test]
     async fn a_report_updates_the_facility_and_contact_and_only_from_a_verified_facility() {
         let pool = pool().await;
-        add(&pool, Seed { id: "a", region: "Central", status: "active", contact: None, held: None, capacity: None }).await;
-        add(&pool, Seed { id: "p", region: "Central", status: "pending_verification", contact: None, held: None, capacity: None }).await;
+        add(
+            &pool,
+            Seed {
+                id: "a",
+                region: "Central",
+                status: "active",
+                contact: None,
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        add(
+            &pool,
+            Seed {
+                id: "p",
+                region: "Central",
+                status: "pending_verification",
+                contact: None,
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
 
-        assert_eq!(receive_status(&pool, "token-a", report(40)).await.unwrap()["status"], "ok");
+        assert_eq!(
+            receive_status(&pool, "token-a", report(40)).await.unwrap()["status"],
+            "ok"
+        );
         let (held, capacity, contact, as_at): (Option<i64>, Option<i64>, Option<i64>, Option<i64>) =
             sqlx::query_as("SELECT reported_held, reported_capacity, last_contact_at, status_reported_at FROM facilities WHERE id = 'a'").fetch_one(&pool).await.unwrap();
         assert_eq!((held, capacity, as_at), (Some(40), Some(100), Some(5)));
-        assert!(contact.is_some_and(|c| now_ms() - c < 5_000), "a report is contact");
+        assert!(
+            contact.is_some_and(|c| now_ms() - c < 5_000),
+            "a report is contact"
+        );
 
-        assert_eq!(receive_status(&pool, "token-p", report(40)).await.unwrap()["status"], "pending_verification");
-        let kept: Option<i64> = sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'p'").fetch_one(&pool).await.unwrap();
+        assert_eq!(
+            receive_status(&pool, "token-p", report(40)).await.unwrap()["status"],
+            "pending_verification"
+        );
+        let kept: Option<i64> =
+            sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'p'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(kept, None, "nothing is kept from an unverified facility");
-        assert!(matches!(receive_status(&pool, "nope", report(40)).await, Err(IngestError::Invalid)));
+        assert!(matches!(
+            receive_status(&pool, "nope", report(40)).await,
+            Err(IngestError::Invalid)
+        ));
     }
 
     #[tokio::test]
     async fn an_implausible_report_is_refused_and_changes_nothing() {
         let pool = pool().await;
-        add(&pool, Seed { id: "a", region: "Central", status: "active", contact: None, held: Some(7), capacity: None }).await;
-        let negative = StatusReport { held: -1, ..report(5) };
-        let too_many_convicted = StatusReport { convicted: 9, ..report(5) };
-        let absurd = StatusReport { held: MAX_COUNT + 1, ..report(5) };
-        let bad_capacity = StatusReport { capacity: Some(-3), ..report(5) };
+        add(
+            &pool,
+            Seed {
+                id: "a",
+                region: "Central",
+                status: "active",
+                contact: None,
+                held: Some(7),
+                capacity: None,
+            },
+        )
+        .await;
+        let negative = StatusReport {
+            held: -1,
+            ..report(5)
+        };
+        let too_many_convicted = StatusReport {
+            convicted: 9,
+            ..report(5)
+        };
+        let absurd = StatusReport {
+            held: MAX_COUNT + 1,
+            ..report(5)
+        };
+        let bad_capacity = StatusReport {
+            capacity: Some(-3),
+            ..report(5)
+        };
         for bad in [negative, too_many_convicted, absurd, bad_capacity] {
-            assert!(matches!(receive_status(&pool, "token-a", bad).await, Err(IngestError::Invalid)));
+            assert!(matches!(
+                receive_status(&pool, "token-a", bad).await,
+                Err(IngestError::Invalid)
+            ));
         }
-        let held: Option<i64> = sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'a'").fetch_one(&pool).await.unwrap();
+        let held: Option<i64> =
+            sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'a'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(held, Some(7));
     }
 
     #[tokio::test]
     async fn every_authenticated_call_counts_as_contact() {
         let pool = pool().await;
-        add(&pool, Seed { id: "a", region: "Central", status: "active", contact: Some(1), held: None, capacity: None }).await;
-        crate::domain::policy_sync::serve_policy(&pool, "token-a", crate::domain::policy_sync::PolicyReport { pattern: None, source: None, locked: None }).await.unwrap().unwrap();
-        let contact: i64 = sqlx::query_scalar("SELECT last_contact_at FROM facilities WHERE id = 'a'").fetch_one(&pool).await.unwrap();
+        add(
+            &pool,
+            Seed {
+                id: "a",
+                region: "Central",
+                status: "active",
+                contact: Some(1),
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        crate::domain::policy_sync::serve_policy(
+            &pool,
+            "token-a",
+            crate::domain::policy_sync::PolicyReport {
+                pattern: None,
+                source: None,
+                locked: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let contact: i64 =
+            sqlx::query_scalar("SELECT last_contact_at FROM facilities WHERE id = 'a'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert!(now_ms() - contact < 5_000, "a policy pull is contact");
-        sqlx::query("UPDATE facilities SET last_contact_at = 1").execute(&pool).await.unwrap();
-        crate::domain::connection::ingest_roster(&pool, "token-a", vec![]).await.unwrap();
-        let contact: i64 = sqlx::query_scalar("SELECT last_contact_at FROM facilities WHERE id = 'a'").fetch_one(&pool).await.unwrap();
+        sqlx::query("UPDATE facilities SET last_contact_at = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        crate::domain::connection::ingest_roster(&pool, "token-a", vec![])
+            .await
+            .unwrap();
+        let contact: i64 =
+            sqlx::query_scalar("SELECT last_contact_at FROM facilities WHERE id = 'a'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert!(now_ms() - contact < 5_000, "a roster is contact");
     }
 
@@ -710,12 +997,67 @@ mod tests {
         let pool = pool().await;
         let now = ms(2026, 3, 20);
         // Reported 120 held against 100, heard from an hour ago, February return in.
-        add(&pool, Seed { id: "a-full", region: "Central", status: "active", contact: Some(now - 3_600_000), held: Some(120), capacity: Some(100) }).await;
+        add(
+            &pool,
+            Seed {
+                id: "a-full",
+                region: "Central",
+                status: "active",
+                contact: Some(now - 3_600_000),
+                held: Some(120),
+                capacity: Some(100),
+            },
+        )
+        .await;
         // Silent for ten days, never reported, no return: nothing is known of its numbers.
-        add(&pool, Seed { id: "b-silent", region: "Central", status: "active", contact: Some(now - 10 * DAY_MS), held: None, capacity: None }).await;
-        add(&pool, Seed { id: "c-pending", region: "Eastern", status: "pending_verification", contact: None, held: None, capacity: None }).await;
-        add(&pool, Seed { id: "d-never", region: "Eastern", status: "active", contact: None, held: Some(10), capacity: None }).await;
-        add(&pool, Seed { id: "e-revoked", region: "Eastern", status: "revoked", contact: None, held: None, capacity: None }).await;
+        add(
+            &pool,
+            Seed {
+                id: "b-silent",
+                region: "Central",
+                status: "active",
+                contact: Some(now - 10 * DAY_MS),
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        add(
+            &pool,
+            Seed {
+                id: "c-pending",
+                region: "Eastern",
+                status: "pending_verification",
+                contact: None,
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        add(
+            &pool,
+            Seed {
+                id: "d-never",
+                region: "Eastern",
+                status: "active",
+                contact: None,
+                held: Some(10),
+                capacity: None,
+            },
+        )
+        .await;
+        add(
+            &pool,
+            Seed {
+                id: "e-revoked",
+                region: "Eastern",
+                status: "revoked",
+                contact: None,
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
         sqlx::query(
             "INSERT INTO received_returns (id, facility_id, reference, kind, title, period_from, period_to, template_version, content_json, content_hash, statement, attested_by_name, attested_at, received_at)
              VALUES ('r1', 'a-full', 'MR-2026-0001', 'monthly_return', 'Monthly return', ?, ?, 1, '{}', 'h', 's', 'OIC', ?, ?)",
@@ -729,24 +1071,75 @@ mod tests {
         .unwrap();
 
         let view = estate(&pool, now).await.unwrap();
-        assert_eq!(view.regions.iter().map(|r| r.region.as_str()).collect::<Vec<_>>(), ["Central", "Eastern"]);
+        assert_eq!(
+            view.regions
+                .iter()
+                .map(|r| r.region.as_str())
+                .collect::<Vec<_>>(),
+            ["Central", "Eastern"]
+        );
         let central = &view.regions[0];
-        let by = |id: &str| central.facilities.iter().chain(view.regions[1].facilities.iter()).find(|f| f.id == id).unwrap();
+        let by = |id: &str| {
+            central
+                .facilities
+                .iter()
+                .chain(view.regions[1].facilities.iter())
+                .find(|f| f.id == id)
+                .unwrap()
+        };
 
-        assert_eq!((by("a-full").contact.clone(), by("a-full").occupancy_percent, by("a-full").return_state.clone()), (Contact::Current, Some(120), ReturnState::Received));
-        assert_eq!((by("b-silent").contact.clone(), by("b-silent").held, by("b-silent").occupancy_percent, by("b-silent").return_state.clone()), (Contact::Silent, None, None, ReturnState::Overdue));
+        assert_eq!(
+            (
+                by("a-full").contact.clone(),
+                by("a-full").occupancy_percent,
+                by("a-full").return_state.clone()
+            ),
+            (Contact::Current, Some(120), ReturnState::Received)
+        );
+        assert_eq!(
+            (
+                by("b-silent").contact.clone(),
+                by("b-silent").held,
+                by("b-silent").occupancy_percent,
+                by("b-silent").return_state.clone()
+            ),
+            (Contact::Silent, None, None, ReturnState::Overdue)
+        );
         assert_eq!(by("d-never").contact, Contact::Never);
-        assert_eq!(by("d-never").occupancy_percent, None, "held without a capacity is not an occupancy");
+        assert_eq!(
+            by("d-never").occupancy_percent,
+            None,
+            "held without a capacity is not an occupancy"
+        );
         assert_eq!(by("c-pending").contact, Contact::NotApplicable);
-        assert!(view.regions[1].facilities.iter().all(|f| f.id != "e-revoked"), "a revoked facility is not part of the estate");
+        assert!(
+            view.regions[1]
+                .facilities
+                .iter()
+                .all(|f| f.id != "e-revoked"),
+            "a revoked facility is not part of the estate"
+        );
 
         // The region rolls up only what was reported, and says how much that was.
-        assert_eq!((central.counted, central.in_contact, central.reporting), (2, 1, 1));
-        assert_eq!((central.held, central.capacity, central.occupancy_percent), (Some(120), Some(100), Some(120)));
-        assert_eq!(view.regions[1].occupancy_percent, None, "no facility there reported both numbers");
+        assert_eq!(
+            (central.counted, central.in_contact, central.reporting),
+            (2, 1, 1)
+        );
+        assert_eq!(
+            (central.held, central.capacity, central.occupancy_percent),
+            (Some(120), Some(100), Some(120))
+        );
+        assert_eq!(
+            view.regions[1].occupancy_percent, None,
+            "no facility there reported both numbers"
+        );
         assert_eq!(view.regions[1].held, None);
 
-        let kinds: Vec<(&AttentionKind, &str)> = view.attention.iter().map(|a| (&a.kind, a.facility_id.as_str())).collect();
+        let kinds: Vec<(&AttentionKind, &str)> = view
+            .attention
+            .iter()
+            .map(|a| (&a.kind, a.facility_id.as_str()))
+            .collect();
         assert_eq!(
             kinds,
             [
@@ -759,18 +1152,53 @@ mod tests {
             ]
         );
         assert_eq!(view.attention.last().unwrap().figure, Some(120));
-        assert_eq!(view.revoked, 1, "a revoked facility is left out of the regions but still counted");
+        assert_eq!(
+            view.revoked, 1,
+            "a revoked facility is left out of the regions but still counted"
+        );
     }
 
     #[tokio::test]
     async fn network_events_are_only_what_the_records_hold() {
         let pool = pool().await;
         let now = ms(2026, 3, 20);
-        assert!(estate(&pool, now).await.unwrap().events.is_empty(), "a network that has done nothing has no events");
+        assert!(
+            estate(&pool, now).await.unwrap().events.is_empty(),
+            "a network that has done nothing has no events"
+        );
 
-        add(&pool, Seed { id: "a", region: "Central", status: "active", contact: Some(now), held: None, capacity: None }).await;
-        add(&pool, Seed { id: "b", region: "Central", status: "active", contact: Some(now), held: None, capacity: None }).await;
-        for (n, (id, facility, status, decided)) in [("q1", "a", "approved", Some(ms(2026, 3, 2))), ("q2", "b", "rejected", Some(ms(2026, 3, 4))), ("q3", "b", "pending", None)].into_iter().enumerate() {
+        add(
+            &pool,
+            Seed {
+                id: "a",
+                region: "Central",
+                status: "active",
+                contact: Some(now),
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        add(
+            &pool,
+            Seed {
+                id: "b",
+                region: "Central",
+                status: "active",
+                contact: Some(now),
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
+        for (n, (id, facility, status, decided)) in [
+            ("q1", "a", "approved", Some(ms(2026, 3, 2))),
+            ("q2", "b", "rejected", Some(ms(2026, 3, 4))),
+            ("q3", "b", "pending", None),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             sqlx::query(
                 "INSERT INTO facility_connection_requests (id, facility_id, token_hash, requested_by_badge, requested_by_name, status, decided_by_name, decided_at, created_at)
                  VALUES (?, ?, 'h', 'B1', 'Asked By', ?, 'Decided By', ?, ?)",
@@ -797,7 +1225,10 @@ mod tests {
         .unwrap();
 
         let events = estate(&pool, now).await.unwrap().events;
-        let seen: Vec<(&str, &str)> = events.iter().map(|e| (e.kind.as_str(), e.facility_id.as_str())).collect();
+        let seen: Vec<(&str, &str)> = events
+            .iter()
+            .map(|e| (e.kind.as_str(), e.facility_id.as_str()))
+            .collect();
         assert_eq!(
             seen,
             [("connection_rejected", "b"), ("return_received", "a"), ("connection_approved", "a"), ("connection_requested", "b"), ("connection_requested", "b"), ("connection_requested", "a")],
@@ -810,30 +1241,70 @@ mod tests {
     #[tokio::test]
     async fn a_return_is_only_overdue_after_the_grace_period() {
         let pool = pool().await;
-        add(&pool, Seed { id: "a", region: "Central", status: "active", contact: Some(ms(2026, 3, 3)), held: None, capacity: None }).await;
+        add(
+            &pool,
+            Seed {
+                id: "a",
+                region: "Central",
+                status: "active",
+                contact: Some(ms(2026, 3, 3)),
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
         let early = estate(&pool, ms(2026, 3, 3)).await.unwrap();
-        assert_eq!(early.regions[0].facilities[0].return_state, ReturnState::Awaited);
+        assert_eq!(
+            early.regions[0].facilities[0].return_state,
+            ReturnState::Awaited
+        );
         assert!(early.attention.is_empty(), "awaited is not yet attention");
         let late = estate(&pool, ms(2026, 3, 12)).await.unwrap();
-        assert_eq!(late.regions[0].facilities[0].return_state, ReturnState::Overdue);
+        assert_eq!(
+            late.regions[0].facilities[0].return_state,
+            ReturnState::Overdue
+        );
     }
 
     /// The real path: a facility reports over HTTP to a Head Office router, and
     /// does not repeat itself until something changes.
     #[tokio::test]
     async fn a_facility_reports_to_head_office_over_the_wire_and_only_when_it_changed() {
-        let dir = std::env::temp_dir().join(format!("pleadli-estate-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-estate-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let hq_pool = SqlitePoolOptions::new().max_connections(4).connect_with(crate::db::connect_options(&dir.join("hq.db"))).await.unwrap();
+        let hq_pool = SqlitePoolOptions::new()
+            .max_connections(4)
+            .connect_with(crate::db::connect_options(&dir.join("hq.db")))
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&hq_pool).await.unwrap();
-        add(&hq_pool, Seed { id: "fac", region: "Central", status: "active", contact: None, held: None, capacity: None }).await;
+        add(
+            &hq_pool,
+            Seed {
+                id: "fac",
+                region: "Central",
+                status: "active",
+                contact: None,
+                held: None,
+                capacity: None,
+            },
+        )
+        .await;
         let hq_node = crate::node::Node::new(hq_pool.clone(), dir.join("vault"), dir.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, crate::api::network::router(hq_node)).await.unwrap() });
+        tokio::spawn(async move {
+            axum::serve(listener, crate::api::network::router(hq_node))
+                .await
+                .unwrap()
+        });
 
         let facility = pool().await;
-        sqlx::query("UPDATE facility_profile SET approved_capacity = 50").execute(&facility).await.unwrap();
+        sqlx::query("UPDATE facility_profile SET approved_capacity = 50")
+            .execute(&facility)
+            .await
+            .unwrap();
         sqlx::query("INSERT INTO prisoners (id, first_name, last_name, admission_instrument_type, admitted_at, status, current_status) VALUES ('p1', 'A', 'B', 'warrant', 1, 'unconvicted', 'in_custody')")
             .execute(&facility)
             .await
@@ -844,18 +1315,28 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(push_status(&facility).await.unwrap(), "the first report goes");
+        assert!(
+            push_status(&facility).await.unwrap(),
+            "the first report goes"
+        );
         let (held, capacity, unconvicted): (Option<i64>, Option<i64>, Option<i64>) =
             sqlx::query_as("SELECT reported_held, reported_capacity, reported_unconvicted FROM facilities WHERE id = 'fac'").fetch_one(&hq_pool).await.unwrap();
         assert_eq!((held, capacity, unconvicted), (Some(1), Some(50), Some(1)));
-        assert!(!push_status(&facility).await.unwrap(), "nothing changed, so nothing is sent");
+        assert!(
+            !push_status(&facility).await.unwrap(),
+            "nothing changed, so nothing is sent"
+        );
 
         sqlx::query("INSERT INTO prisoners (id, first_name, last_name, admission_instrument_type, admitted_at, status, current_status) VALUES ('p2', 'C', 'D', 'warrant', 2, 'convicted', 'in_custody')")
             .execute(&facility)
             .await
             .unwrap();
         assert!(push_status(&facility).await.unwrap(), "a change is sent");
-        let held: Option<i64> = sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'fac'").fetch_one(&hq_pool).await.unwrap();
+        let held: Option<i64> =
+            sqlx::query_scalar("SELECT reported_held FROM facilities WHERE id = 'fac'")
+                .fetch_one(&hq_pool)
+                .await
+                .unwrap();
         assert_eq!(held, Some(2));
 
         // Head Office unreachable: an error the caller logs, the facility carries on.

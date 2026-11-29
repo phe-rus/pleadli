@@ -3,8 +3,8 @@
 use pleadli_node_core::timezone::{self, ZoneStatus};
 use sqlx::SqlitePool;
 
-use super::authz::Actor;
 use super::audit::{self, AuditEntry};
+use super::authz::Actor;
 
 /// The country's two-letter code from the facility profile, which keeps the country as a name or a code. Uganda until it says otherwise.
 fn code_of(country: &str) -> &'static str {
@@ -19,7 +19,10 @@ fn code_of(country: &str) -> &'static str {
 }
 
 async fn country(pool: &SqlitePool) -> Result<String, sqlx::Error> {
-    let found: Option<Option<String>> = sqlx::query_scalar("SELECT country FROM facility_profile LIMIT 1").fetch_optional(pool).await?;
+    let found: Option<Option<String>> =
+        sqlx::query_scalar("SELECT country FROM facility_profile LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
     Ok(code_of(found.flatten().as_deref().unwrap_or("")).to_string())
 }
 
@@ -44,7 +47,12 @@ pub async fn status(pool: &SqlitePool) -> Result<ZoneStatus, sqlx::Error> {
 }
 
 /// Sets the zone from now on; the change and its audit entry commit together.
-pub async fn set(pool: &SqlitePool, actor: &Actor, zone_id: &str, reason: Option<&str>) -> Result<(), String> {
+pub async fn set(
+    pool: &SqlitePool,
+    actor: &Actor,
+    zone_id: &str,
+    reason: Option<&str>,
+) -> Result<(), String> {
     let country = country(pool).await.map_err(|e| e.to_string())?;
     let who = actor.clone();
     let zone = zone_id.to_string();
@@ -56,7 +64,9 @@ pub async fn set(pool: &SqlitePool, actor: &Actor, zone_id: &str, reason: Option
             if let Some(r) = why.as_deref() {
                 entry.reason = Some(r);
             }
-            audit::record(conn, &who, entry).await.map_err(|_| "The change could not be recorded.".to_string())
+            audit::record(conn, &who, entry)
+                .await
+                .map_err(|_| "The change could not be recorded.".to_string())
         })
     })
     .await
@@ -71,23 +81,59 @@ mod tests {
     async fn a_facility_defaults_by_country_and_a_congo_facility_must_choose() {
         let dir = std::env::temp_dir().join(format!("prisons-zone-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let started = crate::db::startup(&dir, &dir.join("vault"), None).await.ok().unwrap();
+        let started = crate::db::startup(&dir, &dir.join("vault"), None)
+            .await
+            .ok()
+            .unwrap();
         let pool = started.pool.clone();
-        assert_eq!(status(&pool).await.unwrap().zone_id.as_deref(), Some("Africa/Kampala"));
+        assert_eq!(
+            status(&pool).await.unwrap().zone_id.as_deref(),
+            Some("Africa/Kampala")
+        );
         let actor = Actor::system("test");
 
-        sqlx::query("UPDATE facility_profile SET country = 'Kenya'").execute(&pool).await.unwrap();
-        assert_eq!(status(&pool).await.unwrap().zone_id.as_deref(), Some("Africa/Nairobi"));
+        sqlx::query("UPDATE facility_profile SET country = 'Kenya'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            status(&pool).await.unwrap().zone_id.as_deref(),
+            Some("Africa/Nairobi")
+        );
 
-        sqlx::query("UPDATE facility_profile SET country = 'Congo (DRC)'").execute(&pool).await.unwrap();
-        assert_eq!(status(&pool).await.unwrap().zone_id, None, "DR Congo has no default");
-        set(&pool, &actor, "Africa/Lubumbashi", Some("prison de Kassapa")).await.unwrap();
-        assert_eq!(status(&pool).await.unwrap().zone_id.as_deref(), Some("Africa/Lubumbashi"));
+        sqlx::query("UPDATE facility_profile SET country = 'Congo (DRC)'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            status(&pool).await.unwrap().zone_id,
+            None,
+            "DR Congo has no default"
+        );
+        set(
+            &pool,
+            &actor,
+            "Africa/Lubumbashi",
+            Some("prison de Kassapa"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            status(&pool).await.unwrap().zone_id.as_deref(),
+            Some("Africa/Lubumbashi")
+        );
         assert!(set(&pool, &actor, "Africa/Kampala", None).await.is_err());
 
-        let changes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'timezone.change'").fetch_one(&pool).await.unwrap();
+        let changes: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action = 'timezone.change'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(changes, 1, "the change is in the audit chain");
-        assert!(sqlx::query("DELETE FROM institution_timezone").execute(&pool).await.is_err());
+        assert!(sqlx::query("DELETE FROM institution_timezone")
+            .execute(&pool)
+            .await
+            .is_err());
         timezone::install(vec![]);
         pool.close().await;
         drop(started);

@@ -421,7 +421,11 @@ pub async fn set_sentence(
     let remaining = in_force.len() - replaced.len();
     let runs = match input.runs.as_deref() {
         Some(r @ ("concurrent" | "consecutive" | "unstated")) => r.to_string(),
-        Some(_) => return Err(DomainError::rejected("Choose concurrent, consecutive, or not stated by the court.")),
+        Some(_) => {
+            return Err(DomainError::rejected(
+                "Choose concurrent, consecutive, or not stated by the court.",
+            ))
+        }
         None if remaining == 0 => "concurrent".to_string(),
         None => "unstated".to_string(),
     };
@@ -798,7 +802,10 @@ mod aggregate_tests {
         ];
         let c = compute_clocks_for(&p(), &list, &[], start, &UGANDA);
         assert!(c.review_required);
-        assert_eq!(c.release_due_on, None, "no single date is given while the court's answer is missing");
+        assert_eq!(
+            c.release_due_on, None,
+            "no single date is given while the court's answer is missing"
+        );
         let (low, high) = (c.release_earliest_on.unwrap(), c.release_latest_on.unwrap());
         assert!(low < high, "concurrent ends sooner than consecutive");
         assert_eq!(c.sentence_count, 2, "both sentences stay on record");

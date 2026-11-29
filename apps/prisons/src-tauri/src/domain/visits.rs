@@ -33,7 +33,9 @@ fn who(actor: &Actor) -> String {
 }
 
 fn clean(value: Option<String>) -> Option<String> {
-    value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    value
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -148,7 +150,11 @@ impl From<RulesRow> for VisitRules {
         VisitRules {
             max_visitors_per_visit: row.max_visitors_per_visit,
             max_visitors_per_prisoner_per_day: row.max_visitors_per_prisoner_per_day,
-            visiting_days: row.visiting_days.split(',').filter_map(|d| d.trim().parse().ok()).collect(),
+            visiting_days: row
+                .visiting_days
+                .split(',')
+                .filter_map(|d| d.trim().parse().ok())
+                .collect(),
             opens_minutes: row.opens_minutes,
             closes_minutes: row.closes_minutes,
             default_duration_minutes: row.default_duration_minutes,
@@ -162,11 +168,17 @@ const RULES_SQL: &str = "SELECT max_visitors_per_visit, max_visitors_per_prisone
         closes_minutes, default_duration_minutes, updated_at, updated_by FROM visit_rules WHERE id = 'default'";
 
 pub async fn get_rules(pool: &SqlitePool) -> Result<VisitRules, sqlx::Error> {
-    Ok(sqlx::query_as::<_, RulesRow>(RULES_SQL).fetch_one(pool).await?.into())
+    Ok(sqlx::query_as::<_, RulesRow>(RULES_SQL)
+        .fetch_one(pool)
+        .await?
+        .into())
 }
 
 async fn get_rules_conn(conn: &mut SqliteConnection) -> Result<VisitRules, sqlx::Error> {
-    Ok(sqlx::query_as::<_, RulesRow>(RULES_SQL).fetch_one(&mut *conn).await?.into())
+    Ok(sqlx::query_as::<_, RulesRow>(RULES_SQL)
+        .fetch_one(&mut *conn)
+        .await?
+        .into())
 }
 
 #[derive(Debug, Deserialize)]
@@ -180,24 +192,43 @@ pub struct SaveVisitRulesInput {
     pub default_duration_minutes: i64,
 }
 
-pub async fn save_rules(conn: &mut SqliteConnection, actor: &Actor, input: SaveVisitRulesInput) -> Result<VisitRules, DomainError> {
-    if input.max_visitors_per_visit < 1 || input.max_visitors_per_prisoner_per_day < input.max_visitors_per_visit {
-        return Err(DomainError::rejected("The daily limit must be at least the limit for one visit, and both at least 1."));
+pub async fn save_rules(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: SaveVisitRulesInput,
+) -> Result<VisitRules, DomainError> {
+    if input.max_visitors_per_visit < 1
+        || input.max_visitors_per_prisoner_per_day < input.max_visitors_per_visit
+    {
+        return Err(DomainError::rejected(
+            "The daily limit must be at least the limit for one visit, and both at least 1.",
+        ));
     }
     if input.visiting_days.is_empty() || input.visiting_days.iter().any(|d| !(1..=7).contains(d)) {
         return Err(DomainError::rejected("Choose at least one visiting day."));
     }
-    if input.opens_minutes < 0 || input.closes_minutes > 1440 || input.opens_minutes >= input.closes_minutes {
-        return Err(DomainError::rejected("Visiting hours must open before they close."));
+    if input.opens_minutes < 0
+        || input.closes_minutes > 1440
+        || input.opens_minutes >= input.closes_minutes
+    {
+        return Err(DomainError::rejected(
+            "Visiting hours must open before they close.",
+        ));
     }
     if !(5..=240).contains(&input.default_duration_minutes) {
-        return Err(DomainError::rejected("A visit lasts between 5 and 240 minutes."));
+        return Err(DomainError::rejected(
+            "A visit lasts between 5 and 240 minutes.",
+        ));
     }
     let before = get_rules_conn(conn).await?;
     let mut days = input.visiting_days.clone();
     days.sort_unstable();
     days.dedup();
-    let days_text = days.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+    let days_text = days
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
     sqlx::query(
         "UPDATE visit_rules SET max_visitors_per_visit = ?, max_visitors_per_prisoner_per_day = ?, visiting_days = ?,
                 opens_minutes = ?, closes_minutes = ?, default_duration_minutes = ?, updated_at = ?, updated_by = ?
@@ -214,7 +245,14 @@ pub async fn save_rules(conn: &mut SqliteConnection, actor: &Actor, input: SaveV
     .execute(&mut *conn)
     .await?;
     let after = get_rules_conn(conn).await?;
-    audit::record(conn, actor, AuditEntry::new("visit.rules_saved", "visit_rules", Some("default")).before(&before).after(&after)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("visit.rules_saved", "visit_rules", Some("default"))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -222,7 +260,9 @@ fn outside_visiting_hours(rules: &VisitRules, at: i64) -> bool {
     let local = time::eat_datetime(at);
     let day = local.weekday().number_from_monday() as i64;
     let minutes = (local.hour() * 60 + local.minute()) as i64;
-    !rules.visiting_days.contains(&day) || minutes < rules.opens_minutes || minutes >= rules.closes_minutes
+    !rules.visiting_days.contains(&day)
+        || minutes < rules.opens_minutes
+        || minutes >= rules.closes_minutes
 }
 
 /// A visit needs someone with authority (the OIC) to approve it when it is a
@@ -253,16 +293,22 @@ pub struct NewVisitorInput {
 const SELECT_VISITOR: &str = "SELECT id, full_name, id_type, id_number, phone, relationship_default, created_at FROM visitors";
 
 async fn get_visitor(conn: &mut SqliteConnection, id: &str) -> Result<Visitor, DomainError> {
-    sqlx::query_as::<_, Visitor>(sqlx::AssertSqlSafe(format!("{SELECT_VISITOR} WHERE id = ?")))
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or(DomainError::NotFound("That visitor"))
+    sqlx::query_as::<_, Visitor>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_VISITOR} WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(DomainError::NotFound("That visitor"))
 }
 
 /// The same identity document is the same person: a second registration
 /// reuses the existing visitor instead of creating a duplicate.
-async fn find_or_create_visitor(conn: &mut SqliteConnection, actor: &Actor, input: NewVisitorInput) -> Result<Visitor, DomainError> {
+async fn find_or_create_visitor(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: NewVisitorInput,
+) -> Result<Visitor, DomainError> {
     let full_name = input.full_name.trim().to_string();
     if full_name.is_empty() {
         return Err(DomainError::rejected("Enter the visitor's full name."));
@@ -273,11 +319,13 @@ async fn find_or_create_visitor(conn: &mut SqliteConnection, actor: &Actor, inpu
     let relationship = clean(input.relationship);
 
     if let Some(number) = &id_number {
-        let existing: Option<String> = sqlx::query_scalar("SELECT id FROM visitors WHERE id_type = ? AND id_number = ? COLLATE NOCASE")
-            .bind(&id_type)
-            .bind(number)
-            .fetch_optional(&mut *conn)
-            .await?;
+        let existing: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM visitors WHERE id_type = ? AND id_number = ? COLLATE NOCASE",
+        )
+        .bind(&id_type)
+        .bind(number)
+        .fetch_optional(&mut *conn)
+        .await?;
         if let Some(id) = existing {
             return get_visitor(conn, &id).await;
         }
@@ -294,7 +342,12 @@ async fn find_or_create_visitor(conn: &mut SqliteConnection, actor: &Actor, inpu
         .execute(&mut *conn)
         .await?;
     let visitor = get_visitor(conn, &id).await?;
-    audit::record(conn, actor, AuditEntry::new("visitor.register", "visitor", Some(&id)).after(&visitor)).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("visitor.register", "visitor", Some(&id)).after(&visitor),
+    )
+    .await?;
     Ok(visitor)
 }
 
@@ -314,19 +367,30 @@ const SELECT_APPROVED: &str = "SELECT a.visitor_id, v.full_name, v.id_type, v.id
         (SELECT MAX(x.visited_at) FROM visits x WHERE x.visitor_id = a.visitor_id AND x.prisoner_id = a.prisoner_id AND x.status = 'completed') AS last_visit_at
      FROM prisoner_approved_visitors a JOIN visitors v ON v.id = a.visitor_id";
 
-pub async fn list_approved(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<ApprovedVisitor>, sqlx::Error> {
-    sqlx::query_as::<_, ApprovedVisitor>(sqlx::AssertSqlSafe(format!("{SELECT_APPROVED} WHERE a.prisoner_id = ? ORDER BY v.full_name COLLATE NOCASE")))
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_approved(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<ApprovedVisitor>, sqlx::Error> {
+    sqlx::query_as::<_, ApprovedVisitor>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_APPROVED} WHERE a.prisoner_id = ? ORDER BY v.full_name COLLATE NOCASE"
+    )))
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
-async fn get_approved(conn: &mut SqliteConnection, prisoner_id: &str, visitor_id: &str) -> Result<Option<ApprovedVisitor>, sqlx::Error> {
-    sqlx::query_as::<_, ApprovedVisitor>(sqlx::AssertSqlSafe(format!("{SELECT_APPROVED} WHERE a.prisoner_id = ? AND a.visitor_id = ?")))
-        .bind(prisoner_id)
-        .bind(visitor_id)
-        .fetch_optional(&mut *conn)
-        .await
+async fn get_approved(
+    conn: &mut SqliteConnection,
+    prisoner_id: &str,
+    visitor_id: &str,
+) -> Result<Option<ApprovedVisitor>, sqlx::Error> {
+    sqlx::query_as::<_, ApprovedVisitor>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_APPROVED} WHERE a.prisoner_id = ? AND a.visitor_id = ?"
+    )))
+    .bind(prisoner_id)
+    .bind(visitor_id)
+    .fetch_optional(&mut *conn)
+    .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -353,7 +417,10 @@ async fn ensure_approved(
         if existing.status == "suspended" {
             return Err(DomainError::conflict(
                 "VISITOR_SUSPENDED",
-                format!("{} is suspended as a visitor for this prisoner. Reinstate them first.", visitor.full_name),
+                format!(
+                    "{} is suspended as a visitor for this prisoner. Reinstate them first.",
+                    visitor.full_name
+                ),
             ));
         }
         return Ok(existing);
@@ -370,8 +437,15 @@ async fn ensure_approved(
     .bind(clean(note))
     .execute(&mut *conn)
     .await?;
-    let approved = get_approved(conn, prisoner_id, &visitor.id).await?.ok_or(DomainError::NotFound("That approval"))?;
-    audit::record(conn, actor, AuditEntry::new("visitor.approve", "prisoner", Some(prisoner_id)).after(&approved)).await?;
+    let approved = get_approved(conn, prisoner_id, &visitor.id)
+        .await?
+        .ok_or(DomainError::NotFound("That approval"))?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("visitor.approve", "prisoner", Some(prisoner_id)).after(&approved),
+    )
+    .await?;
     Ok(approved)
 }
 
@@ -384,9 +458,21 @@ pub async fn approve_visitor(
     let visitor = match (input.visitor_id, input.new_visitor) {
         (Some(id), _) => get_visitor(conn, &id).await?,
         (None, Some(new)) => find_or_create_visitor(conn, actor, new).await?,
-        (None, None) => return Err(DomainError::rejected("Choose a visitor or enter a new one.")),
+        (None, None) => {
+            return Err(DomainError::rejected(
+                "Choose a visitor or enter a new one.",
+            ))
+        }
     };
-    ensure_approved(conn, actor, prisoner_id, &visitor, input.relationship, input.note).await
+    ensure_approved(
+        conn,
+        actor,
+        prisoner_id,
+        &visitor,
+        input.relationship,
+        input.note,
+    )
+    .await
 }
 
 pub async fn set_approval_status(
@@ -398,9 +484,13 @@ pub async fn set_approval_status(
     note: Option<String>,
 ) -> Result<ApprovedVisitor, DomainError> {
     if status != "active" && status != "suspended" {
-        return Err(DomainError::rejected("A visitor is either active or suspended."));
+        return Err(DomainError::rejected(
+            "A visitor is either active or suspended.",
+        ));
     }
-    let before = get_approved(conn, prisoner_id, visitor_id).await?.ok_or(DomainError::NotFound("That approval"))?;
+    let before = get_approved(conn, prisoner_id, visitor_id)
+        .await?
+        .ok_or(DomainError::NotFound("That approval"))?;
     let note = clean(note);
     if status == "suspended" && note.is_none() {
         return Err(DomainError::rejected("Say why this visitor is suspended."));
@@ -412,9 +502,22 @@ pub async fn set_approval_status(
         .bind(visitor_id)
         .execute(&mut *conn)
         .await?;
-    let after = get_approved(conn, prisoner_id, visitor_id).await?.ok_or(DomainError::NotFound("That approval"))?;
-    let action = if status == "suspended" { "visitor.suspend" } else { "visitor.reinstate" };
-    audit::record(conn, actor, AuditEntry::new(action, "prisoner", Some(prisoner_id)).before(&before).after(&after)).await?;
+    let after = get_approved(conn, prisoner_id, visitor_id)
+        .await?
+        .ok_or(DomainError::NotFound("That approval"))?;
+    let action = if status == "suspended" {
+        "visitor.suspend"
+    } else {
+        "visitor.reinstate"
+    };
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new(action, "prisoner", Some(prisoner_id))
+            .before(&before)
+            .after(&after),
+    )
+    .await?;
     Ok(after)
 }
 
@@ -466,33 +569,59 @@ fn legacy_status(status: &str) -> Option<&'static str> {
     }
 }
 
-pub async fn create_visit(conn: &mut SqliteConnection, actor: &Actor, input: CreateVisitInput) -> Result<Visit, DomainError> {
+pub async fn create_visit(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    input: CreateVisitInput,
+) -> Result<Visit, DomainError> {
     let rules = get_rules_conn(conn).await?;
     let privileged = PRIVILEGED_TYPES.contains(&input.visit_type.as_str());
 
-    let (visitor, visitor_name, identification, relationship) = match (input.visitor_id.clone(), input.new_visitor) {
-        (Some(id), _) => {
-            let visitor = get_visitor(conn, &id).await?;
-            let approval = ensure_approved(conn, actor, &input.prisoner_id, &visitor, input.relationship.clone(), None).await?;
-            let name = visitor.full_name.clone();
-            let ident = visitor.id_number.clone();
-            (Some(visitor), name, ident, approval.relationship)
-        }
-        (None, Some(new)) => {
-            let visitor = find_or_create_visitor(conn, actor, new).await?;
-            let approval = ensure_approved(conn, actor, &input.prisoner_id, &visitor, input.relationship.clone(), None).await?;
-            let name = visitor.full_name.clone();
-            let ident = visitor.id_number.clone();
-            (Some(visitor), name, ident, approval.relationship)
-        }
-        (None, None) => {
-            let name = input.visitor_name.trim().to_string();
-            if name.is_empty() {
-                return Err(DomainError::rejected("Choose the visitor."));
+    let (visitor, visitor_name, identification, relationship) =
+        match (input.visitor_id.clone(), input.new_visitor) {
+            (Some(id), _) => {
+                let visitor = get_visitor(conn, &id).await?;
+                let approval = ensure_approved(
+                    conn,
+                    actor,
+                    &input.prisoner_id,
+                    &visitor,
+                    input.relationship.clone(),
+                    None,
+                )
+                .await?;
+                let name = visitor.full_name.clone();
+                let ident = visitor.id_number.clone();
+                (Some(visitor), name, ident, approval.relationship)
             }
-            (None, name, clean(input.visitor_identification), clean(input.relationship))
-        }
-    };
+            (None, Some(new)) => {
+                let visitor = find_or_create_visitor(conn, actor, new).await?;
+                let approval = ensure_approved(
+                    conn,
+                    actor,
+                    &input.prisoner_id,
+                    &visitor,
+                    input.relationship.clone(),
+                    None,
+                )
+                .await?;
+                let name = visitor.full_name.clone();
+                let ident = visitor.id_number.clone();
+                (Some(visitor), name, ident, approval.relationship)
+            }
+            (None, None) => {
+                let name = input.visitor_name.trim().to_string();
+                if name.is_empty() {
+                    return Err(DomainError::rejected("Choose the visitor."));
+                }
+                (
+                    None,
+                    name,
+                    clean(input.visitor_identification),
+                    clean(input.relationship),
+                )
+            }
+        };
 
     let party_size = input.party_size.unwrap_or(1).max(1);
     let mut over_limit_reason: Option<String> = None;
@@ -508,7 +637,10 @@ pub async fn create_visit(conn: &mut SqliteConnection, actor: &Actor, input: Cre
         .fetch_one(&mut *conn)
         .await?;
         let message = if party_size > rules.max_visitors_per_visit {
-            Some(format!("This facility allows {} visitors at a time.", rules.max_visitors_per_visit))
+            Some(format!(
+                "This facility allows {} visitors at a time.",
+                rules.max_visitors_per_visit
+            ))
         } else if already + party_size > rules.max_visitors_per_prisoner_per_day {
             Some(format!(
                 "This prisoner already has {already} visitors booked that day, and the limit is {}.",
@@ -519,8 +651,15 @@ pub async fn create_visit(conn: &mut SqliteConnection, actor: &Actor, input: Cre
         };
         if let Some(message) = message {
             match clean(input.over_limit_reason.clone()) {
-                Some(reason) if actor.can(perm::AUTHORISE_EXCEPTION) => over_limit_reason = Some(reason),
-                _ => return Err(DomainError::conflict("VISIT_LIMIT", format!("{message} An Officer in Charge can authorise an exception."))),
+                Some(reason) if actor.can(perm::AUTHORISE_EXCEPTION) => {
+                    over_limit_reason = Some(reason)
+                }
+                _ => {
+                    return Err(DomainError::conflict(
+                        "VISIT_LIMIT",
+                        format!("{message} An Officer in Charge can authorise an exception."),
+                    ))
+                }
             }
         }
     }
@@ -531,7 +670,11 @@ pub async fn create_visit(conn: &mut SqliteConnection, actor: &Actor, input: Cre
         None if held => "requested",
         None => "scheduled",
     };
-    let (decided_by, decided_at) = if status == "requested" { (None, None) } else { (Some(who(actor)), Some(now_ms())) };
+    let (decided_by, decided_at) = if status == "requested" {
+        (None, None)
+    } else {
+        (Some(who(actor)), Some(now_ms()))
+    };
 
     // A privileged visit is not overheard, so nothing of what was said is kept.
     let notes = if privileged { None } else { clean(input.notes) };
@@ -572,7 +715,13 @@ pub async fn create_visit(conn: &mut SqliteConnection, actor: &Actor, input: Cre
 }
 
 fn wrong_state(visit: &Visit, wanted: &str) -> DomainError {
-    DomainError::conflict("VISIT_STATE", format!("This visit is {}, so it cannot be {wanted}.", visit.status.replace('_', " ")))
+    DomainError::conflict(
+        "VISIT_STATE",
+        format!(
+            "This visit is {}, so it cannot be {wanted}.",
+            visit.status.replace('_', " ")
+        ),
+    )
 }
 
 async fn save_transition(
@@ -583,7 +732,9 @@ async fn save_transition(
     reason: Option<&str>,
 ) -> Result<Visit, DomainError> {
     let after = load(conn, &before.id).await?;
-    let mut entry = AuditEntry::new(action, "visit", Some(&before.id)).before(before).after(&after);
+    let mut entry = AuditEntry::new(action, "visit", Some(&before.id))
+        .before(before)
+        .after(&after);
     if let Some(reason) = reason {
         entry = entry.reason(reason);
     }
@@ -591,10 +742,16 @@ async fn save_transition(
     Ok(after)
 }
 
-async fn require_authority_if_held(conn: &mut SqliteConnection, actor: &Actor, visit: &Visit) -> Result<(), DomainError> {
+async fn require_authority_if_held(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    visit: &Visit,
+) -> Result<(), DomainError> {
     if visit.status == "requested" {
         let rules = get_rules_conn(conn).await?;
-        if needs_authority(&rules, &visit.visit_type, visit.visited_at) && !actor.can(perm::AUTHORISE_EXCEPTION) {
+        if needs_authority(&rules, &visit.visit_type, visit.visited_at)
+            && !actor.can(perm::AUTHORISE_EXCEPTION)
+        {
             return Err(DomainError::conflict(
                 "NEEDS_OIC_AUTHORITY",
                 "This visit needs the Officer in Charge to decide: it is a special authorisation or outside visiting hours.",
@@ -604,7 +761,11 @@ async fn require_authority_if_held(conn: &mut SqliteConnection, actor: &Actor, v
     Ok(())
 }
 
-pub async fn approve(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<Visit, DomainError> {
+pub async fn approve(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if visit.status != "requested" {
         return Err(wrong_state(&visit, "approved"));
@@ -622,7 +783,12 @@ pub async fn approve(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Re
 
 /// Turning a visitor away: a request that is refused, or someone at the gate
 /// who will not be identified or searched.
-pub async fn deny(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason: &str) -> Result<Visit, DomainError> {
+pub async fn deny(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    reason: &str,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if !["requested", "scheduled", "checked_in"].contains(&visit.status.as_str()) {
         return Err(wrong_state(&visit, "denied"));
@@ -661,7 +827,12 @@ pub struct CheckInInput {
 /// The gate: photographic identification and the visitor search come before
 /// anyone goes in (RESEARCH 9). A visitor who refuses either is turned away
 /// with `deny`, not admitted.
-pub async fn check_in(conn: &mut SqliteConnection, actor: &Actor, id: &str, input: CheckInInput) -> Result<Visit, DomainError> {
+pub async fn check_in(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    input: CheckInInput,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if visit.status != "scheduled" {
         return Err(wrong_state(&visit, "checked in"));
@@ -676,15 +847,19 @@ pub async fn check_in(conn: &mut SqliteConnection, actor: &Actor, id: &str, inpu
             continue;
         }
         if !["handed_over", "held", "refused"].contains(&item.disposition.as_str()) {
-            return Err(DomainError::rejected("Each item is handed over, held at the gate, or refused."));
+            return Err(DomainError::rejected(
+                "Each item is handed over, held at the gate, or refused.",
+            ));
         }
-        sqlx::query("INSERT INTO visit_items (id, visit_id, description, disposition) VALUES (?, ?, ?, ?)")
-            .bind(Uuid::new_v4().to_string())
-            .bind(id)
-            .bind(item.description.trim())
-            .bind(&item.disposition)
-            .execute(&mut *conn)
-            .await?;
+        sqlx::query(
+            "INSERT INTO visit_items (id, visit_id, description, disposition) VALUES (?, ?, ?, ?)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(id)
+        .bind(item.description.trim())
+        .bind(&item.disposition)
+        .execute(&mut *conn)
+        .await?;
     }
     sqlx::query("UPDATE visits SET status = 'checked_in', id_verified = 1, search_done = 1, checked_in_at = ?, checked_in_by = ? WHERE id = ?")
         .bind(now_ms())
@@ -695,16 +870,29 @@ pub async fn check_in(conn: &mut SqliteConnection, actor: &Actor, id: &str, inpu
     save_transition(conn, actor, &visit, "visit.check_in", None).await
 }
 
-pub async fn start(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<Visit, DomainError> {
+pub async fn start(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if visit.status != "checked_in" {
         return Err(wrong_state(&visit, "started"));
     }
-    sqlx::query("UPDATE visits SET status = 'in_progress', started_at = ? WHERE id = ?").bind(now_ms()).bind(id).execute(&mut *conn).await?;
+    sqlx::query("UPDATE visits SET status = 'in_progress', started_at = ? WHERE id = ?")
+        .bind(now_ms())
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     save_transition(conn, actor, &visit, "visit.start", None).await
 }
 
-pub async fn complete(conn: &mut SqliteConnection, actor: &Actor, id: &str, note: Option<String>) -> Result<Visit, DomainError> {
+pub async fn complete(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    note: Option<String>,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if visit.status != "in_progress" {
         return Err(wrong_state(&visit, "completed"));
@@ -723,16 +911,28 @@ pub async fn complete(conn: &mut SqliteConnection, actor: &Actor, id: &str, note
     save_transition(conn, actor, &visit, "visit.complete", None).await
 }
 
-pub async fn no_show(conn: &mut SqliteConnection, actor: &Actor, id: &str) -> Result<Visit, DomainError> {
+pub async fn no_show(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if visit.status != "scheduled" {
         return Err(wrong_state(&visit, "marked as a no show"));
     }
-    sqlx::query("UPDATE visits SET status = 'no_show' WHERE id = ?").bind(id).execute(&mut *conn).await?;
+    sqlx::query("UPDATE visits SET status = 'no_show' WHERE id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     save_transition(conn, actor, &visit, "visit.no_show", None).await
 }
 
-pub async fn cancel(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason: &str) -> Result<Visit, DomainError> {
+pub async fn cancel(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    id: &str,
+    reason: &str,
+) -> Result<Visit, DomainError> {
     let visit = load(conn, id).await?;
     if !["requested", "scheduled", "checked_in"].contains(&visit.status.as_str()) {
         return Err(wrong_state(&visit, "cancelled"));
@@ -741,7 +941,11 @@ pub async fn cancel(conn: &mut SqliteConnection, actor: &Actor, id: &str, reason
     if reason.is_empty() {
         return Err(DomainError::rejected("Say why the visit is cancelled."));
     }
-    sqlx::query("UPDATE visits SET status = 'cancelled', decision_reason = ? WHERE id = ?").bind(reason).bind(id).execute(&mut *conn).await?;
+    sqlx::query("UPDATE visits SET status = 'cancelled', decision_reason = ? WHERE id = ?")
+        .bind(reason)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
     save_transition(conn, actor, &visit, "visit.cancel", Some(reason)).await
 }
 
@@ -752,11 +956,16 @@ pub async fn list_items(pool: &SqlitePool, visit_id: &str) -> Result<Vec<VisitIt
         .await
 }
 
-pub async fn list_for_prisoner(pool: &SqlitePool, prisoner_id: &str) -> Result<Vec<Visit>, sqlx::Error> {
-    sqlx::query_as::<_, Visit>(sqlx::AssertSqlSafe(format!("{SELECT_VISIT} WHERE prisoner_id = ? ORDER BY visited_at DESC")))
-        .bind(prisoner_id)
-        .fetch_all(pool)
-        .await
+pub async fn list_for_prisoner(
+    pool: &SqlitePool,
+    prisoner_id: &str,
+) -> Result<Vec<Visit>, sqlx::Error> {
+    sqlx::query_as::<_, Visit>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_VISIT} WHERE prisoner_id = ? ORDER BY visited_at DESC"
+    )))
+    .bind(prisoner_id)
+    .fetch_all(pool)
+    .await
 }
 
 const SELECT_LIST: &str = "SELECT v.*, p.first_name AS prisoner_first_name, p.last_name AS prisoner_last_name, p.other_names AS prisoner_other_names
@@ -767,7 +976,11 @@ const SELECT_LIST: &str = "SELECT v.*, p.first_name AS prisoner_first_name, p.la
 /// prisoner's names.
 pub async fn list_all(pool: &SqlitePool, query: &str) -> Result<Vec<VisitListItem>, sqlx::Error> {
     if query.trim().is_empty() {
-        return sqlx::query_as::<_, VisitListItem>(sqlx::AssertSqlSafe(format!("{SELECT_LIST} ORDER BY v.visited_at DESC"))).fetch_all(pool).await;
+        return sqlx::query_as::<_, VisitListItem>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_LIST} ORDER BY v.visited_at DESC"
+        )))
+        .fetch_all(pool)
+        .await;
     }
     let like = format!("%{}%", query.trim());
     sqlx::query_as::<_, VisitListItem>(sqlx::AssertSqlSafe(format!(
@@ -833,23 +1046,68 @@ mod tests {
 
     #[tokio::test]
     async fn gate_checks_are_required_and_privileged_visits_keep_no_notes() {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-        sqlx::query("PRAGMA foreign_keys = OFF").execute(&pool).await.unwrap();
-        let actor = Actor::officer("o1".into(), "B-1".into(), "Officer".into(), "officer".into(), false, None);
+        sqlx::query("PRAGMA foreign_keys = OFF")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let actor = Actor::officer(
+            "o1".into(),
+            "B-1".into(),
+            "Officer".into(),
+            "officer".into(),
+            false,
+            None,
+        );
         let mut conn = pool.acquire().await.unwrap();
 
         // 2026-09-16 (Wednesday) 10:00 EAT, inside default visiting hours.
         let weekday_morning = 1_789_542_000_000;
-        let privileged = create_visit(&mut conn, &actor, input("legal_advisor", 1, weekday_morning)).await.unwrap();
+        let privileged = create_visit(
+            &mut conn,
+            &actor,
+            input("legal_advisor", 1, weekday_morning),
+        )
+        .await
+        .unwrap();
         assert!(privileged.privileged);
-        assert_eq!(privileged.notes, None, "a privileged visit is not overheard, so nothing is kept");
+        assert_eq!(
+            privileged.notes, None,
+            "a privileged visit is not overheard, so nothing is kept"
+        );
         assert_eq!(privileged.status, "scheduled");
 
-        let refused = check_in(&mut conn, &actor, &privileged.id, CheckInInput { id_verified: true, search_done: false, items: vec![] }).await;
-        assert!(matches!(refused, Err(DomainError::Rejected(_))), "a visitor cannot go in without ID and search");
+        let refused = check_in(
+            &mut conn,
+            &actor,
+            &privileged.id,
+            CheckInInput {
+                id_verified: true,
+                search_done: false,
+                items: vec![],
+            },
+        )
+        .await;
+        assert!(
+            matches!(refused, Err(DomainError::Rejected(_))),
+            "a visitor cannot go in without ID and search"
+        );
 
         let over = create_visit(&mut conn, &actor, input("ordinary", 4, weekday_morning)).await;
-        assert!(matches!(over, Err(DomainError::Conflict { code: "VISIT_LIMIT", .. })), "an officer cannot exceed the party limit alone");
+        assert!(
+            matches!(
+                over,
+                Err(DomainError::Conflict {
+                    code: "VISIT_LIMIT",
+                    ..
+                })
+            ),
+            "an officer cannot exceed the party limit alone"
+        );
     }
 }

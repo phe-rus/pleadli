@@ -40,16 +40,24 @@ pub struct Connector {
     child: Mutex<Option<Child>>,
 }
 
-const BINARY: &str = if cfg!(windows) { "cloudflared.exe" } else { "cloudflared" };
+const BINARY: &str = if cfg!(windows) {
+    "cloudflared.exe"
+} else {
+    "cloudflared"
+};
 
 /// The bundled binary beside the executable, else one on `PATH`.
 pub fn locate() -> Option<PathBuf> {
-    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(BINARY)));
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(BINARY)));
     if let Some(path) = beside.filter(|p| p.is_file()) {
         return Some(path);
     }
     let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths).map(|dir| dir.join(BINARY)).find(|p| p.is_file())
+    std::env::split_paths(&paths)
+        .map(|dir| dir.join(BINARY))
+        .find(|p| p.is_file())
 }
 
 impl Connector {
@@ -78,7 +86,8 @@ impl Connector {
     /// (Re)starts the connector with `run_token`. Any earlier one is stopped
     /// first, so a refreshed token takes effect.
     pub async fn start(&self, run_token: &str) -> Result<(), String> {
-        let binary = locate().ok_or_else(|| "This build has no cloudflared connector.".to_string())?;
+        let binary =
+            locate().ok_or_else(|| "This build has no cloudflared connector.".to_string())?;
         self.stop().await;
         let mut child = Command::new(&binary)
             .args(["tunnel", "--no-autoupdate", "run"])
@@ -109,7 +118,10 @@ impl Connector {
     /// Starts the connector from the stored tunnel, if this installation has
     /// one. `Ok(false)` when there is nothing to start.
     pub async fn start_provisioned(&self, node: &NodeRef) -> Result<bool, String> {
-        match cloudflare_tunnel::get_run_token(&node.pool).await.map_err(|e| e.to_string())? {
+        match cloudflare_tunnel::get_run_token(&node.pool)
+            .await
+            .map_err(|e| e.to_string())?
+        {
             Some(token) => self.start(&token).await.map(|_| true),
             None => Ok(false),
         }

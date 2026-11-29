@@ -18,9 +18,21 @@ pub fn routes(node: NodeRef) -> RouteTable {
     RouteTable::new(node)
         .post("/api/prints", Need::Perm(perm::DOCUMENT_WRITE), stamp)
         .get("/api/prints/last", Need::Perm(perm::DOCUMENT_READ), last)
-        .get("/api/prints/history", Need::Perm(perm::DOCUMENT_READ), history)
-        .get("/api/prints/verify", Need::Perm(perm::DOCUMENT_READ), verify)
-        .get("/api/prints/library", Need::Perm(perm::DOCUMENT_READ), library)
+        .get(
+            "/api/prints/history",
+            Need::Perm(perm::DOCUMENT_READ),
+            history,
+        )
+        .get(
+            "/api/prints/verify",
+            Need::Perm(perm::DOCUMENT_READ),
+            verify,
+        )
+        .get(
+            "/api/prints/library",
+            Need::Perm(perm::DOCUMENT_READ),
+            library,
+        )
         .get("/api/prints/ink", Need::Perm(perm::DOCUMENT_READ), get_ink)
         .put("/api/prints/ink", Need::Perm(perm::DOCUMENT_WRITE), put_ink)
 }
@@ -40,9 +52,17 @@ struct PrintInput {
 }
 
 /// A paper is leaving the prison: its wording is recorded under its code.
-async fn stamp(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<PrintInput>) -> Result<Json<Stamp>, ApiError> {
+async fn stamp(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<PrintInput>,
+) -> Result<Json<Stamp>, ApiError> {
     if input.body.trim().is_empty() || input.body.len() > 2_000_000 {
-        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "EMPTY_PAPER", "This paper has no wording to record."));
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "EMPTY_PAPER",
+            "This paper has no wording to record.",
+        ));
     }
     let input = PaperInput {
         entity_type: &input.entity_type,
@@ -52,7 +72,10 @@ async fn stamp(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, 
         body: &input.body,
         printed_by: Some(&actor.name),
     };
-    paper::stamp(&node.pool, input).await.map(Json).map_err(failed)
+    paper::stamp(&node.pool, input)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
 #[derive(Deserialize)]
@@ -62,12 +85,24 @@ struct EntityQuery {
     entity_id: String,
 }
 
-async fn last(State(node): State<NodeRef>, Query(q): Query<EntityQuery>) -> Result<Json<Option<PaperPrint>>, ApiError> {
-    paper::last_print(&node.pool, &q.entity_type, &q.entity_id).await.map(Json).map_err(failed)
+async fn last(
+    State(node): State<NodeRef>,
+    Query(q): Query<EntityQuery>,
+) -> Result<Json<Option<PaperPrint>>, ApiError> {
+    paper::last_print(&node.pool, &q.entity_type, &q.entity_id)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
-async fn history(State(node): State<NodeRef>, Query(q): Query<EntityQuery>) -> Result<Json<Vec<PaperPrint>>, ApiError> {
-    paper::history(&node.pool, &q.entity_type, &q.entity_id).await.map(Json).map_err(failed)
+async fn history(
+    State(node): State<NodeRef>,
+    Query(q): Query<EntityQuery>,
+) -> Result<Json<Vec<PaperPrint>>, ApiError> {
+    paper::history(&node.pool, &q.entity_type, &q.entity_id)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
 #[derive(Deserialize)]
@@ -75,17 +110,32 @@ struct VerifyQuery {
     code: String,
 }
 
-async fn verify(State(node): State<NodeRef>, Query(q): Query<VerifyQuery>) -> Result<Json<Option<PaperPrint>>, ApiError> {
-    paper::verify(&node.pool, &q.code).await.map(Json).map_err(failed)
+async fn verify(
+    State(node): State<NodeRef>,
+    Query(q): Query<VerifyQuery>,
+) -> Result<Json<Option<PaperPrint>>, ApiError> {
+    paper::verify(&node.pool, &q.code)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
 /// Every paper the prison has printed, the latest version of each.
 async fn library(State(node): State<NodeRef>) -> Result<Json<Vec<PaperPrint>>, ApiError> {
-    paper::library(&node.pool, 1000).await.map(Json).map_err(failed)
+    paper::library(&node.pool, 1000)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
-async fn get_ink(State(node): State<NodeRef>, Query(q): Query<EntityQuery>) -> Result<Json<Option<String>>, ApiError> {
-    paper::ink(&node.pool, &q.entity_type, &q.entity_id).await.map(Json).map_err(failed)
+async fn get_ink(
+    State(node): State<NodeRef>,
+    Query(q): Query<EntityQuery>,
+) -> Result<Json<Option<String>>, ApiError> {
+    paper::ink(&node.pool, &q.entity_type, &q.entity_id)
+        .await
+        .map(Json)
+        .map_err(failed)
 }
 
 #[derive(Deserialize)]
@@ -97,10 +147,26 @@ struct InkInput {
 }
 
 /// Keeps (or clears) the handwriting on one paper, under the officer who wrote it.
-async fn put_ink(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, Json(input): Json<InkInput>) -> Result<StatusCode, ApiError> {
+async fn put_ink(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<InkInput>,
+) -> Result<StatusCode, ApiError> {
     if input.ink.as_ref().is_some_and(|i| i.len() > 4_000_000) {
-        return Err(ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "TOO_MUCH_INK", "There is too much writing on this paper to keep."));
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "TOO_MUCH_INK",
+            "There is too much writing on this paper to keep.",
+        ));
     }
-    paper::set_ink(&node.pool, &input.entity_type, &input.entity_id, input.ink.as_deref(), Some(actor.name.as_str())).await.map_err(failed)?;
+    paper::set_ink(
+        &node.pool,
+        &input.entity_type,
+        &input.entity_id,
+        input.ink.as_deref(),
+        Some(actor.name.as_str()),
+    )
+    .await
+    .map_err(failed)?;
     Ok(StatusCode::NO_CONTENT)
 }

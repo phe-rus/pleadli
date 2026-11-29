@@ -53,12 +53,18 @@ fn dev_verifying_key() -> &'static VerifyingKey {
 }
 
 fn verify_signature(message: &[u8], signature: &Signature) -> bool {
-    if prod_verifying_key().verify_strict(message, signature).is_ok() {
+    if prod_verifying_key()
+        .verify_strict(message, signature)
+        .is_ok()
+    {
         return true;
     }
     #[cfg(debug_assertions)]
     {
-        if dev_verifying_key().verify_strict(message, signature).is_ok() {
+        if dev_verifying_key()
+            .verify_strict(message, signature)
+            .is_ok()
+        {
             return true;
         }
     }
@@ -99,14 +105,26 @@ impl From<sqlx::Error> for ActivationError {
 /// Only possible while no role has been chosen yet (`role IS NULL`): once an
 /// installation is a facility it can never be flipped by an unauthenticated
 /// first-launch call. Audited.
-pub async fn choose_role(conn: &mut SqliteConnection, actor: &Actor, role: &str) -> Result<(), sqlx::Error> {
+pub async fn choose_role(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    role: &str,
+) -> Result<(), sqlx::Error> {
     if role == "facility" {
-        let changed = sqlx::query("UPDATE hq_config SET role = 'facility' WHERE id = 'default' AND role IS NULL")
-            .execute(&mut *conn)
-            .await?
-            .rows_affected();
+        let changed = sqlx::query(
+            "UPDATE hq_config SET role = 'facility' WHERE id = 'default' AND role IS NULL",
+        )
+        .execute(&mut *conn)
+        .await?
+        .rows_affected();
         if changed > 0 {
-            audit::record(conn, actor, AuditEntry::new("install.role_chosen", "installation", Some("default")).reason("facility")).await?;
+            audit::record(
+                conn,
+                actor,
+                AuditEntry::new("install.role_chosen", "installation", Some("default"))
+                    .reason("facility"),
+            )
+            .await?;
         }
     }
     Ok(())
@@ -117,13 +135,22 @@ pub async fn choose_role(conn: &mut SqliteConnection, actor: &Actor, role: &str)
 /// facility into Head Office. `activated_at` stays empty: it now means "this
 /// installation was verified with Pleadli", which `verify_activation_code`
 /// can still do later. Audited.
-pub async fn choose_head_office(conn: &mut SqliteConnection, actor: &Actor) -> Result<bool, sqlx::Error> {
+pub async fn choose_head_office(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+) -> Result<bool, sqlx::Error> {
     let changed = sqlx::query("UPDATE hq_config SET is_head_office = 1, role = 'head_office' WHERE id = 'default' AND role IS NULL")
         .execute(&mut *conn)
         .await?
         .rows_affected();
     if changed > 0 {
-        audit::record(conn, actor, AuditEntry::new("install.role_chosen", "installation", Some("default")).reason("head_office")).await?;
+        audit::record(
+            conn,
+            actor,
+            AuditEntry::new("install.role_chosen", "installation", Some("default"))
+                .reason("head_office"),
+        )
+        .await?;
     }
     Ok(changed > 0)
 }
@@ -133,10 +160,16 @@ pub async fn choose_head_office(conn: &mut SqliteConnection, actor: &Actor) -> R
 /// and check the monotonic clock guard, before setting `hq_config`. Any
 /// failure returns the same generic `ActivationError::Invalid`, never
 /// distinguished, and `hq_config` is left untouched on failure.
-pub async fn verify_activation_code(conn: &mut SqliteConnection, actor: &Actor, token: &str) -> Result<(), ActivationError> {
+pub async fn verify_activation_code(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    token: &str,
+) -> Result<(), ActivationError> {
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 
-    let raw = URL_SAFE_NO_PAD.decode(token.trim()).map_err(|_| ActivationError::Invalid)?;
+    let raw = URL_SAFE_NO_PAD
+        .decode(token.trim())
+        .map_err(|_| ActivationError::Invalid)?;
     if raw.len() != TOKEN_LEN {
         return Err(ActivationError::Invalid);
     }
@@ -146,7 +179,8 @@ pub async fn verify_activation_code(conn: &mut SqliteConnection, actor: &Actor, 
     }
     let expires_at = i64::from_be_bytes(message[1..9].try_into().unwrap());
 
-    let sig_array: [u8; SIGNATURE_LEN] = sig_bytes.try_into().map_err(|_| ActivationError::Invalid)?;
+    let sig_array: [u8; SIGNATURE_LEN] =
+        sig_bytes.try_into().map_err(|_| ActivationError::Invalid)?;
     let signature = Signature::from_bytes(&sig_array);
     if !verify_signature(message, &signature) {
         return Err(ActivationError::Invalid);
@@ -161,7 +195,9 @@ pub async fn verify_activation_code(conn: &mut SqliteConnection, actor: &Actor, 
     // relative to an already activated install (a rolled back system clock
     // replaying an old code against an install that already activated).
     let existing_activated_at: Option<i64> =
-        sqlx::query_scalar("SELECT activated_at FROM hq_config WHERE id = 'default'").fetch_one(&mut *conn).await?;
+        sqlx::query_scalar("SELECT activated_at FROM hq_config WHERE id = 'default'")
+            .fetch_one(&mut *conn)
+            .await?;
     if let Some(existing) = existing_activated_at {
         if now < existing {
             return Err(ActivationError::Invalid);
@@ -181,7 +217,12 @@ pub async fn verify_activation_code(conn: &mut SqliteConnection, actor: &Actor, 
     if changed == 0 {
         return Err(ActivationError::Invalid);
     }
-    audit::record(conn, actor, AuditEntry::new("install.activated", "installation", Some("default")).reason("head_office")).await?;
+    audit::record(
+        conn,
+        actor,
+        AuditEntry::new("install.activated", "installation", Some("default")).reason("head_office"),
+    )
+    .await?;
 
     Ok(())
 }
@@ -230,12 +271,18 @@ mod tests {
 
     async fn choose(pool: &SqlitePool, role: &str) {
         let mut tx = pool.begin().await.unwrap();
-        choose_role(&mut tx, &Actor::system("test"), role).await.unwrap();
+        choose_role(&mut tx, &Actor::system("test"), role)
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
     }
 
     async fn test_pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -245,7 +292,9 @@ mod tests {
         let pool = test_pool().await;
         let token = mint_dev_activation_code();
 
-        verify(&pool, &token).await.expect("a validly signed, unexpired dev code should verify");
+        verify(&pool, &token)
+            .await
+            .expect("a validly signed, unexpired dev code should verify");
 
         let config = crate::domain::session::get_hq_config(&pool).await.unwrap();
         assert!(config.is_head_office);
@@ -257,7 +306,9 @@ mod tests {
     async fn tampered_signature_is_rejected() {
         let pool = test_pool().await;
         let token = mint_dev_activation_code();
-        let mut raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(&token).unwrap();
+        let mut raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(&token)
+            .unwrap();
         // Flip a byte inside the signature, leaving the message untouched.
         let last = raw.len() - 1;
         raw[last] ^= 0xFF;
@@ -267,7 +318,10 @@ mod tests {
         assert!(matches!(result, Err(ActivationError::Invalid)));
 
         let config = crate::domain::session::get_hq_config(&pool).await.unwrap();
-        assert!(!config.is_head_office, "a failed check must never partially set hq_config");
+        assert!(
+            !config.is_head_office,
+            "a failed check must never partially set hq_config"
+        );
     }
 
     #[tokio::test]
@@ -308,13 +362,21 @@ mod tests {
         // A facility can never be flipped by a later first-launch call.
         choose(&pool, "facility").await;
         let mut tx = pool.begin().await.unwrap();
-        let reactivate = verify_activation_code(&mut tx, &Actor::system("test"), &mint_dev_activation_code()).await;
-        assert!(matches!(reactivate, Err(ActivationError::Invalid)), "a facility must not become Head Office");
+        let reactivate =
+            verify_activation_code(&mut tx, &Actor::system("test"), &mint_dev_activation_code())
+                .await;
+        assert!(
+            matches!(reactivate, Err(ActivationError::Invalid)),
+            "a facility must not become Head Office"
+        );
         drop(tx);
 
         // Resetting to a fresh NULL role, then choosing head_office should
         // leave role untouched: only a real activation sets it.
-        sqlx::query("UPDATE hq_config SET role = NULL WHERE id = 'default'").execute(&pool).await.unwrap();
+        sqlx::query("UPDATE hq_config SET role = NULL WHERE id = 'default'")
+            .execute(&pool)
+            .await
+            .unwrap();
         choose(&pool, "head_office").await;
         let config = crate::domain::session::get_hq_config(&pool).await.unwrap();
         assert_eq!(config.role, None);

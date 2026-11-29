@@ -41,19 +41,28 @@ pub fn install_crypto_provider() {
 
 fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
     let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
-    base64::engine::general_purpose::STANDARD.decode(body.trim()).ok()
+    base64::engine::general_purpose::STANDARD
+        .decode(body.trim())
+        .ok()
 }
 
 /// Formats a fingerprint for display and comparison: `AB:CD:...`.
 pub fn fingerprint_of(der: &[u8]) -> String {
     let digest = Sha256::digest(der);
-    digest.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+    digest
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect::<Vec<_>>()
+        .join(":")
 }
 
 /// What a person types or pastes is compared without regard to case or
 /// separators.
 pub fn normalise_fingerprint(text: &str) -> String {
-    text.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase()
+    text.chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .collect::<String>()
+        .to_ascii_uppercase()
 }
 
 pub fn load_or_create(data_dir: &Path) -> io::Result<NodeCert> {
@@ -65,8 +74,13 @@ pub fn load_or_create(data_dir: &Path) -> io::Result<NodeCert> {
     }
     let cert_pem = fs::read_to_string(&cert_path)?;
     let key_pem = fs::read_to_string(&key_path)?;
-    let der = pem_to_der(&cert_pem).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "unreadable certificate"))?;
-    Ok(NodeCert { fingerprint: fingerprint_of(&der), cert_pem, key_pem })
+    let der = pem_to_der(&cert_pem)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "unreadable certificate"))?;
+    Ok(NodeCert {
+        fingerprint: fingerprint_of(&der),
+        cert_pem,
+        key_pem,
+    })
 }
 
 /// Makes a new identity. Every enrolled workstation must be told the new
@@ -77,7 +91,9 @@ pub fn generate(data_dir: &Path) -> io::Result<NodeCert> {
 
     let names = vec!["pleadli-node".to_string(), "localhost".to_string()];
     let mut params = rcgen::CertificateParams::new(names).map_err(io::Error::other)?;
-    params.distinguished_name.push(rcgen::DnType::CommonName, "Pleadli Prisons facility node");
+    params
+        .distinguished_name
+        .push(rcgen::DnType::CommonName, "Pleadli Prisons facility node");
     use chrono::Datelike;
     let today = chrono::Utc::now();
     params.not_before = rcgen::date_time_ymd(today.year() - 1, 1, 1);
@@ -95,7 +111,11 @@ pub fn generate(data_dir: &Path) -> io::Result<NodeCert> {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600))?;
     }
-    Ok(NodeCert { fingerprint: fingerprint_of(cert.der()), cert_pem, key_pem })
+    Ok(NodeCert {
+        fingerprint: fingerprint_of(cert.der()),
+        cert_pem,
+        key_pem,
+    })
 }
 
 #[derive(Debug)]
@@ -116,20 +136,44 @@ impl ServerCertVerifier for Pinned {
         if normalise_fingerprint(&fingerprint_of(end_entity.as_ref())) == self.fingerprint {
             Ok(ServerCertVerified::assertion())
         } else {
-            Err(rustls::Error::General("the node's certificate does not match the fingerprint it was enrolled with".into()))
+            Err(rustls::Error::General(
+                "the node's certificate does not match the fingerprint it was enrolled with".into(),
+            ))
         }
     }
 
-    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
-    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -144,27 +188,58 @@ struct Capture {
 }
 
 impl ServerCertVerifier for Capture {
-    fn verify_server_cert(&self, end_entity: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
         *self.seen.lock().unwrap() = Some(fingerprint_of(end_entity.as_ref()));
         Ok(ServerCertVerified::assertion())
     }
 
-    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
-    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
 /// A client that records the certificate the server presents. Read the
 /// fingerprint from the returned cell after a request has completed.
-pub fn capture_client(timeout: Duration) -> Result<(reqwest::Client, Arc<Mutex<Option<String>>>), String> {
+pub fn capture_client(
+    timeout: Duration,
+) -> Result<(reqwest::Client, Arc<Mutex<Option<String>>>), String> {
     install_crypto_provider();
     let seen = Arc::new(Mutex::new(None));
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -172,9 +247,16 @@ pub fn capture_client(timeout: Duration) -> Result<(reqwest::Client, Arc<Mutex<O
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Capture { seen: seen.clone(), provider }))
+        .with_custom_certificate_verifier(Arc::new(Capture {
+            seen: seen.clone(),
+            provider,
+        }))
         .with_no_client_auth();
-    let client = reqwest::Client::builder().use_preconfigured_tls(config).timeout(timeout).build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .use_preconfigured_tls(config)
+        .timeout(timeout)
+        .build()
+        .map_err(|e| e.to_string())?;
     Ok((client, seen))
 }
 
@@ -187,9 +269,16 @@ pub fn pinned_client(fingerprint: &str, timeout: Duration) -> Result<reqwest::Cl
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Pinned { fingerprint: normalise_fingerprint(fingerprint), provider }))
+        .with_custom_certificate_verifier(Arc::new(Pinned {
+            fingerprint: normalise_fingerprint(fingerprint),
+            provider,
+        }))
         .with_no_client_auth();
-    reqwest::Client::builder().use_preconfigured_tls(config).timeout(timeout).build().map_err(|e| e.to_string())
+    reqwest::Client::builder()
+        .use_preconfigured_tls(config)
+        .timeout(timeout)
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -204,7 +293,10 @@ mod tests {
         assert_eq!(made.fingerprint, again.fingerprint);
         assert_eq!(made.fingerprint.split(':').count(), 32);
         let other = generate(&dir).unwrap();
-        assert_ne!(made.fingerprint, other.fingerprint, "regenerating makes a new identity");
+        assert_ne!(
+            made.fingerprint, other.fingerprint,
+            "regenerating makes a new identity"
+        );
     }
 
     #[test]

@@ -32,7 +32,16 @@ pub struct AuditEntry<'a> {
 
 impl<'a> AuditEntry<'a> {
     pub fn new(action: &'a str, entity_type: &'a str, entity_id: Option<&'a str>) -> Self {
-        AuditEntry { action, entity_type, entity_id, workflow_id: None, reason: None, authorised_by: None, before: None, after: None }
+        AuditEntry {
+            action,
+            entity_type,
+            entity_id,
+            workflow_id: None,
+            reason: None,
+            authorised_by: None,
+            before: None,
+            after: None,
+        }
     }
 
     pub fn before<T: Serialize>(mut self, value: &T) -> Self {
@@ -77,11 +86,16 @@ fn compute_hash(prev_hash: &str, fields: &[&str]) -> String {
 
 /// Appends one audit row on the caller's connection. Must be called inside
 /// the same (write) transaction as the change it records.
-pub async fn record(conn: &mut SqliteConnection, actor: &Actor, entry: AuditEntry<'_>) -> Result<(), sqlx::Error> {
-    let prev_hash: String = sqlx::query_scalar("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1")
-        .fetch_optional(&mut *conn)
-        .await?
-        .unwrap_or_else(|| GENESIS_HASH.to_string());
+pub async fn record(
+    conn: &mut SqliteConnection,
+    actor: &Actor,
+    entry: AuditEntry<'_>,
+) -> Result<(), sqlx::Error> {
+    let prev_hash: String =
+        sqlx::query_scalar("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1")
+            .fetch_optional(&mut *conn)
+            .await?
+            .unwrap_or_else(|| GENESIS_HASH.to_string());
 
     let id = Uuid::new_v4().to_string();
     let at = now_ms();
@@ -209,7 +223,9 @@ pub struct ChainStatus {
 /// Recomputes the whole chain. `first_bad_seq` names the first row whose
 /// stored hash or link does not match; rows before it are intact.
 pub async fn verify_chain(pool: &SqlitePool) -> Result<ChainStatus, sqlx::Error> {
-    let rows = sqlx::query_as::<_, AuditRow>("SELECT * FROM audit_log ORDER BY seq ASC").fetch_all(pool).await?;
+    let rows = sqlx::query_as::<_, AuditRow>("SELECT * FROM audit_log ORDER BY seq ASC")
+        .fetch_all(pool)
+        .await?;
     let mut prev = GENESIS_HASH.to_string();
     let mut checked = 0i64;
     for row in &rows {
@@ -234,12 +250,22 @@ pub async fn verify_chain(pool: &SqlitePool) -> Result<ChainStatus, sqlx::Error>
             ],
         );
         if row.prev_hash != prev || row.hash != expected {
-            return Ok(ChainStatus { ok: false, checked, first_bad_seq: Some(row.seq), head_hash: prev });
+            return Ok(ChainStatus {
+                ok: false,
+                checked,
+                first_bad_seq: Some(row.seq),
+                head_hash: prev,
+            });
         }
         prev = row.hash.clone();
         checked += 1;
     }
-    Ok(ChainStatus { ok: true, checked, first_bad_seq: None, head_hash: prev })
+    Ok(ChainStatus {
+        ok: true,
+        checked,
+        first_bad_seq: None,
+        head_hash: prev,
+    })
 }
 
 #[cfg(test)]
@@ -248,7 +274,11 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     async fn pool() -> SqlitePool {
-        let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
     }
@@ -259,9 +289,14 @@ mod tests {
         let actor = Actor::system("test");
         let mut conn = pool.acquire().await.unwrap();
         for i in 0..3 {
-            record(&mut conn, &actor, AuditEntry::new("test.action", "thing", Some(&format!("t{i}"))).after(&serde_json::json!({"n": i})))
-                .await
-                .unwrap();
+            record(
+                &mut conn,
+                &actor,
+                AuditEntry::new("test.action", "thing", Some(&format!("t{i}")))
+                    .after(&serde_json::json!({"n": i})),
+            )
+            .await
+            .unwrap();
         }
         drop(conn);
 
@@ -270,12 +305,20 @@ mod tests {
         assert_eq!(status.checked, 3);
 
         // Triggers block ordinary edits...
-        let blocked = sqlx::query("UPDATE audit_log SET actor_name = 'someone else' WHERE seq = 2").execute(&pool).await;
+        let blocked = sqlx::query("UPDATE audit_log SET actor_name = 'someone else' WHERE seq = 2")
+            .execute(&pool)
+            .await;
         assert!(blocked.is_err(), "audit_log must be append-only");
 
         // ...and even someone who drops the trigger is caught by the chain.
-        sqlx::query("DROP TRIGGER audit_log_no_update").execute(&pool).await.unwrap();
-        sqlx::query("UPDATE audit_log SET actor_name = 'someone else' WHERE seq = 2").execute(&pool).await.unwrap();
+        sqlx::query("DROP TRIGGER audit_log_no_update")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE audit_log SET actor_name = 'someone else' WHERE seq = 2")
+            .execute(&pool)
+            .await
+            .unwrap();
         let status = verify_chain(&pool).await.unwrap();
         assert!(!status.ok);
         assert_eq!(status.first_bad_seq, Some(2));
@@ -286,9 +329,21 @@ mod tests {
         let pool = pool().await;
         let actor = Actor::system("test");
         let mut tx = pool.begin().await.unwrap();
-        record(&mut tx, &actor, AuditEntry::new("test.action", "thing", None)).await.unwrap();
+        record(
+            &mut tx,
+            &actor,
+            AuditEntry::new("test.action", "thing", None),
+        )
+        .await
+        .unwrap();
         tx.rollback().await.unwrap();
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log").fetch_one(&pool).await.unwrap();
-        assert_eq!(count, 0, "an audit row must not outlive a rolled-back change");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            count, 0,
+            "an audit row must not outlive a rolled-back change"
+        );
     }
 }

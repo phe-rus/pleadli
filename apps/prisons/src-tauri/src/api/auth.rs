@@ -23,17 +23,49 @@ pub fn routes(node: NodeRef) -> RouteTable {
         .post("/api/auth/login", Need::Device, login)
         .get("/api/auth/people", Need::Device, sign_in_people)
         .post("/api/auth/shared-sign-in", Need::Device, shared_sign_in)
-        .post("/api/auth/set-first-password", Need::Device, set_first_password)
+        .post(
+            "/api/auth/set-first-password",
+            Need::Device,
+            set_first_password,
+        )
         .get("/api/auth/desk", Need::Device, desk)
         .post("/api/auth/logout", Need::Session, logout)
         .get("/api/auth/session", Need::Session, current_session)
-        .get("/api/auth/accounts", Need::Perm(perm::ACCOUNTS_MANAGE), list_accounts)
-        .post("/api/auth/accounts", Need::Perm(perm::ACCOUNTS_MANAGE), create_account)
-        .put("/api/auth/accounts/{id}", Need::Perm(perm::ACCOUNTS_MANAGE), update_account)
-        .delete("/api/auth/accounts/{id}", Need::Perm(perm::ACCOUNTS_MANAGE), delete_account)
-        .get("/api/auth/devices", Need::Perm(perm::DEVICES_MANAGE), list_devices)
-        .post("/api/auth/devices/enrolment-codes", Need::Perm(perm::DEVICES_MANAGE), create_enrolment_code)
-        .post("/api/auth/devices/{id}/revoke", Need::Perm(perm::DEVICES_MANAGE), revoke_device)
+        .get(
+            "/api/auth/accounts",
+            Need::Perm(perm::ACCOUNTS_MANAGE),
+            list_accounts,
+        )
+        .post(
+            "/api/auth/accounts",
+            Need::Perm(perm::ACCOUNTS_MANAGE),
+            create_account,
+        )
+        .put(
+            "/api/auth/accounts/{id}",
+            Need::Perm(perm::ACCOUNTS_MANAGE),
+            update_account,
+        )
+        .delete(
+            "/api/auth/accounts/{id}",
+            Need::Perm(perm::ACCOUNTS_MANAGE),
+            delete_account,
+        )
+        .get(
+            "/api/auth/devices",
+            Need::Perm(perm::DEVICES_MANAGE),
+            list_devices,
+        )
+        .post(
+            "/api/auth/devices/enrolment-codes",
+            Need::Perm(perm::DEVICES_MANAGE),
+            create_enrolment_code,
+        )
+        .post(
+            "/api/auth/devices/{id}/revoke",
+            Need::Perm(perm::DEVICES_MANAGE),
+            revoke_device,
+        )
         .post("/api/auth/devices/enrol", Need::Public, enrol_device)
 }
 
@@ -43,7 +75,9 @@ struct BootstrapStatus {
 }
 
 async fn bootstrap_status(State(node): State<NodeRef>) -> Result<Json<BootstrapStatus>, ApiError> {
-    Ok(Json(BootstrapStatus { bootstrap: officers::is_bootstrap(&node.pool).await? }))
+    Ok(Json(BootstrapStatus {
+        bootstrap: officers::is_bootstrap(&node.pool).await?,
+    }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -60,8 +94,13 @@ struct DeskOfficer {
 /// where one click already signs an officer in: a facility (never Head
 /// Office), on badges alone, on the node's own computer (never a LAN
 /// workstation). Anywhere else the list is empty and the badge is typed.
-async fn desk(State(node): State<NodeRef>, Extension(device): Extension<CallerDevice>) -> Result<Json<Vec<DeskOfficer>>, ApiError> {
-    let head_office = crate::domain::session::get_hq_config(&node.pool).await?.is_head_office;
+async fn desk(
+    State(node): State<NodeRef>,
+    Extension(device): Extension<CallerDevice>,
+) -> Result<Json<Vec<DeskOfficer>>, ApiError> {
+    let head_office = crate::domain::session::get_hq_config(&node.pool)
+        .await?
+        .is_head_office;
     let policy = crate::domain::auth_policy::get(&node.pool).await?;
     if head_office || policy.mode != "badge_only" || device.0.is_some() {
         return Ok(Json(Vec::new()));
@@ -99,10 +138,16 @@ async fn bootstrap(
     .await?;
     // No password typed: Head Office's first account starts on the default
     // passcode; a facility's signs in with its badge.
-    if password.is_empty() && crate::domain::session::get_hq_config(&node.pool).await?.is_head_office {
+    if password.is_empty()
+        && crate::domain::session::get_hq_config(&node.pool)
+            .await?
+            .is_head_office
+    {
         password = officers::HEAD_OFFICE_DEFAULT_PASSCODE.to_string();
     }
-    Ok(Json(sessions::sign_in(&node.pool, &badge, &password, device.0.as_deref()).await?))
+    Ok(Json(
+        sessions::sign_in(&node.pool, &badge, &password, device.0.as_deref()).await?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -121,17 +166,40 @@ async fn login(
     Json(body): Json<LoginBody>,
 ) -> Result<Json<SessionInfo>, ApiError> {
     let key = format!("login:{:?}", ingress.map(|Extension(i)| i));
-    if !node.limiter.check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60)) {
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many sign-in attempts. Wait a minute and try again."));
+    if !node
+        .limiter
+        .check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60))
+    {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TOO_MANY_ATTEMPTS",
+            "Too many sign-in attempts. Wait a minute and try again.",
+        ));
     }
     if crate::domain::auth_policy::get(&node.pool).await?.mode == "full" {
-        return Err(ApiError::new(StatusCode::FORBIDDEN, "USE_SHARED_SIGN_IN", "This facility asks for an authenticator code. Pick your name on the sign-in screen."));
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "USE_SHARED_SIGN_IN",
+            "This facility asks for an authenticator code. Pick your name on the sign-in screen.",
+        ));
     }
-    Ok(Json(sessions::sign_in(&node.pool, &body.badge_number, &body.password, device.0.as_deref()).await?))
+    Ok(Json(
+        sessions::sign_in(
+            &node.pool,
+            &body.badge_number,
+            &body.password,
+            device.0.as_deref(),
+        )
+        .await?,
+    ))
 }
 
-async fn sign_in_people(State(node): State<NodeRef>) -> Result<Json<Vec<crate::domain::shared_sign_in::SignInPerson>>, ApiError> {
-    Ok(Json(crate::domain::shared_sign_in::sign_in_people(&node.pool).await?))
+async fn sign_in_people(
+    State(node): State<NodeRef>,
+) -> Result<Json<Vec<crate::domain::shared_sign_in::SignInPerson>>, ApiError> {
+    Ok(Json(
+        crate::domain::shared_sign_in::sign_in_people(&node.pool).await?,
+    ))
 }
 
 async fn shared_sign_in(
@@ -141,20 +209,37 @@ async fn shared_sign_in(
     Json(body): Json<crate::domain::shared_sign_in::SharedSignInInput>,
 ) -> Result<Json<crate::domain::shared_sign_in::SharedOutcome>, ApiError> {
     let key = format!("login:{:?}", ingress.map(|Extension(i)| i));
-    if !node.limiter.check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60)) {
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many sign-in attempts. Wait a minute and try again."));
+    if !node
+        .limiter
+        .check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60))
+    {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TOO_MANY_ATTEMPTS",
+            "Too many sign-in attempts. Wait a minute and try again.",
+        ));
     }
-    Ok(Json(crate::domain::shared_sign_in::shared_sign_in(&node.pool, body, device.0.as_deref()).await?))
+    Ok(Json(
+        crate::domain::shared_sign_in::shared_sign_in(&node.pool, body, device.0.as_deref())
+            .await?,
+    ))
 }
 
-async fn logout(State(node): State<NodeRef>, Extension(actor): Extension<Actor>, headers: HeaderMap) -> Result<StatusCode, ApiError> {
+async fn logout(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+    headers: HeaderMap,
+) -> Result<StatusCode, ApiError> {
     let token = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or_default()
         .to_string();
-    write(&node, |c| Box::pin(async move { Ok(sessions::sign_out(c, &actor, &token).await?) })).await?;
+    write(&node, |c| {
+        Box::pin(async move { Ok(sessions::sign_out(c, &actor, &token).await?) })
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -165,11 +250,25 @@ struct CurrentSession {
     permissions: Vec<String>,
 }
 
-async fn current_session(State(node): State<NodeRef>, Extension(actor): Extension<Actor>) -> Result<Json<CurrentSession>, ApiError> {
-    let id = actor.officer_id.as_deref().ok_or_else(ApiError::unauthenticated)?;
-    let officer = officers::get_officer(&node.pool, id).await?.ok_or_else(ApiError::unauthenticated)?;
-    let permissions = role_permissions(&officer.role, officer.is_admin).into_iter().map(String::from).collect();
-    Ok(Json(CurrentSession { officer, permissions }))
+async fn current_session(
+    State(node): State<NodeRef>,
+    Extension(actor): Extension<Actor>,
+) -> Result<Json<CurrentSession>, ApiError> {
+    let id = actor
+        .officer_id
+        .as_deref()
+        .ok_or_else(ApiError::unauthenticated)?;
+    let officer = officers::get_officer(&node.pool, id)
+        .await?
+        .ok_or_else(ApiError::unauthenticated)?;
+    let permissions = role_permissions(&officer.role, officer.is_admin)
+        .into_iter()
+        .map(String::from)
+        .collect();
+    Ok(Json(CurrentSession {
+        officer,
+        permissions,
+    }))
 }
 
 async fn list_accounts(State(node): State<NodeRef>) -> Result<Json<Vec<Officer>>, ApiError> {
@@ -181,7 +280,12 @@ async fn create_account(
     Extension(actor): Extension<Actor>,
     Json(input): Json<CreateOfficerInput>,
 ) -> Result<Json<Officer>, ApiError> {
-    Ok(Json(write(&node, |c| Box::pin(async move { Ok(officers::create_officer(c, &actor, input).await?) })).await?))
+    Ok(Json(
+        write(&node, |c| {
+            Box::pin(async move { Ok(officers::create_officer(c, &actor, input).await?) })
+        })
+        .await?,
+    ))
 }
 
 async fn update_account(
@@ -190,7 +294,12 @@ async fn update_account(
     Path(id): Path<String>,
     Json(input): Json<UpdateOfficerInput>,
 ) -> Result<Json<Officer>, ApiError> {
-    Ok(Json(write(&node, |c| Box::pin(async move { Ok(officers::update_officer(c, &actor, &id, input).await?) })).await?))
+    Ok(Json(
+        write(&node, |c| {
+            Box::pin(async move { Ok(officers::update_officer(c, &actor, &id, input).await?) })
+        })
+        .await?,
+    ))
 }
 
 async fn delete_account(
@@ -198,7 +307,10 @@ async fn delete_account(
     Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    write(&node, |c| Box::pin(async move { Ok(officers::delete_officer(c, &actor, &id).await?) })).await?;
+    write(&node, |c| {
+        Box::pin(async move { Ok(officers::delete_officer(c, &actor, &id).await?) })
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -217,9 +329,18 @@ async fn create_enrolment_code(
     Json(body): Json<EnrolmentCodeBody>,
 ) -> Result<Json<EnrolmentCode>, ApiError> {
     if body.label.trim().is_empty() {
-        return Err(ApiError::bad_request("Name the workstation so it can be recognised later."));
+        return Err(ApiError::bad_request(
+            "Name the workstation so it can be recognised later.",
+        ));
     }
-    Ok(Json(write(&node, |c| Box::pin(async move { Ok(devices::create_enrolment_code(c, &actor, body.label.trim()).await?) })).await?))
+    Ok(Json(
+        write(&node, |c| {
+            Box::pin(async move {
+                Ok(devices::create_enrolment_code(c, &actor, body.label.trim()).await?)
+            })
+        })
+        .await?,
+    ))
 }
 
 async fn revoke_device(
@@ -227,7 +348,10 @@ async fn revoke_device(
     Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    write(&node, |c| Box::pin(async move { Ok(devices::revoke(c, &actor, &id).await?) })).await?;
+    write(&node, |c| {
+        Box::pin(async move { Ok(devices::revoke(c, &actor, &id).await?) })
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -239,13 +363,24 @@ struct EnrolBody {
 /// A workstation trades a one-time code for its device token. Public because
 /// the workstation has no credential yet; guessing is limited to a few tries
 /// a minute against a ten-minute, single-use, eight-digit code.
-async fn enrol_device(State(node): State<NodeRef>, Json(body): Json<EnrolBody>) -> Result<Json<devices::Enrolled>, ApiError> {
+async fn enrol_device(
+    State(node): State<NodeRef>,
+    Json(body): Json<EnrolBody>,
+) -> Result<Json<devices::Enrolled>, ApiError> {
     if !node.limiter.check("enrol", 10, Duration::from_secs(60)) {
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many attempts. Wait a minute and try again."));
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TOO_MANY_ATTEMPTS",
+            "Too many attempts. Wait a minute and try again.",
+        ));
     }
     match devices::enrol(&node.pool, &body.code).await? {
         Some(enrolled) => Ok(Json(enrolled)),
-        None => Err(ApiError::new(StatusCode::UNAUTHORIZED, "INVALID_ENROLMENT_CODE", "That code is invalid or has expired.")),
+        None => Err(ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_ENROLMENT_CODE",
+            "That code is invalid or has expired.",
+        )),
     }
 }
 
@@ -265,9 +400,30 @@ async fn set_first_password(
     Json(body): Json<SetFirstPasswordBody>,
 ) -> Result<Json<SessionInfo>, ApiError> {
     let key = format!("login:{:?}", ingress.map(|Extension(i)| i));
-    if !node.limiter.check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60)) {
-        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Too many sign-in attempts. Wait a minute and try again."));
+    if !node
+        .limiter
+        .check(&key, LOGIN_LIMIT_PER_MINUTE, Duration::from_secs(60))
+    {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "TOO_MANY_ATTEMPTS",
+            "Too many sign-in attempts. Wait a minute and try again.",
+        ));
     }
-    officers::set_first_password(&node.pool, &body.badge_number, &body.new_password, device.0.as_deref()).await?;
-    Ok(Json(sessions::sign_in(&node.pool, &body.badge_number, &body.new_password, device.0.as_deref()).await?))
+    officers::set_first_password(
+        &node.pool,
+        &body.badge_number,
+        &body.new_password,
+        device.0.as_deref(),
+    )
+    .await?;
+    Ok(Json(
+        sessions::sign_in(
+            &node.pool,
+            &body.badge_number,
+            &body.new_password,
+            device.0.as_deref(),
+        )
+        .await?,
+    ))
 }

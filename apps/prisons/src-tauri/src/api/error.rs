@@ -11,11 +11,11 @@ use crate::domain::attachments::AttachmentError;
 use crate::domain::authz::Forbidden;
 use crate::domain::backup::BackupError;
 use crate::domain::cloudflare_tunnel::CloudflareError;
+use crate::domain::error::DomainError;
 use crate::domain::facilities::{FacilityError, VerifyFacilityError};
 use crate::domain::nodeconfig::ConnectError;
 use crate::domain::officers::{OfficerError, OfficerErrorPayload};
 use crate::domain::peer::PairError;
-use crate::domain::error::DomainError;
 use crate::domain::releases::ReleaseError;
 
 #[derive(Debug, Serialize)]
@@ -28,27 +28,51 @@ pub struct ApiError {
 
 impl ApiError {
     pub fn new(status: StatusCode, code: &str, message: &str) -> Self {
-        ApiError { status, code: code.to_string(), message: message.to_string() }
+        ApiError {
+            status,
+            code: code.to_string(),
+            message: message.to_string(),
+        }
     }
 
     pub fn unauthenticated() -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to continue.")
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "UNAUTHENTICATED",
+            "Sign in to continue.",
+        )
     }
 
     pub fn device_not_enrolled() -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "DEVICE_NOT_ENROLLED", "This workstation is not enrolled with the facility node.")
+        Self::new(
+            StatusCode::UNAUTHORIZED,
+            "DEVICE_NOT_ENROLLED",
+            "This workstation is not enrolled with the facility node.",
+        )
     }
 
     pub fn local_only() -> Self {
-        Self::new(StatusCode::FORBIDDEN, "LOCAL_ONLY", "This step can only be done on the machine that runs the node.")
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "LOCAL_ONLY",
+            "This step can only be done on the machine that runs the node.",
+        )
     }
 
     pub fn signature_private() -> Self {
-        Self::new(StatusCode::FORBIDDEN, "SIGNATURE_PRIVATE", "A signature can only be used by the officer it belongs to.")
+        Self::new(
+            StatusCode::FORBIDDEN,
+            "SIGNATURE_PRIVATE",
+            "A signature can only be used by the officer it belongs to.",
+        )
     }
 
     pub fn not_found(what: &str) -> Self {
-        Self::new(StatusCode::NOT_FOUND, "NOT_FOUND", &format!("{what} was not found."))
+        Self::new(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            &format!("{what} was not found."),
+        )
     }
 
     pub fn bad_request(message: &str) -> Self {
@@ -69,10 +93,16 @@ impl IntoResponse for ApiError {
 impl From<CloudflareError> for ApiError {
     fn from(err: CloudflareError) -> Self {
         match err {
-            CloudflareError::NotConfigured => ApiError::bad_request("Save the Cloudflare details first, then set up the tunnel."),
+            CloudflareError::NotConfigured => {
+                ApiError::bad_request("Save the Cloudflare details first, then set up the tunnel.")
+            }
             // Cloudflare's own message is the useful part (a wrong token, a
             // domain not on the account); it never contains the token.
-            CloudflareError::Api(message) => ApiError::new(StatusCode::BAD_GATEWAY, "CLOUDFLARE_REJECTED", &format!("Cloudflare refused the request: {message}")),
+            CloudflareError::Api(message) => ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "CLOUDFLARE_REJECTED",
+                &format!("Cloudflare refused the request: {message}"),
+            ),
             CloudflareError::Http(e) => {
                 log::warn!("cloudflare unreachable: {e}");
                 ApiError::new(StatusCode::BAD_GATEWAY, "CLOUDFLARE_UNREACHABLE", "Cloudflare could not be reached. Check this machine's internet connection and try again.")
@@ -86,18 +116,28 @@ impl From<sqlx::Error> for ApiError {
     fn from(err: sqlx::Error) -> Self {
         let text = err.to_string();
         match err {
-            sqlx::Error::RowNotFound => ApiError::new(StatusCode::NOT_FOUND, "NOT_FOUND", "That record was not found."),
+            sqlx::Error::RowNotFound => ApiError::new(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "That record was not found.",
+            ),
             _ if text.contains("UNIQUE constraint failed") => {
                 ApiError::conflict("CONFLICT", "That record already exists.")
             }
-            _ if text.contains("FOREIGN KEY constraint failed") => {
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "REFERENCE_INVALID", "That refers to a record that does not exist.")
-            }
+            _ if text.contains("FOREIGN KEY constraint failed") => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "REFERENCE_INVALID",
+                "That refers to a record that does not exist.",
+            ),
             _ => {
                 // The detail stays in the log; the caller gets nothing that
                 // describes the schema.
                 log::error!("database error: {text}");
-                ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", "A database error occurred.")
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "DB_ERROR",
+                    "A database error occurred.",
+                )
             }
         }
     }
@@ -114,13 +154,25 @@ impl From<OfficerError> for ApiError {
         let payload = OfficerErrorPayload::from(err);
         let status = match payload.code.as_str() {
             "INVALID_CREDENTIALS" => StatusCode::UNAUTHORIZED,
-            "BADGE_TAKEN" | "LAST_ADMIN_GUARD" | "ALREADY_INITIALISED" | "DELETE_NOT_ALLOWED" | "CANNOT_DELETE_SELF" => StatusCode::CONFLICT,
+            "BADGE_TAKEN"
+            | "LAST_ADMIN_GUARD"
+            | "ALREADY_INITIALISED"
+            | "DELETE_NOT_ALLOWED"
+            | "CANNOT_DELETE_SELF" => StatusCode::CONFLICT,
             "NOT_FOUND" => StatusCode::NOT_FOUND,
             "ADMIN_PASSWORD_REQUIRED" => StatusCode::FORBIDDEN,
-            "INVALID_ROLE" | "WEAK_PASSWORD" | "INVALID_PHOTO" | "BADGE_FORMAT" | "BADGE_ONLY_NOT_ALLOWED" => StatusCode::UNPROCESSABLE_ENTITY,
+            "INVALID_ROLE"
+            | "WEAK_PASSWORD"
+            | "INVALID_PHOTO"
+            | "BADGE_FORMAT"
+            | "BADGE_ONLY_NOT_ALLOWED" => StatusCode::UNPROCESSABLE_ENTITY,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        ApiError { status, code: payload.code, message: payload.message }
+        ApiError {
+            status,
+            code: payload.code,
+            message: payload.message,
+        }
     }
 }
 
@@ -129,13 +181,21 @@ impl From<ReleaseError> for ApiError {
         let message = err.to_string();
         match err {
             ReleaseError::Db(e) => e.into(),
-            ReleaseError::InvalidReleaseType => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_RELEASE_TYPE", &message),
+            ReleaseError::InvalidReleaseType => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_RELEASE_TYPE",
+                &message,
+            ),
             ReleaseError::NotInCustody => ApiError::conflict("NOT_IN_CUSTODY", &message),
             ReleaseError::GatesUnmet(_) => ApiError::conflict("DISCHARGE_GATES_UNMET", &message),
-            ReleaseError::ExceptionNeedsAuthority => ApiError::new(StatusCode::FORBIDDEN, "EXCEPTION_NEEDS_OIC", &message),
-            ReleaseError::ExceptionReasonRequired => {
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "EXCEPTION_REASON_REQUIRED", &message)
+            ReleaseError::ExceptionNeedsAuthority => {
+                ApiError::new(StatusCode::FORBIDDEN, "EXCEPTION_NEEDS_OIC", &message)
             }
+            ReleaseError::ExceptionReasonRequired => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "EXCEPTION_REASON_REQUIRED",
+                &message,
+            ),
         }
     }
 }
@@ -145,7 +205,9 @@ impl From<DomainError> for ApiError {
         match err {
             DomainError::Db(e) => e.into(),
             DomainError::NotFound(what) => ApiError::not_found(what),
-            DomainError::Rejected(message) => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "REJECTED", &message),
+            DomainError::Rejected(message) => {
+                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "REJECTED", &message)
+            }
             DomainError::Conflict { code, message } => ApiError::conflict(code, &message),
         }
     }
@@ -155,11 +217,23 @@ impl From<AttachmentError> for ApiError {
     fn from(err: AttachmentError) -> Self {
         match err {
             AttachmentError::Db(e) => e.into(),
-            AttachmentError::Rejected(reason) => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "DOCUMENT_REJECTED", &reason),
-            AttachmentError::Missing => ApiError::new(StatusCode::NOT_FOUND, "FILE_MISSING", "This file is not on this computer."),
+            AttachmentError::Rejected(reason) => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "DOCUMENT_REJECTED",
+                &reason,
+            ),
+            AttachmentError::Missing => ApiError::new(
+                StatusCode::NOT_FOUND,
+                "FILE_MISSING",
+                "This file is not on this computer.",
+            ),
             AttachmentError::Io(e) => {
                 log::error!("vault error: {e}");
-                ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "VAULT_ERROR", "The document store could not be read or written.")
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "VAULT_ERROR",
+                    "The document store could not be read or written.",
+                )
             }
         }
     }
@@ -170,7 +244,10 @@ impl From<FacilityError> for ApiError {
         match err {
             FacilityError::Db(e) => e.into(),
             FacilityError::NotFound => ApiError::not_found("That facility"),
-            FacilityError::NotPending => ApiError::conflict("NOT_PENDING", "That facility is not waiting for verification."),
+            FacilityError::NotPending => ApiError::conflict(
+                "NOT_PENDING",
+                "That facility is not waiting for verification.",
+            ),
         }
     }
 }
@@ -180,9 +257,11 @@ impl From<VerifyFacilityError> for ApiError {
         match err {
             VerifyFacilityError::Db(e) => e.into(),
             VerifyFacilityError::NotFound => ApiError::not_found("That facility"),
-            VerifyFacilityError::InvalidOrExpired => {
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_CODE", "That code is invalid or has expired.")
-            }
+            VerifyFacilityError::InvalidOrExpired => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_CODE",
+                "That code is invalid or has expired.",
+            ),
         }
     }
 }
@@ -191,9 +270,11 @@ impl From<ActivationError> for ApiError {
     fn from(err: ActivationError) -> Self {
         match err {
             ActivationError::Db(e) => e.into(),
-            ActivationError::Invalid => {
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "INVALID_ACTIVATION_CODE", "Invalid or expired activation code.")
-            }
+            ActivationError::Invalid => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "INVALID_ACTIVATION_CODE",
+                "Invalid or expired activation code.",
+            ),
         }
     }
 }
@@ -237,7 +318,11 @@ impl From<BackupError> for ApiError {
             BackupError::Db(e) => e.into(),
             BackupError::Io(e) => {
                 log::error!("backup io: {e}");
-                ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "BACKUP_IO", "The backup folder could not be read or written.")
+                ApiError::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "BACKUP_IO",
+                    "The backup folder could not be read or written.",
+                )
             }
             BackupError::Unreadable => ApiError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -246,11 +331,16 @@ impl From<BackupError> for ApiError {
             ),
             BackupError::Inconsistent(detail) => {
                 log::warn!("backup inconsistent: {detail}");
-                ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "BACKUP_INCONSISTENT", "That backup is damaged and cannot be trusted.")
+                ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "BACKUP_INCONSISTENT",
+                    "That backup is damaged and cannot be trusted.",
+                )
             }
-            BackupError::NotConfigured => {
-                ApiError::conflict("BACKUP_NOT_CONFIGURED", "Set a recovery passphrase before making backups.")
-            }
+            BackupError::NotConfigured => ApiError::conflict(
+                "BACKUP_NOT_CONFIGURED",
+                "Set a recovery passphrase before making backups.",
+            ),
             BackupError::WeakPassphrase => ApiError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "WEAK_PASSPHRASE",
