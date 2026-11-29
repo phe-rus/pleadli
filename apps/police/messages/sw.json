@@ -338,11 +338,11 @@
     "restricted_label": "Kesi iliyozuiliwa",
     "restricted_hint": "Mkuu wa kituo, afisa aliyezuia shauri na maafisa kwenye orodha yake ya ruhusa wanaweza kulifungua. Usimamizi wa kiufundi pekee hautoi ruhusa. Tumia kwa watoto walioathirika, makosa ya kijinsia na watoa taarifa. Halionekani kwenye mlisho wa kituo.",
     "restricted_tag": "Imezuiliwa",
-    "restricted_hidden": "Imezuiliwa. Ni msimamizi au afisa aliyeizuia tu anayeweza kufungua kesi hii.",
+    "restricted_hidden": "Imezuiliwa. Mkuu wa kituo, afisa aliyezuia kesi hii na maafisa walio kwenye orodha yake ya ruhusa wanaweza kuifungua.",
     "restricted_title": "Kesi hii imezuiliwa",
     "back_to_cases": "Rudi kwenye kesi",
     "access_label": "Maafisa wanaoweza pia kuifungua",
-    "access_hint": "Wasimamizi na wewe mnaweza kuifungua daima. Weka alama kwa afisa mwingine anayehitaji.",
+    "access_hint": "Mkuu wa kituo na wewe mnaweza kuifungua. Weka alama kwa afisa mwingine anayehitaji ruhusa.",
     "save_new": "Hifadhi kesi hii",
     "person_added": "Mtu ameongezwa kwenye kesi"
   },

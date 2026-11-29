@@ -168,7 +168,7 @@ async fn may_open(
     {
         Ok(())
     } else {
-        Err("This case is restricted. Only an administrator or the officer who restricted it can open it.".to_string())
+        Err("This case is restricted. Station command, the officer who restricted it and officers on its access list may open it.".to_string())
     }
 }
 

@@ -86,7 +86,7 @@ async fn create_person_handler(
             .await
             .map_err(internal_error)?
         {
-            return Err((StatusCode::CONFLICT, "A person with this national ID is already on record, in a restricted case you cannot open. Ask an administrator or the officer who restricted it to add them to your case.".to_string()));
+            return Err((StatusCode::CONFLICT, "A person with this national ID is already on record, in a restricted case you cannot open. Ask station command or an officer with access to the restricted case to link the existing record.".to_string()));
         }
     }
     people::create_person(&state.pool, &state.vault_root, input)
@@ -159,7 +159,7 @@ async fn export_all_markdown_handler(
         .map_err(internal_error)?
         .is_empty()
     {
-        return Err((StatusCode::FORBIDDEN, "This export would include restricted cases you may not open. Ask an administrator to export it.".to_string()));
+        return Err((StatusCode::FORBIDDEN, "This export would include restricted cases you may not open. Ask station command for assistance.".to_string()));
     }
     let temp_path =
         std::env::temp_dir().join(format!("pleadli-police-vault-{}.zip", uuid::Uuid::new_v4()));
@@ -1095,7 +1095,7 @@ async fn visible<T>(
 }
 
 fn restricted_refusal() -> ApiError {
-    (StatusCode::FORBIDDEN, "This case is restricted. Only an administrator or the officer who restricted it can open it.".to_string())
+    (StatusCode::FORBIDDEN, "This case is restricted. Station command, the officer who restricted it and officers on its access list may open it.".to_string())
 }
 
 async fn create_case_handler(

@@ -4774,7 +4774,7 @@ dependencies = [
 
 [[package]]
 name = "prisons"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "argon2 0.5.3",
  "axum",

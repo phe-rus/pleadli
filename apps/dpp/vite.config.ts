@@ -19,6 +19,8 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(({ command }) => ({
   resolve: {
     tsconfigPaths: true,
+    // Workspace shell and app must share the router context in production.
+    dedupe: ["@tanstack/react-router", "@tanstack/router-core"],
   },
   plugins: [
     // A build writes one module per message into src/paraglide, the same folder

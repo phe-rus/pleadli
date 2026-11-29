@@ -50,7 +50,7 @@ export function PersonPicker({ value, onValueChange, placeholder = m["pickers.pe
                   {personFullName(person)}
                 </ComboboxItem>
               ))}
-              <ComboboxEmpty>{m["pickers.person_empty"]()}</ComboboxEmpty>
+              {people?.length === 0 && <ComboboxEmpty>{m["pickers.person_empty"]()}</ComboboxEmpty>}
             </ComboboxList>
           </ComboboxContent>
         </ComboboxInput>

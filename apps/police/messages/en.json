@@ -338,11 +338,11 @@
     "restricted_label": "Restricted case",
     "restricted_hint": "The officer commanding the station, the officer who restricts the case and officers on its access list can open it. Technical administration alone gives no access. Use it for child victims, sexual offences and informants. It stays out of the station feed.",
     "restricted_tag": "Restricted",
-    "restricted_hidden": "Restricted. Only an administrator or the officer who restricted it can open this case.",
+    "restricted_hidden": "Restricted. Station command, the officer who restricted this case and officers on its access list may open it.",
     "restricted_title": "This case is restricted",
     "back_to_cases": "Back to cases",
     "access_label": "Officers who may also open it",
-    "access_hint": "Administrators and you can always open it. Tick any other officer who needs to.",
+    "access_hint": "Station command and you can open it. Tick any other officer who needs access.",
     "save_new": "Save this case",
     "person_added": "Person added to the case"
   },

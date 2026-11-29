@@ -5,7 +5,7 @@ use crate::db::Db;
 use crate::domain::{cases, documents};
 
 const RESTRICTED: &str =
-    "This case is restricted. Only an administrator or the officer who restricted it can open it.";
+    "This case is restricted. Station command, the officer who restricted it and officers on its access list may open it.";
 
 /// `destination_path` must be a place the person picked in a native Save window opened by `pick_save_path`:
 /// `save_grants::take` refuses any other path, so the web layer cannot make these commands write elsewhere.
@@ -24,7 +24,7 @@ pub async fn export_all_markdown(
         .map_err(|e| e.to_string())?
         .is_empty()
     {
-        return Err("This export would include restricted cases you may not open. Ask an administrator to export it.".to_string());
+        return Err("This export would include restricted cases you may not open. Ask station command for assistance.".to_string());
     }
     let done = documents::export_all_markdown(
         &state.pool,
