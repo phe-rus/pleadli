@@ -42,12 +42,16 @@ async fn timestamps(pool: &SqlitePool, sql: &'static str) -> Result<Vec<i64>, sq
     sqlx::query_scalar(sql).fetch_all(pool).await
 }
 
-async fn labeled_counts(pool: &SqlitePool, sql: &'static str) -> Result<Vec<LabeledCount>, sqlx::Error> {
+async fn labeled_counts(
+    pool: &SqlitePool,
+    sql: &'static str,
+) -> Result<Vec<LabeledCount>, sqlx::Error> {
     sqlx::query_as::<_, LabeledCount>(sql).fetch_all(pool).await
 }
 
 pub async fn get_reports_summary(pool: &SqlitePool) -> Result<ReportsSummary, sqlx::Error> {
-    let station_diary_timestamps = timestamps(pool, "SELECT created_at FROM station_diary_entries").await?;
+    let station_diary_timestamps =
+        timestamps(pool, "SELECT created_at FROM station_diary_entries").await?;
     let incident_timestamps = timestamps(pool, "SELECT occurred_at FROM incidents").await?;
     let case_timestamps = timestamps(pool, "SELECT created_at FROM cases").await?;
     let statement_timestamps = timestamps(pool, "SELECT given_at FROM statements").await?;
@@ -57,16 +61,31 @@ pub async fn get_reports_summary(pool: &SqlitePool) -> Result<ReportsSummary, sq
     let charge_sheet_timestamps = timestamps(pool, "SELECT charged_at FROM charge_sheets").await?;
     let referral_timestamps = timestamps(pool, "SELECT referred_at FROM referrals").await?;
 
-    let case_status_counts =
-        labeled_counts(pool, "SELECT status AS label, COUNT(*) AS count FROM cases GROUP BY status").await?;
-    let custody_status_counts =
-        labeled_counts(pool, "SELECT status AS label, COUNT(*) AS count FROM custody_records GROUP BY status").await?;
-    let bond_status_counts =
-        labeled_counts(pool, "SELECT status AS label, COUNT(*) AS count FROM bonds GROUP BY status").await?;
-    let exhibit_status_counts =
-        labeled_counts(pool, "SELECT status AS label, COUNT(*) AS count FROM exhibits GROUP BY status").await?;
-    let referral_status_counts =
-        labeled_counts(pool, "SELECT status AS label, COUNT(*) AS count FROM referrals GROUP BY status").await?;
+    let case_status_counts = labeled_counts(
+        pool,
+        "SELECT status AS label, COUNT(*) AS count FROM cases GROUP BY status",
+    )
+    .await?;
+    let custody_status_counts = labeled_counts(
+        pool,
+        "SELECT status AS label, COUNT(*) AS count FROM custody_records GROUP BY status",
+    )
+    .await?;
+    let bond_status_counts = labeled_counts(
+        pool,
+        "SELECT status AS label, COUNT(*) AS count FROM bonds GROUP BY status",
+    )
+    .await?;
+    let exhibit_status_counts = labeled_counts(
+        pool,
+        "SELECT status AS label, COUNT(*) AS count FROM exhibits GROUP BY status",
+    )
+    .await?;
+    let referral_status_counts = labeled_counts(
+        pool,
+        "SELECT status AS label, COUNT(*) AS count FROM referrals GROUP BY status",
+    )
+    .await?;
     let referral_destination_counts = labeled_counts(
         pool,
         "SELECT destination_type AS label, COUNT(*) AS count FROM referrals GROUP BY destination_type",

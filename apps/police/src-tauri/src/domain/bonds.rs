@@ -57,8 +57,12 @@ pub struct CreateBondInput {
 
 pub(crate) async fn write_bond_markdown(pool: &SqlitePool, vault_root: &Path, record: &Bond) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "bond", &record.id).await {
-        let title = format!("Bond: {} {}", record.person_first_name, record.person_last_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("bond-{}", record.id), &title, record) {
+        let title = format!(
+            "Bond: {} {}",
+            record.person_first_name, record.person_last_name
+        );
+        if let Err(e) = markdown::write_record(&dir, &format!("bond-{}", record.id), &title, record)
+        {
             log::warn!("failed to write bond markdown: {e}");
         }
     }
@@ -66,10 +70,17 @@ pub(crate) async fn write_bond_markdown(pool: &SqlitePool, vault_root: &Path, re
 
 /** Why this bond may not be granted, or None when it may. Looks at what the person is charged with
  * on the case the bond names, against the offences the rules pack says police cannot bail. */
-pub async fn refusal(pool: &SqlitePool, input: &CreateBondInput) -> Result<Option<String>, sqlx::Error> {
-    let Some(case_id) = &input.case_id else { return Ok(None) };
+pub async fn refusal(
+    pool: &SqlitePool,
+    input: &CreateBondInput,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some(case_id) = &input.case_id else {
+        return Ok(None);
+    };
     let pack = super::rules::active_for_station(pool).await?;
-    let Some(rule) = pack.rule("bond.not_police_bailable") else { return Ok(None) };
+    let Some(rule) = pack.rule("bond.not_police_bailable") else {
+        return Ok(None);
+    };
     let offences: Vec<String> =
         sqlx::query_scalar("SELECT offence FROM charge_sheets WHERE case_id = ? AND (accused_person_id = ? OR accused_person_id IS NULL)")
             .bind(case_id)
@@ -78,11 +89,18 @@ pub async fn refusal(pool: &SqlitePool, input: &CreateBondInput) -> Result<Optio
             .await?;
     for offence in offences {
         let lower = offence.to_lowercase();
-        if rule.exceptions.iter().any(|e| lower.contains(&e.to_lowercase())) {
+        if rule
+            .exceptions
+            .iter()
+            .any(|e| lower.contains(&e.to_lowercase()))
+        {
             continue;
         }
         if rule.terms.iter().any(|t| lower.contains(&t.to_lowercase())) {
-            let mut message = format!("Police cannot grant bond for {offence}. {}", rule.text.as_deref().unwrap_or("Refer the file to the DPP."));
+            let mut message = format!(
+                "Police cannot grant bond for {offence}. {}",
+                rule.text.as_deref().unwrap_or("Refer the file to the DPP.")
+            );
             match &rule.citation {
                 Some(citation) => message.push_str(&format!(" ({citation})")),
                 None => message.push_str(" (Rule awaiting legal review.)"),
@@ -93,7 +111,11 @@ pub async fn refusal(pool: &SqlitePool, input: &CreateBondInput) -> Result<Optio
     Ok(None)
 }
 
-pub async fn create_bond(pool: &SqlitePool, vault_root: &Path, input: CreateBondInput) -> Result<Bond, sqlx::Error> {
+pub async fn create_bond(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateBondInput,
+) -> Result<Bond, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -135,7 +157,11 @@ pub async fn create_bond(pool: &SqlitePool, vault_root: &Path, input: CreateBond
             .bind(&custody_id)
             .execute(pool)
             .await?;
-        sqlx::query("UPDATE bonds SET custody_id = ? WHERE id = ?").bind(&custody_id).bind(&id).execute(pool).await?;
+        sqlx::query("UPDATE bonds SET custody_id = ? WHERE id = ?")
+            .bind(&custody_id)
+            .bind(&id)
+            .execute(pool)
+            .await?;
     }
 
     super::officers::link_record(pool, "bonds", &id, &input.officer_id, true).await?;
@@ -144,7 +170,12 @@ pub async fn create_bond(pool: &SqlitePool, vault_root: &Path, input: CreateBond
     Ok(record)
 }
 
-pub async fn update_bond(pool: &SqlitePool, vault_root: &Path, id: &str, input: CreateBondInput) -> Result<Bond, sqlx::Error> {
+pub async fn update_bond(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+    input: CreateBondInput,
+) -> Result<Bond, sqlx::Error> {
     sqlx::query(
         "UPDATE bonds
          SET person_id = ?, custody_id = ?, case_id = ?, lock_up_serial_number = ?, with_surety = ?,
@@ -302,15 +333,20 @@ pub async fn get_bond(pool: &SqlitePool, id: &str) -> Result<Option<Bond>, sqlx:
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bonds").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bonds")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let person_id: Option<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1 OFFSET 1")
-        .fetch_optional(pool)
-        .await?;
-    let Some(person_id) = person_id else { return Ok(()) };
+    let person_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1 OFFSET 1")
+            .fetch_optional(pool)
+            .await?;
+    let Some(person_id) = person_id else {
+        return Ok(());
+    };
 
     create_bond(
         pool,

@@ -21,7 +21,14 @@ use super::sessions::Actor;
 use super::time::now_ms;
 
 /// One officer as the station reports them to its command.
-type RosterRow = (String, Option<String>, Option<String>, Option<String>, String, bool);
+type RosterRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    bool,
+);
 
 const HEARTBEAT_MS: i64 = 5 * 60_000;
 
@@ -42,11 +49,18 @@ pub struct Link {
 const LINK_COLUMNS: &str = "address, station_number, station_name, state, requested_by, connected_at, last_report_at, last_error";
 
 pub async fn get(pool: &SqlitePool) -> Result<Option<Link>, sqlx::Error> {
-    sqlx::query_as::<_, Link>(sqlx::AssertSqlSafe(format!("SELECT {LINK_COLUMNS} FROM command_link WHERE id = 'default'"))).fetch_optional(pool).await
+    sqlx::query_as::<_, Link>(sqlx::AssertSqlSafe(format!(
+        "SELECT {LINK_COLUMNS} FROM command_link WHERE id = 'default'"
+    )))
+    .fetch_optional(pool)
+    .await
 }
 
 fn client() -> Result<reqwest::Client, DomainError> {
-    reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| DomainError::Db(sqlx::Error::Protocol(e.to_string())))
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| DomainError::Db(sqlx::Error::Protocol(e.to_string())))
 }
 
 fn normalise_address(address: &str) -> Result<String, DomainError> {
@@ -54,7 +68,13 @@ fn normalise_address(address: &str) -> Result<String, DomainError> {
     if trimmed.is_empty() {
         return Err(DomainError::rejected("Enter the address of the command."));
     }
-    Ok(if trimmed.starts_with("http://") || trimmed.starts_with("https://") { trimmed.to_string() } else { format!("http://{trimmed}") })
+    Ok(
+        if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+            trimmed.to_string()
+        } else {
+            format!("http://{trimmed}")
+        },
+    )
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -67,11 +87,17 @@ pub struct ConnectInput {
 
 /// Asks a command to connect this station. The token is made here and kept
 /// here; the command is sent its hash.
-pub async fn connect(pool: &SqlitePool, actor: &Actor, input: ConnectInput) -> Result<Link, DomainError> {
+pub async fn connect(
+    pool: &SqlitePool,
+    actor: &Actor,
+    input: ConnectInput,
+) -> Result<Link, DomainError> {
     let address = normalise_address(&input.address)?;
     let number = input.station_number.trim();
     if number.is_empty() {
-        return Err(DomainError::rejected("Enter the station number the command gave this station."));
+        return Err(DomainError::rejected(
+            "Enter the station number the command gave this station.",
+        ));
     }
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     let body = json!({
@@ -89,14 +115,27 @@ pub async fn connect(pool: &SqlitePool, actor: &Actor, input: ConnectInput) -> R
         .await
         .map_err(|_| DomainError::rejected("Could not reach the command at that address."))?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        return Err(DomainError::rejected("The command did not accept that station number or activation code."));
+        return Err(DomainError::rejected(
+            "The command did not accept that station number or activation code.",
+        ));
     }
     if !response.status().is_success() {
-        return Err(DomainError::rejected("The command could not take that request."));
+        return Err(DomainError::rejected(
+            "The command could not take that request.",
+        ));
     }
-    let outcome: Value = response.json().await.map_err(|_| DomainError::rejected("The command sent an answer this station cannot read."))?;
-    let request_id = outcome.get("requestId").and_then(Value::as_str).unwrap_or_default().to_string();
-    let station_name = outcome.get("stationName").and_then(Value::as_str).map(str::to_string);
+    let outcome: Value = response.json().await.map_err(|_| {
+        DomainError::rejected("The command sent an answer this station cannot read.")
+    })?;
+    let request_id = outcome
+        .get("requestId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let station_name = outcome
+        .get("stationName")
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let connected = outcome.get("status").and_then(Value::as_str) == Some("approved");
     let now = now_ms();
 
@@ -124,7 +163,9 @@ pub async fn connect(pool: &SqlitePool, actor: &Actor, input: ConnectInput) -> R
 }
 
 pub async fn disconnect(pool: &SqlitePool) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM command_link WHERE id = 'default'").execute(pool).await?;
+    sqlx::query("DELETE FROM command_link WHERE id = 'default'")
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -133,7 +174,9 @@ async fn poll_pending(pool: &SqlitePool) -> Result<(), DomainError> {
     let row: Option<(String, String, String)> = sqlx::query_as("SELECT address, request_id, token FROM command_link WHERE id = 'default' AND state = 'pending'")
         .fetch_optional(pool)
         .await?;
-    let Some((address, request_id, token)) = row else { return Ok(()) };
+    let Some((address, request_id, token)) = row else {
+        return Ok(());
+    };
     let response = client()?
         .get(format!("{address}/api/hq/link/connect/{request_id}"))
         .query(&[("tokenHash", hash_secret(&token))])
@@ -166,15 +209,39 @@ pub async fn build_report(pool: &SqlitePool) -> Result<Value, sqlx::Error> {
         .fetch_all(pool)
         .await?;
     let limits = super::attention::custody_limits(pool).await;
-    let remaining: Vec<f64> = custody.iter().map(|(arrested, cross, transferred)| super::attention::hours_remaining(super::attention::custody_deadline(limits, *arrested, *cross, *transferred).0, now)).collect();
+    let remaining: Vec<f64> = custody
+        .iter()
+        .map(|(arrested, cross, transferred)| {
+            super::attention::hours_remaining(
+                super::attention::custody_deadline(limits, *arrested, *cross, *transferred).0,
+                now,
+            )
+        })
+        .collect();
     let past = remaining.iter().filter(|h| **h < 0.0).count();
-    let near = remaining.iter().filter(|h| **h >= 0.0 && **h <= super::attention::DUE_SOON_HOURS).count();
+    let near = remaining
+        .iter()
+        .filter(|h| **h >= 0.0 && **h <= super::attention::DUE_SOON_HOURS)
+        .count();
 
-    let open_cases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cases WHERE status = 'open'").fetch_one(pool).await?;
-    let referrals: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals WHERE status = 'pending'").fetch_one(pool).await?;
-    let on_duty: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM duty_assignments WHERE shift_start <= ?1 AND shift_end >= ?1").bind(now).fetch_one(pool).await?;
-    let roster: Vec<RosterRow> =
-        sqlx::query_as("SELECT name, rank, post, badge_number, role, active FROM officers ORDER BY name").fetch_all(pool).await?;
+    let open_cases: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cases WHERE status = 'open'")
+        .fetch_one(pool)
+        .await?;
+    let referrals: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM referrals WHERE status = 'pending'")
+            .fetch_one(pool)
+            .await?;
+    let on_duty: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM duty_assignments WHERE shift_start <= ?1 AND shift_end >= ?1",
+    )
+    .bind(now)
+    .fetch_one(pool)
+    .await?;
+    let roster: Vec<RosterRow> = sqlx::query_as(
+        "SELECT name, rank, post, badge_number, role, active FROM officers ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?;
     let officers_active = roster.iter().filter(|o| o.5).count();
 
     Ok(json!({
@@ -203,8 +270,14 @@ fn last_sent() -> &'static Mutex<Option<(String, i64)>> {
 /// Sends a report if connected and something changed (or the heartbeat is due,
 /// or `force`). A command that no longer accepts the token ends the link.
 pub async fn send_report(pool: &SqlitePool, force: bool) -> Result<(), DomainError> {
-    let row: Option<(String, String)> = sqlx::query_as("SELECT address, token FROM command_link WHERE id = 'default' AND state = 'connected'").fetch_optional(pool).await?;
-    let Some((address, token)) = row else { return Ok(()) };
+    let row: Option<(String, String)> = sqlx::query_as(
+        "SELECT address, token FROM command_link WHERE id = 'default' AND state = 'connected'",
+    )
+    .fetch_optional(pool)
+    .await?;
+    let Some((address, token)) = row else {
+        return Ok(());
+    };
 
     let content = build_report(pool).await?;
     let fingerprint = content.to_string();
@@ -221,7 +294,12 @@ pub async fn send_report(pool: &SqlitePool, force: bool) -> Result<(), DomainErr
 
     let mut body = content;
     body["reportedAt"] = json!(now);
-    let response = client()?.post(format!("{address}/api/hq/link/report")).bearer_auth(&token).json(&body).send().await;
+    let response = client()?
+        .post(format!("{address}/api/hq/link/report"))
+        .bearer_auth(&token)
+        .json(&body)
+        .send()
+        .await;
     match response {
         Ok(response) if response.status().is_success() => {
             if let Ok(mut last) = last_sent().lock() {
@@ -234,7 +312,10 @@ pub async fn send_report(pool: &SqlitePool, force: bool) -> Result<(), DomainErr
         }
         Ok(response) => {
             let message = format!("The command answered {}.", response.status());
-            sqlx::query("UPDATE command_link SET last_error = ? WHERE id = 'default'").bind(message).execute(pool).await?;
+            sqlx::query("UPDATE command_link SET last_error = ? WHERE id = 'default'")
+                .bind(message)
+                .execute(pool)
+                .await?;
         }
         Err(_) => {
             sqlx::query("UPDATE command_link SET last_error = 'The command could not be reached.' WHERE id = 'default'").execute(pool).await?;
@@ -248,7 +329,8 @@ pub async fn send_report(pool: &SqlitePool, force: bool) -> Result<(), DomainErr
 pub async fn run(pool: SqlitePool) {
     loop {
         tokio::time::sleep(Duration::from_secs(60)).await;
-        let station = matches!(super::installation::mode(&pool).await, Ok(Some(mode)) if mode == "station");
+        let station =
+            matches!(super::installation::mode(&pool).await, Ok(Some(mode)) if mode == "station");
         if !station {
             continue;
         }

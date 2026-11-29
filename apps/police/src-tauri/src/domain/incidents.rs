@@ -35,15 +35,29 @@ pub struct CreateIncidentInput {
     pub station_diary_entry_id: Option<String>,
 }
 
-pub(crate) async fn write_incident_markdown(pool: &SqlitePool, vault_root: &Path, record: &Incident) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "incident", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("incident-{}", record.id), &record.summary, record) {
+pub(crate) async fn write_incident_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &Incident,
+) {
+    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "incident", &record.id).await
+    {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("incident-{}", record.id),
+            &record.summary,
+            record,
+        ) {
             log::warn!("failed to write incident markdown: {e}");
         }
     }
 }
 
-pub async fn create_incident(pool: &SqlitePool, vault_root: &Path, input: CreateIncidentInput) -> Result<Incident, sqlx::Error> {
+pub async fn create_incident(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateIncidentInput,
+) -> Result<Incident, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -60,7 +74,9 @@ pub async fn create_incident(pool: &SqlitePool, vault_root: &Path, input: Create
     .execute(pool)
     .await?;
 
-    let record = get_incident(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_incident(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_incident_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -86,7 +102,9 @@ pub async fn update_incident(
     .execute(pool)
     .await?;
 
-    let record = get_incident(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_incident(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_incident_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -145,7 +163,10 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<Incident>, sqlx::Error> {
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<Incident>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<Incident>, sqlx::Error> {
     sqlx::query_as::<_, Incident>(
         "SELECT
             i.id, i.summary, i.description, i.location, i.occurred_at,
@@ -189,9 +210,10 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
         return Ok(());
     }
 
-    let person_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 3")
-        .fetch_all(pool)
-        .await?;
+    let person_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 3")
+            .fetch_all(pool)
+            .await?;
     let person = person_ids.first().cloned();
 
     let now = chrono::Utc::now().timestamp_millis();

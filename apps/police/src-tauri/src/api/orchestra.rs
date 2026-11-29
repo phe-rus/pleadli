@@ -33,7 +33,10 @@ fn fail(e: OrchestraError) -> ApiError {
         OrchestraError::Storage(_) | OrchestraError::Backup(_) => StatusCode::BAD_GATEWAY,
         OrchestraError::Db(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    (status, json!({ "code": e.code(), "message": e.to_string() }).to_string())
+    (
+        status,
+        json!({ "code": e.code(), "message": e.to_string() }).to_string(),
+    )
 }
 
 fn for_actor(mut status: Status, actor: &Actor) -> Status {
@@ -46,8 +49,14 @@ fn for_actor(mut status: Status, actor: &Actor) -> Status {
     status
 }
 
-async fn status(Extension(o): Shared, Extension(actor): Extension<Actor>) -> Result<Json<Status>, ApiError> {
-    o.status().await.map(|s| Json(for_actor(s, &actor))).map_err(fail)
+async fn status(
+    Extension(o): Shared,
+    Extension(actor): Extension<Actor>,
+) -> Result<Json<Status>, ApiError> {
+    o.status()
+        .await
+        .map(|s| Json(for_actor(s, &actor)))
+        .map_err(fail)
 }
 
 /// Asks pleadli.com now, instead of waiting for the next hello.
@@ -61,7 +70,10 @@ struct ActivateInput {
     key: String,
 }
 
-async fn activate(Extension(o): Shared, Json(input): Json<ActivateInput>) -> Result<Json<Status>, ApiError> {
+async fn activate(
+    Extension(o): Shared,
+    Json(input): Json<ActivateInput>,
+) -> Result<Json<Status>, ApiError> {
     o.activate(&input.key).await.map(Json).map_err(fail)
 }
 
@@ -70,7 +82,10 @@ struct OfficeInput {
     address: String,
 }
 
-async fn office(Extension(o): Shared, Json(input): Json<OfficeInput>) -> Result<Json<Status>, ApiError> {
+async fn office(
+    Extension(o): Shared,
+    Json(input): Json<OfficeInput>,
+) -> Result<Json<Status>, ApiError> {
     o.set_office(&input.address).await.map(Json).map_err(fail)
 }
 
@@ -78,12 +93,21 @@ async fn back_up(Extension(o): Shared) -> Result<Json<Vec<BackupRun>>, ApiError>
     o.back_up_now().await.map(Json).map_err(fail)
 }
 
-async fn check_storage(Extension(o): Shared, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
-    o.check_storage(&id).await.map(|_| Json(json!({ "ok": true }))).map_err(fail)
+async fn check_storage(
+    Extension(o): Shared,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    o.check_storage(&id)
+        .await
+        .map(|_| Json(json!({ "ok": true })))
+        .map_err(fail)
 }
 
 async fn send_papers(Extension(o): Shared) -> Result<Json<Value>, ApiError> {
-    o.send_papers().await.map(|n| Json(json!({ "sent": n }))).map_err(fail)
+    o.send_papers()
+        .await
+        .map(|n| Json(json!({ "sent": n })))
+        .map_err(fail)
 }
 
 #[derive(Deserialize)]
@@ -92,21 +116,32 @@ struct RestoreInput {
     phrase: String,
 }
 
-async fn restore(Extension(o): Shared, Json(input): Json<RestoreInput>) -> Result<Json<Staged>, ApiError> {
-    o.stage_restore(std::path::Path::new(&input.path), &input.phrase).await.map(Json).map_err(|e| {
-        let code = match &e {
-            RestoreError::Phrase => "restore_phrase",
-            RestoreError::Unreadable => "restore_unreadable",
-            RestoreError::WrongApp(_) => "restore_wrong_app",
-            RestoreError::Newer => "restore_newer",
-            RestoreError::Io(_) => "restore_io",
-        };
-        (StatusCode::UNPROCESSABLE_ENTITY, json!({ "code": code, "message": e.to_string() }).to_string())
-    })
+async fn restore(
+    Extension(o): Shared,
+    Json(input): Json<RestoreInput>,
+) -> Result<Json<Staged>, ApiError> {
+    o.stage_restore(std::path::Path::new(&input.path), &input.phrase)
+        .await
+        .map(Json)
+        .map_err(|e| {
+            let code = match &e {
+                RestoreError::Phrase => "restore_phrase",
+                RestoreError::Unreadable => "restore_unreadable",
+                RestoreError::WrongApp(_) => "restore_wrong_app",
+                RestoreError::Newer => "restore_newer",
+                RestoreError::Io(_) => "restore_io",
+            };
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                json!({ "code": code, "message": e.to_string() }).to_string(),
+            )
+        })
 }
 
 async fn cancel_restore(Extension(o): Shared) -> Result<Json<Value>, ApiError> {
-    o.cancel_restore().map(|_| Json(json!({ "ok": true }))).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    o.cancel_restore()
+        .map(|_| Json(json!({ "ok": true })))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 /// Nested at `/api/orchestra`.

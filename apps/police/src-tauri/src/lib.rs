@@ -4,7 +4,9 @@ mod db;
 mod domain;
 mod transport;
 
-pub struct RemoteServer(pub tokio::sync::Mutex<Option<transport::remote_server::RemoteServerHandle>>);
+pub struct RemoteServer(
+    pub tokio::sync::Mutex<Option<transport::remote_server::RemoteServerHandle>>,
+);
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
@@ -30,7 +32,9 @@ pub fn run() {
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
                 .targets([
-                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir { file_name: None }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: None,
+                    }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
                 .build(),
@@ -74,12 +78,11 @@ pub fn run() {
             let vault_root = if dev_dir.is_some() {
                 data_dir.join("vault")
             } else {
-                app
-                .path()
-                .document_dir()
-                .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
-                .unwrap_or_else(|_| data_dir.join("vault"))
-                .join("Pleadli Police")
+                app.path()
+                    .document_dir()
+                    .or_else(|_| app.path().home_dir().map(|home| home.join("Documents")))
+                    .unwrap_or_else(|_| data_dir.join("vault"))
+                    .join("Pleadli Police")
             };
 
             let db = match tauri::async_runtime::block_on(db::startup(&data_dir, vault_root)) {
@@ -114,14 +117,19 @@ pub fn run() {
                 }
             });
 
-            let orchestra = domain::orchestra::start(db.pool.clone(), data_dir.clone(), db.vault_root.clone());
+            let orchestra =
+                domain::orchestra::start(db.pool.clone(), data_dir.clone(), db.vault_root.clone());
             tauri::async_runtime::spawn(orchestra.clone().run());
             app.manage(orchestra.clone());
 
             // The station's records folder: its work as folders in Documents, kept up to date from
             // the database while the app runs, and the way back if the database is ever lost.
             domain::records_dir::install(domain::records_dir::Context {
-                root: domain::records_dir::home(app.path().document_dir().ok(), &data_dir, dev_dir.is_some()),
+                root: domain::records_dir::home(
+                    app.path().document_dir().ok(),
+                    &data_dir,
+                    dev_dir.is_some(),
+                ),
                 data_dir: data_dir.clone(),
                 vault_root: db.vault_root.clone(),
                 orchestra: Some(orchestra.clone()),
@@ -141,7 +149,9 @@ pub fn run() {
             // Remote access, if this station already had it turned on
             // (the setting persists across restarts). Off by default
             // otherwise, matching the app's offline-first default.
-            let remote_settings = tauri::async_runtime::block_on(domain::officers::get_remote_access_settings(&db.pool))?;
+            let remote_settings = tauri::async_runtime::block_on(
+                domain::officers::get_remote_access_settings(&db.pool),
+            )?;
             let initial_handle = if remote_settings.enabled {
                 let app_handle = app.handle().clone();
                 match tauri::async_runtime::block_on(transport::remote_server::start(
@@ -171,7 +181,9 @@ pub fn run() {
             // without a second window-management surface.
             let show_item = MenuItemBuilder::with_id("show", "Show Pleadli Police").build(app)?;
             let quit_item = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
-            let tray_menu = MenuBuilder::new(app).items(&[&show_item, &quit_item]).build()?;
+            let tray_menu = MenuBuilder::new(app)
+                .items(&[&show_item, &quit_item])
+                .build()?;
 
             let mut tray_builder = TrayIconBuilder::new().menu(&tray_menu);
             if let Some(icon) = app.default_window_icon() {
@@ -270,7 +282,9 @@ pub fn run() {
 /// always uses its own managed data folder.
 #[cfg(debug_assertions)]
 pub(crate) fn dev_data_dir() -> Option<std::path::PathBuf> {
-    std::env::var_os("PLEADLI_DATA_DIR").filter(|v| !v.is_empty()).map(std::path::PathBuf::from)
+    std::env::var_os("PLEADLI_DATA_DIR")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
 }
 
 #[cfg(not(debug_assertions))]
@@ -282,7 +296,10 @@ pub(crate) fn dev_data_dir() -> Option<std::path::PathBuf> {
 /// the first), the fixed one otherwise.
 pub(crate) fn port_from_env(name: &str, default: u16) -> u16 {
     if cfg!(debug_assertions) {
-        std::env::var(name).ok().and_then(|p| p.parse().ok()).unwrap_or(default)
+        std::env::var(name)
+            .ok()
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(default)
     } else {
         default
     }
@@ -292,11 +309,17 @@ pub(crate) fn port_from_env(name: &str, default: u16) -> u16 {
 /// width and height, never cramped and never larger than is comfortable, then
 /// centred. A fixed size looked small on a big screen and could overflow a small one.
 fn fit_window_to_screen(window: &tauri::WebviewWindow) {
-    let Ok(Some(monitor)) = window.current_monitor().or_else(|_| window.primary_monitor()) else {
+    let Ok(Some(monitor)) = window
+        .current_monitor()
+        .or_else(|_| window.primary_monitor())
+    else {
         return;
     };
     let scale = monitor.scale_factor();
-    let (screen_w, screen_h) = (monitor.size().width as f64 / scale, monitor.size().height as f64 / scale);
+    let (screen_w, screen_h) = (
+        monitor.size().width as f64 / scale,
+        monitor.size().height as f64 / scale,
+    );
     let width = (screen_w * 0.82).clamp(1100.0, 1680.0).min(screen_w);
     let height = (screen_h * 0.84).clamp(700.0, 1050.0).min(screen_h);
     let _ = window.set_size(tauri::LogicalSize::new(width, height));

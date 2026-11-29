@@ -1,4 +1,6 @@
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::{Algorithm, Argon2, Params, Version};
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, FromRow, SqlitePool};
@@ -95,7 +97,10 @@ pub struct UpdateOfficerInput {
 }
 
 fn blank_to_none(value: &Option<String>) -> Option<String> {
-    value.as_ref().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    value
+        .as_ref()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 /// OWASP's own third listed configuration for Argon2id (the Password Storage
@@ -124,14 +129,23 @@ pub(crate) fn verify_password(password: &str, hash: &str) -> bool {
     };
     // verify_password reads the cost params encoded in `parsed`, not argon2()'s
     // own; this instance's params only take effect for a hash created fresh.
-    argon2().verify_password(password.as_bytes(), &parsed).is_ok()
+    argon2()
+        .verify_password(password.as_bytes(), &parsed)
+        .is_ok()
 }
 
 /// Under PIN protection every secret is exactly six digits.
 async fn check_secret(pool: &SqlitePool, secret: &str) -> Result<(), OfficerError> {
-    let mode: Option<String> = sqlx::query_scalar("SELECT mode FROM auth_policy WHERE id = 'default'").fetch_optional(pool).await?;
-    if mode.as_deref() == Some("pin") && !(secret.len() == 6 && secret.chars().all(|c| c.is_ascii_digit())) {
-        return Err(OfficerError::Invalid("This station uses a PIN of exactly 6 digits.".to_string()));
+    let mode: Option<String> =
+        sqlx::query_scalar("SELECT mode FROM auth_policy WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?;
+    if mode.as_deref() == Some("pin")
+        && !(secret.len() == 6 && secret.chars().all(|c| c.is_ascii_digit()))
+    {
+        return Err(OfficerError::Invalid(
+            "This station uses a PIN of exactly 6 digits.".to_string(),
+        ));
     }
     Ok(())
 }
@@ -139,12 +153,17 @@ async fn check_secret(pool: &SqlitePool, secret: &str) -> Result<(), OfficerErro
 /// An administrator can change everything, so is never badge-only.
 const ADMIN_NEEDS_PASSWORD: &str = "An administrator needs a password of their own.";
 
-pub async fn create_officer(pool: &SqlitePool, input: CreateOfficerInput) -> Result<Officer, OfficerError> {
+pub async fn create_officer(
+    pool: &SqlitePool,
+    input: CreateOfficerInput,
+) -> Result<Officer, OfficerError> {
     let id = Uuid::new_v4().to_string();
     let badge = blank_to_none(&input.badge_number);
     let password = blank_to_none(&input.password);
     if password.is_some() && badge.is_none() {
-        return Err(OfficerError::Invalid("An officer needs a badge number to sign in.".to_string()));
+        return Err(OfficerError::Invalid(
+            "An officer needs a badge number to sign in.".to_string(),
+        ));
     }
     if input.role == "admin" && password.is_none() {
         return Err(OfficerError::Invalid(ADMIN_NEEDS_PASSWORD.to_string()));
@@ -170,10 +189,16 @@ pub async fn create_officer(pool: &SqlitePool, input: CreateOfficerInput) -> Res
     .execute(pool)
     .await?;
 
-    get_officer(pool, &id).await?.ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
+    get_officer(pool, &id)
+        .await?
+        .ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
 }
 
-pub async fn update_officer(pool: &SqlitePool, id: &str, input: UpdateOfficerInput) -> Result<Officer, OfficerError> {
+pub async fn update_officer(
+    pool: &SqlitePool,
+    id: &str,
+    input: UpdateOfficerInput,
+) -> Result<Officer, OfficerError> {
     let badge = blank_to_none(&input.badge_number);
     let password = blank_to_none(&input.password);
     if input.role == "admin" && password.is_none() && !has_password(pool, id).await? {
@@ -181,11 +206,17 @@ pub async fn update_officer(pool: &SqlitePool, id: &str, input: UpdateOfficerInp
     }
     if let Some(password) = &password {
         if badge.is_none() {
-            return Err(OfficerError::Invalid("An officer needs a badge number to sign in.".to_string()));
+            return Err(OfficerError::Invalid(
+                "An officer needs a badge number to sign in.".to_string(),
+            ));
         }
         check_secret(pool, password).await?;
         let password_hash = hash_password(password)?;
-        sqlx::query("UPDATE officers SET password_hash = ? WHERE id = ?").bind(&password_hash).bind(id).execute(pool).await?;
+        sqlx::query("UPDATE officers SET password_hash = ? WHERE id = ?")
+            .bind(&password_hash)
+            .bind(id)
+            .execute(pool)
+            .await?;
     }
 
     sqlx::query(
@@ -209,7 +240,9 @@ pub async fn update_officer(pool: &SqlitePool, id: &str, input: UpdateOfficerInp
         super::sessions::end_all_for(pool, id).await?;
     }
 
-    get_officer(pool, id).await?.ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
+    get_officer(pool, id)
+        .await?
+        .ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
 }
 
 /// Records that name an officer (statements, bonds, charge sheets, referrals).
@@ -223,12 +256,24 @@ pub(crate) async fn link_record(
     officer_id: &Option<String>,
     with_rank: bool,
 ) -> Result<(), sqlx::Error> {
-    debug_assert!(matches!(table, "statements" | "bonds" | "charge_sheets" | "referrals"));
+    debug_assert!(matches!(
+        table,
+        "statements" | "bonds" | "charge_sheets" | "referrals"
+    ));
     let Some(officer_id) = officer_id else {
-        sqlx::query(AssertSqlSafe(format!("UPDATE {table} SET officer_id = NULL WHERE id = ?"))).bind(id).execute(pool).await?;
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE {table} SET officer_id = NULL WHERE id = ?"
+        )))
+        .bind(id)
+        .execute(pool)
+        .await?;
         return Ok(());
     };
-    let rank = if with_rank { ", officer_rank = (SELECT rank FROM officers WHERE id = ?1)" } else { "" };
+    let rank = if with_rank {
+        ", officer_rank = (SELECT rank FROM officers WHERE id = ?1)"
+    } else {
+        ""
+    };
     let result = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {table} SET officer_id = ?1, officer_name = (SELECT name FROM officers WHERE id = ?1){rank} WHERE id = ?2"
     )))
@@ -245,33 +290,59 @@ pub(crate) async fn link_record(
 pub(crate) async fn write_officer_markdown(pool: &SqlitePool, vault_root: &Path, record: &Officer) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "officer", &record.id).await {
         let title = format!("Officer: {}", record.name);
-        if let Err(e) = markdown::write_record(&dir, &format!("officer-{}", record.id), &title, record) {
+        if let Err(e) =
+            markdown::write_record(&dir, &format!("officer-{}", record.id), &title, record)
+        {
             log::warn!("failed to write officer markdown: {e}");
         }
     }
 }
 
 /// Sets an officer's password (the caller has checked who may).
-pub async fn set_password(pool: &SqlitePool, officer_id: &str, password: &str) -> Result<(), OfficerError> {
+pub async fn set_password(
+    pool: &SqlitePool,
+    officer_id: &str,
+    password: &str,
+) -> Result<(), OfficerError> {
     let hash = hash_password(password)?;
-    sqlx::query("UPDATE officers SET password_hash = ? WHERE id = ?").bind(&hash).bind(officer_id).execute(pool).await?;
+    sqlx::query("UPDATE officers SET password_hash = ? WHERE id = ?")
+        .bind(&hash)
+        .bind(officer_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
 /// Whether an officer has a password at all.
 pub async fn has_password(pool: &SqlitePool, officer_id: &str) -> Result<bool, sqlx::Error> {
-    let hash: Option<Option<String>> = sqlx::query_scalar("SELECT password_hash FROM officers WHERE id = ?").bind(officer_id).fetch_optional(pool).await?;
+    let hash: Option<Option<String>> =
+        sqlx::query_scalar("SELECT password_hash FROM officers WHERE id = ?")
+            .bind(officer_id)
+            .fetch_optional(pool)
+            .await?;
     Ok(hash.flatten().is_some())
 }
 
 /// Whether a password is the officer's. False when they have none.
-pub async fn password_matches(pool: &SqlitePool, officer_id: &str, password: &str) -> Result<bool, sqlx::Error> {
-    let hash: Option<Option<String>> = sqlx::query_scalar("SELECT password_hash FROM officers WHERE id = ?").bind(officer_id).fetch_optional(pool).await?;
-    Ok(hash.flatten().is_some_and(|h| verify_password(password, &h)))
+pub async fn password_matches(
+    pool: &SqlitePool,
+    officer_id: &str,
+    password: &str,
+) -> Result<bool, sqlx::Error> {
+    let hash: Option<Option<String>> =
+        sqlx::query_scalar("SELECT password_hash FROM officers WHERE id = ?")
+            .bind(officer_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(hash
+        .flatten()
+        .is_some_and(|h| verify_password(password, &h)))
 }
 
 pub async fn get_officer(pool: &SqlitePool, id: &str) -> Result<Option<Officer>, sqlx::Error> {
-    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!("SELECT {OFFICER_COLUMNS} FROM officers WHERE id = ?")))
+    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!(
+        "SELECT {OFFICER_COLUMNS} FROM officers WHERE id = ?"
+    )))
     .bind(id)
     .fetch_optional(pool)
     .await
@@ -280,15 +351,22 @@ pub async fn get_officer(pool: &SqlitePool, id: &str) -> Result<Option<Officer>,
 /// Officer lookup by badge number, not password — used by badge-entry
 /// check-in, where whoever's at the desk is identifying who just arrived,
 /// not authenticating them (that already happened when they were hired).
-pub async fn get_officer_by_badge(pool: &SqlitePool, badge_number: &str) -> Result<Option<Officer>, sqlx::Error> {
-    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!("SELECT {OFFICER_COLUMNS} FROM officers WHERE lower(badge_number) = lower(?)")))
+pub async fn get_officer_by_badge(
+    pool: &SqlitePool,
+    badge_number: &str,
+) -> Result<Option<Officer>, sqlx::Error> {
+    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!(
+        "SELECT {OFFICER_COLUMNS} FROM officers WHERE lower(badge_number) = lower(?)"
+    )))
     .bind(badge_number)
     .fetch_optional(pool)
     .await
 }
 
 pub async fn list_officers(pool: &SqlitePool) -> Result<Vec<Officer>, sqlx::Error> {
-    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!("SELECT {OFFICER_COLUMNS} FROM officers ORDER BY active DESC, name")))
+    sqlx::query_as::<_, Officer>(AssertSqlSafe(format!(
+        "SELECT {OFFICER_COLUMNS} FROM officers ORDER BY active DESC, name"
+    )))
     .fetch_all(pool)
     .await
 }
@@ -307,7 +385,12 @@ struct OfficerWithHash {
 /// A remote sign-in. On full protection the authenticator code is required too,
 /// and an officer who has not linked a phone yet cannot sign in remotely: linking
 /// happens at the station.
-pub async fn login(pool: &SqlitePool, badge_number: &str, password: &str, code: Option<&str>) -> Result<Option<String>, OfficerError> {
+pub async fn login(
+    pool: &SqlitePool,
+    badge_number: &str,
+    password: &str,
+    code: Option<&str>,
+) -> Result<Option<String>, OfficerError> {
     let row = sqlx::query_as::<_, OfficerWithHash>(
         "SELECT id, password_hash, active FROM officers WHERE badge_number = ?",
     )
@@ -317,12 +400,22 @@ pub async fn login(pool: &SqlitePool, badge_number: &str, password: &str, code: 
 
     let Some(row) = row else { return Ok(None) };
     // No stored hash means this officer has no sign-in at all.
-    let Some(hash) = &row.password_hash else { return Ok(None) };
+    let Some(hash) = &row.password_hash else {
+        return Ok(None);
+    };
     if !row.active || !verify_password(password, hash) {
         return Ok(None);
     }
-    if super::installation::effective_auth_mode(pool).await.map_err(|e| OfficerError::Hash(e.to_string()))? == "full" {
-        let key: Option<String> = sqlx::query_scalar("SELECT totp_secret FROM officers WHERE id = ?").bind(&row.id).fetch_one(pool).await?;
+    if super::installation::effective_auth_mode(pool)
+        .await
+        .map_err(|e| OfficerError::Hash(e.to_string()))?
+        == "full"
+    {
+        let key: Option<String> =
+            sqlx::query_scalar("SELECT totp_secret FROM officers WHERE id = ?")
+                .bind(&row.id)
+                .fetch_one(pool)
+                .await?;
         match (key, code) {
             (Some(k), Some(c)) if super::totp::verify(&k, c) => {}
             _ => return Ok(None),
@@ -331,18 +424,23 @@ pub async fn login(pool: &SqlitePool, badge_number: &str, password: &str, code: 
 
     let token = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().timestamp_millis();
-    sqlx::query("INSERT INTO remote_sessions (id, officer_id, token, expires_at) VALUES (?, ?, ?, ?)")
-        .bind(Uuid::new_v4().to_string())
-        .bind(&row.id)
-        .bind(&token)
-        .bind(now + SESSION_TTL_MS)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO remote_sessions (id, officer_id, token, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(&row.id)
+    .bind(&token)
+    .bind(now + SESSION_TTL_MS)
+    .execute(pool)
+    .await?;
 
     Ok(Some(token))
 }
 
-pub async fn validate_session(pool: &SqlitePool, token: &str) -> Result<Option<Officer>, sqlx::Error> {
+pub async fn validate_session(
+    pool: &SqlitePool,
+    token: &str,
+) -> Result<Option<Officer>, sqlx::Error> {
     let now = chrono::Utc::now().timestamp_millis();
     sqlx::query_as::<_, Officer>(
         "SELECT o.id, o.badge_number, o.name, o.rank, o.post, o.role, o.active, o.person_id, o.notes,
@@ -371,13 +469,15 @@ pub async fn log_remote_access(
     action: &str,
     detail: Option<&str>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO remote_access_log (id, officer_id, action, detail) VALUES (?, ?, ?, ?)")
-        .bind(Uuid::new_v4().to_string())
-        .bind(officer_id)
-        .bind(action)
-        .bind(detail)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO remote_access_log (id, officer_id, action, detail) VALUES (?, ?, ?, ?)",
+    )
+    .bind(Uuid::new_v4().to_string())
+    .bind(officer_id)
+    .bind(action)
+    .bind(detail)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -392,7 +492,9 @@ pub struct RemoteAccessLogEntry {
     pub occurred_at: i64,
 }
 
-pub async fn list_remote_access_log(pool: &SqlitePool) -> Result<Vec<RemoteAccessLogEntry>, sqlx::Error> {
+pub async fn list_remote_access_log(
+    pool: &SqlitePool,
+) -> Result<Vec<RemoteAccessLogEntry>, sqlx::Error> {
     sqlx::query_as::<_, RemoteAccessLogEntry>(
         "SELECT l.id, l.officer_id, o.name as officer_name, l.action, l.detail, l.occurred_at
          FROM remote_access_log l
@@ -410,14 +512,22 @@ pub struct RemoteAccessSettings {
     pub enabled: bool,
 }
 
-pub async fn get_remote_access_settings(pool: &SqlitePool) -> Result<RemoteAccessSettings, sqlx::Error> {
-    let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM remote_access_settings WHERE id = 'default'")
-        .fetch_optional(pool)
-        .await?;
-    Ok(RemoteAccessSettings { enabled: enabled.unwrap_or(false) })
+pub async fn get_remote_access_settings(
+    pool: &SqlitePool,
+) -> Result<RemoteAccessSettings, sqlx::Error> {
+    let enabled: Option<bool> =
+        sqlx::query_scalar("SELECT enabled FROM remote_access_settings WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?;
+    Ok(RemoteAccessSettings {
+        enabled: enabled.unwrap_or(false),
+    })
 }
 
-pub async fn set_remote_access_enabled(pool: &SqlitePool, enabled: bool) -> Result<RemoteAccessSettings, sqlx::Error> {
+pub async fn set_remote_access_enabled(
+    pool: &SqlitePool,
+    enabled: bool,
+) -> Result<RemoteAccessSettings, sqlx::Error> {
     sqlx::query(
         "INSERT INTO remote_access_settings (id, enabled) VALUES ('default', ?)
          ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled",
@@ -455,7 +565,10 @@ pub struct BackupAlert {
 // than a shared `format!`-composed constant: sqlx 0.9's `SqlSafeStr`
 // bound only accepts `&'static str`, not a string built at runtime.
 
-pub async fn get_backup_alert(pool: &SqlitePool, id: &str) -> Result<Option<BackupAlert>, sqlx::Error> {
+pub async fn get_backup_alert(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<BackupAlert>, sqlx::Error> {
     sqlx::query_as::<_, BackupAlert>(
         "SELECT
             b.id, b.officer_id, o.name AS officer_name, b.latitude, b.longitude, b.acknowledged,
@@ -480,14 +593,18 @@ pub async fn create_backup_alert(
     longitude: Option<f64>,
 ) -> Result<BackupAlert, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO backup_alerts (id, officer_id, latitude, longitude) VALUES (?, ?, ?, ?)")
-        .bind(&id)
-        .bind(officer_id)
-        .bind(latitude)
-        .bind(longitude)
-        .execute(pool)
-        .await?;
-    get_backup_alert(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)
+    sqlx::query(
+        "INSERT INTO backup_alerts (id, officer_id, latitude, longitude) VALUES (?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(officer_id)
+    .bind(latitude)
+    .bind(longitude)
+    .execute(pool)
+    .await?;
+    get_backup_alert(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 /// Active (unended) alerts first, unresponded-and-active before
@@ -527,14 +644,20 @@ pub async fn list_active_backup_alerts(pool: &SqlitePool) -> Result<Vec<BackupAl
     .await
 }
 
-pub async fn respond_to_backup_alert(pool: &SqlitePool, id: &str, officer_id: &str) -> Result<BackupAlert, sqlx::Error> {
+pub async fn respond_to_backup_alert(
+    pool: &SqlitePool,
+    id: &str,
+    officer_id: &str,
+) -> Result<BackupAlert, sqlx::Error> {
     sqlx::query("UPDATE backup_alerts SET responder_officer_id = ?, responded_at = ?, acknowledged = 1 WHERE id = ?")
         .bind(officer_id)
         .bind(chrono::Utc::now().timestamp_millis())
         .bind(id)
         .execute(pool)
         .await?;
-    get_backup_alert(pool, id).await?.ok_or(sqlx::Error::RowNotFound)
+    get_backup_alert(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 pub async fn end_backup_alert(pool: &SqlitePool, id: &str) -> Result<BackupAlert, sqlx::Error> {
@@ -543,10 +666,15 @@ pub async fn end_backup_alert(pool: &SqlitePool, id: &str) -> Result<BackupAlert
         .bind(id)
         .execute(pool)
         .await?;
-    get_backup_alert(pool, id).await?.ok_or(sqlx::Error::RowNotFound)
+    get_backup_alert(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 pub async fn acknowledge_backup_alert(pool: &SqlitePool, id: &str) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE backup_alerts SET acknowledged = 1 WHERE id = ?").bind(id).execute(pool).await?;
+    sqlx::query("UPDATE backup_alerts SET acknowledged = 1 WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }

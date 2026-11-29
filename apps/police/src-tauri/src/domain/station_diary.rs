@@ -35,10 +35,21 @@ pub struct CreateStationDiaryEntryInput {
     pub person_id: Option<String>,
 }
 
-pub(crate) async fn write_entry_markdown(pool: &SqlitePool, vault_root: &Path, record: &StationDiaryEntry) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "station_diary_entry", &record.id).await {
+pub(crate) async fn write_entry_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &StationDiaryEntry,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "station_diary_entry", &record.id).await
+    {
         let title = format!("Station Diary: {}", record.category.replace('_', " "));
-        if let Err(e) = markdown::write_record(&dir, &format!("station_diary_entry-{}", record.id), &title, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("station_diary_entry-{}", record.id),
+            &title,
+            record,
+        ) {
             log::warn!("failed to write station diary entry markdown: {e}");
         }
     }
@@ -68,7 +79,9 @@ pub async fn create_entry(
     .await?;
     tx.commit().await?;
 
-    let record = get_entry(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_entry(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_entry_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -79,20 +92,25 @@ pub async fn update_entry(
     id: &str,
     input: CreateStationDiaryEntryInput,
 ) -> Result<StationDiaryEntry, sqlx::Error> {
-    sqlx::query("UPDATE station_diary_entries SET category = ?, content = ?, person_id = ? WHERE id = ?")
-        .bind(&input.category)
-        .bind(&input.content)
-        .bind(&input.person_id)
-        .bind(id)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE station_diary_entries SET category = ?, content = ?, person_id = ? WHERE id = ?",
+    )
+    .bind(&input.category)
+    .bind(&input.content)
+    .bind(&input.person_id)
+    .bind(id)
+    .execute(pool)
+    .await?;
 
     let record = get_entry(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
     write_entry_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn list_entries(pool: &SqlitePool, query: &str) -> Result<Vec<StationDiaryEntry>, sqlx::Error> {
+pub async fn list_entries(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<StationDiaryEntry>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -144,7 +162,10 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<StationDiaryEntry>, sqlx:
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<StationDiaryEntry>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<StationDiaryEntry>, sqlx::Error> {
     sqlx::query_as::<_, StationDiaryEntry>(
         "SELECT
             sd.id, sd.category, sd.content, sd.person_id, sd.created_at, sd.entry_year, sd.entry_number,
@@ -161,7 +182,10 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<S
     .await
 }
 
-pub async fn get_entry(pool: &SqlitePool, id: &str) -> Result<Option<StationDiaryEntry>, sqlx::Error> {
+pub async fn get_entry(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<StationDiaryEntry>, sqlx::Error> {
     sqlx::query_as::<_, StationDiaryEntry>(
         "SELECT
             sd.id, sd.category, sd.content, sd.person_id, sd.created_at, sd.entry_year, sd.entry_number,
@@ -188,9 +212,10 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
         return Ok(());
     }
 
-    let person_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
-        .fetch_all(pool)
-        .await?;
+    let person_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
+            .fetch_all(pool)
+            .await?;
     let first_person = person_ids.first().cloned();
     let second_person = person_ids.get(1).cloned();
 

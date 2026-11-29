@@ -94,7 +94,12 @@ pub(crate) fn format_value(key: &str, value: &Value) -> String {
 /// not just files someone chose to attach to it. Regenerated in full on
 /// every write, since it mirrors the database rather than accumulating
 /// history of its own.
-pub fn write_record<T: Serialize>(dir: &Path, stem: &str, title: &str, record: &T) -> std::io::Result<()> {
+pub fn write_record<T: Serialize>(
+    dir: &Path,
+    stem: &str,
+    title: &str,
+    record: &T,
+) -> std::io::Result<()> {
     let value = serde_json::to_value(record).unwrap_or(Value::Null);
     let mut body = format!("# {title}\n\n");
 
@@ -103,7 +108,11 @@ pub fn write_record<T: Serialize>(dir: &Path, stem: &str, title: &str, record: &
             if key == "id" {
                 continue;
             }
-            body.push_str(&format!("- **{}:** {}\n", humanize_key(&key), format_value(&key, &val)));
+            body.push_str(&format!(
+                "- **{}:** {}\n",
+                humanize_key(&key),
+                format_value(&key, &val)
+            ));
         }
     }
 

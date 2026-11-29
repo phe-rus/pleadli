@@ -77,13 +77,22 @@ pub struct CreateExhibitMovementInput {
 
 pub(crate) async fn write_exhibit_markdown(pool: &SqlitePool, vault_root: &Path, record: &Exhibit) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "exhibit", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("exhibit-{}", record.id), &record.description, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("exhibit-{}", record.id),
+            &record.description,
+            record,
+        ) {
             log::warn!("failed to write exhibit markdown: {e}");
         }
     }
 }
 
-pub async fn create_exhibit(pool: &SqlitePool, vault_root: &Path, input: CreateExhibitInput) -> Result<Exhibit, sqlx::Error> {
+pub async fn create_exhibit(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateExhibitInput,
+) -> Result<Exhibit, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -110,12 +119,19 @@ pub async fn create_exhibit(pool: &SqlitePool, vault_root: &Path, input: CreateE
     .execute(pool)
     .await?;
 
-    let record = get_exhibit(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_exhibit(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_exhibit_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn update_exhibit(pool: &SqlitePool, vault_root: &Path, id: &str, input: CreateExhibitInput) -> Result<Exhibit, sqlx::Error> {
+pub async fn update_exhibit(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+    input: CreateExhibitInput,
+) -> Result<Exhibit, sqlx::Error> {
     sqlx::query(
         "UPDATE exhibits
          SET case_id = ?, incident_id = ?, person_id = ?, description = ?, identification_mark = ?,
@@ -140,7 +156,9 @@ pub async fn update_exhibit(pool: &SqlitePool, vault_root: &Path, id: &str, inpu
     .execute(pool)
     .await?;
 
-    let record = get_exhibit(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_exhibit(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_exhibit_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -228,7 +246,10 @@ pub async fn get_exhibit(pool: &SqlitePool, id: &str) -> Result<Option<Exhibit>,
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<Exhibit>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<Exhibit>, sqlx::Error> {
     sqlx::query_as::<_, Exhibit>(
         "SELECT
             e.id, e.case_id, e.incident_id, e.person_id, e.description, e.identification_mark,
@@ -297,7 +318,10 @@ pub async fn create_movement(
         .ok_or(sqlx::Error::RowNotFound)
 }
 
-pub async fn list_movements(pool: &SqlitePool, exhibit_id: &str) -> Result<Vec<ExhibitMovement>, sqlx::Error> {
+pub async fn list_movements(
+    pool: &SqlitePool,
+    exhibit_id: &str,
+) -> Result<Vec<ExhibitMovement>, sqlx::Error> {
     sqlx::query_as::<_, ExhibitMovement>(
         "SELECT * FROM exhibit_movements WHERE exhibit_id = ? ORDER BY moved_at DESC",
     )
@@ -308,17 +332,21 @@ pub async fn list_movements(pool: &SqlitePool, exhibit_id: &str) -> Result<Vec<E
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM exhibits").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM exhibits")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let case_id: Option<String> = sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
-    let person_id: Option<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1 OFFSET 1")
-        .fetch_optional(pool)
-        .await?;
+    let case_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    let person_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1 OFFSET 1")
+            .fetch_optional(pool)
+            .await?;
 
     let exhibit = create_exhibit(
         pool,

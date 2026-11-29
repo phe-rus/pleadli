@@ -38,13 +38,22 @@ pub struct CreateVehicleInput {
 
 pub(crate) async fn write_vehicle_markdown(pool: &SqlitePool, vault_root: &Path, record: &Vehicle) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "vehicle", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("vehicle-{}", record.id), &record.plate_number, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("vehicle-{}", record.id),
+            &record.plate_number,
+            record,
+        ) {
             log::warn!("failed to write vehicle markdown: {e}");
         }
     }
 }
 
-pub async fn create_vehicle(pool: &SqlitePool, vault_root: &Path, input: CreateVehicleInput) -> Result<Vehicle, sqlx::Error> {
+pub async fn create_vehicle(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateVehicleInput,
+) -> Result<Vehicle, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -61,7 +70,9 @@ pub async fn create_vehicle(pool: &SqlitePool, vault_root: &Path, input: CreateV
     .execute(pool)
     .await?;
 
-    let record = get_vehicle(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_vehicle(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_vehicle_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -87,7 +98,9 @@ pub async fn update_vehicle(
     .execute(pool)
     .await?;
 
-    let record = get_vehicle(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_vehicle(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_vehicle_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -159,7 +172,10 @@ pub async fn get_vehicle(pool: &SqlitePool, id: &str) -> Result<Option<Vehicle>,
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<Vehicle>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<Vehicle>, sqlx::Error> {
     sqlx::query_as::<_, Vehicle>(
         "SELECT
             v.id, v.plate_number, v.make, v.model, v.color, v.owner_person_id, v.notes, v.created_at,
@@ -178,19 +194,40 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<V
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vehicles").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vehicles")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let person_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
-        .fetch_all(pool)
-        .await?;
+    let person_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
+            .fetch_all(pool)
+            .await?;
 
     let samples = [
-        ("UBA 123X", Some("Toyota"), Some("Corolla"), Some("White"), person_ids.first().cloned()),
-        ("UBB 456Y", Some("Isuzu"), Some("D-Max"), Some("Silver"), None),
-        ("UBC 789Z", Some("Honda"), Some("CB150"), Some("Black"), person_ids.get(1).cloned()),
+        (
+            "UBA 123X",
+            Some("Toyota"),
+            Some("Corolla"),
+            Some("White"),
+            person_ids.first().cloned(),
+        ),
+        (
+            "UBB 456Y",
+            Some("Isuzu"),
+            Some("D-Max"),
+            Some("Silver"),
+            None,
+        ),
+        (
+            "UBC 789Z",
+            Some("Honda"),
+            Some("CB150"),
+            Some("Black"),
+            person_ids.get(1).cloned(),
+        ),
     ];
 
     for (plate_number, make, model, color, owner_person_id) in samples {

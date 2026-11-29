@@ -62,14 +62,21 @@ pub struct OpenedLink {
 }
 
 /// Opens a link for one person, starting the listener if it is not running.
-pub async fn open(pool: SqlitePool, vault_root: PathBuf, person_id: &str) -> Result<OpenedLink, String> {
-    let address = crate::transport::lan_address().ok_or_else(|| "This computer is not on a network a phone can reach.".to_string())?;
+pub async fn open(
+    pool: SqlitePool,
+    vault_root: PathBuf,
+    person_id: &str,
+) -> Result<OpenedLink, String> {
+    let address = crate::transport::lan_address()
+        .ok_or_else(|| "This computer is not on a network a phone can reach.".to_string())?;
     let port = match LISTENING.get() {
         Some(port) => *port,
         None => {
             let listener = match tokio::net::TcpListener::bind(("0.0.0.0", PORT)).await {
                 Ok(l) => l,
-                Err(_) => tokio::net::TcpListener::bind(("0.0.0.0", 0)).await.map_err(|e| e.to_string())?,
+                Err(_) => tokio::net::TcpListener::bind(("0.0.0.0", 0))
+                    .await
+                    .map_err(|e| e.to_string())?,
             };
             let port = listener.local_addr().map_err(|e| e.to_string())?.port();
             let router = Router::new()
@@ -82,18 +89,30 @@ pub async fn open(pool: SqlitePool, vault_root: PathBuf, person_id: &str) -> Res
             *LISTENING.get_or_init(|| port)
         }
     };
-    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-    links()
-        .lock()
-        .map_err(|_| "busy".to_string())?
-        .insert(token.clone(), Link { person_id: person_id.to_string(), expires: Instant::now() + LIFETIME });
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    links().lock().map_err(|_| "busy".to_string())?.insert(
+        token.clone(),
+        Link {
+            person_id: person_id.to_string(),
+            expires: Instant::now() + LIFETIME,
+        },
+    );
     let url = format!("http://{address}:{port}/p/{token}");
     let qr_svg = qrcode::QrCode::new(url.as_bytes())
         .map_err(|e| e.to_string())?
         .render::<qrcode::render::svg::Color>()
         .quiet_zone(false)
         .build();
-    Ok(OpenedLink { token, url, qr_svg, expires_in_secs: LIFETIME.as_secs() })
+    Ok(OpenedLink {
+        token,
+        url,
+        qr_svg,
+        expires_in_secs: LIFETIME.as_secs(),
+    })
 }
 
 /// Ends a link before it expires (the desk closed the window).
@@ -104,7 +123,10 @@ pub fn close(token: &str) {
 }
 
 async fn page(Path(token): Path<String>) -> Response {
-    let headers = [(header::CACHE_CONTROL, "no-store"), (header::REFERRER_POLICY, "no-referrer")];
+    let headers = [
+        (header::CACHE_CONTROL, "no-store"),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ];
     if live_person(&token).is_none() {
         let body = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='font:17px -apple-system,system-ui;padding:2rem;color:#111'><h1 style='font-size:1.3rem'>This link has ended</h1><p>Ask the officer at the desk for a new one.</p>";
         return (StatusCode::NOT_FOUND, headers, Html(body)).into_response();
@@ -118,19 +140,45 @@ struct Photo {
     data: String,
 }
 
-async fn receive(State(shared): State<Shared>, Path(token): Path<String>, Json(photo): Json<Photo>) -> Result<StatusCode, (StatusCode, String)> {
-    let person_id = live_person(&token).ok_or((StatusCode::NOT_FOUND, "This link has ended.".to_string()))?;
+async fn receive(
+    State(shared): State<Shared>,
+    Path(token): Path<String>,
+    Json(photo): Json<Photo>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let person_id =
+        live_person(&token).ok_or((StatusCode::NOT_FOUND, "This link has ended.".to_string()))?;
     if !people::PHOTO_ANGLES.contains(&photo.angle.as_str()) {
         return Err((StatusCode::BAD_REQUEST, "Unknown pose.".to_string()));
     }
     use base64::Engine;
-    let raw = photo.data.split_once(',').map(|(_, b)| b).unwrap_or(&photo.data);
-    let bytes = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| (StatusCode::BAD_REQUEST, "That picture could not be read.".to_string()))?;
+    let raw = photo
+        .data
+        .split_once(',')
+        .map(|(_, b)| b)
+        .unwrap_or(&photo.data);
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw)
+        .map_err(|_| {
+            (
+                StatusCode::BAD_REQUEST,
+                "That picture could not be read.".to_string(),
+            )
+        })?;
     if bytes.len() > 15_000_000 {
-        return Err((StatusCode::PAYLOAD_TOO_LARGE, "That picture is too large.".to_string()));
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "That picture is too large.".to_string(),
+        ));
     }
-    people::set_photo(&shared.pool, &shared.vault_root, &person_id, &photo.angle, &format!("{}.jpg", photo.angle), &bytes)
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    people::set_photo(
+        &shared.pool,
+        &shared.vault_root,
+        &person_id,
+        &photo.angle,
+        &format!("{}.jpg", photo.angle),
+        &bytes,
+    )
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     Ok(StatusCode::NO_CONTENT)
 }

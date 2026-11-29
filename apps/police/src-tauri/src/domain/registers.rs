@@ -42,26 +42,33 @@ pub async fn take_next(conn: &mut SqliteConnection, kind: &str) -> Result<(i64, 
     .bind(year)
     .execute(&mut *conn)
     .await?;
-    let number: i64 = sqlx::query_scalar("SELECT last_number FROM register_counters WHERE kind = ? AND year = ?")
-        .bind(kind)
-        .bind(year)
-        .fetch_one(&mut *conn)
-        .await?;
+    let number: i64 =
+        sqlx::query_scalar("SELECT last_number FROM register_counters WHERE kind = ? AND year = ?")
+            .bind(kind)
+            .bind(year)
+            .fetch_one(&mut *conn)
+            .await?;
     Ok((number, year))
 }
 
 /// What the next number would be, without taking it.
 pub async fn peek_next(pool: &SqlitePool, kind: &str) -> Result<RegisterNumber, sqlx::Error> {
     let year: i64 = sqlx::query_scalar(YEAR_SQL).fetch_one(pool).await?;
-    let last: Option<i64> = sqlx::query_scalar("SELECT last_number FROM register_counters WHERE kind = ? AND year = ?")
-        .bind(kind)
-        .bind(year)
-        .fetch_optional(pool)
-        .await?;
+    let last: Option<i64> =
+        sqlx::query_scalar("SELECT last_number FROM register_counters WHERE kind = ? AND year = ?")
+            .bind(kind)
+            .bind(year)
+            .fetch_optional(pool)
+            .await?;
     let number = last.unwrap_or(0) + 1;
-    let station: Option<String> = sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
-        .fetch_optional(pool)
-        .await?
-        .flatten();
-    Ok(RegisterNumber { number, year, reference: citation(kind, number, year, station.as_deref()) })
+    let station: Option<String> =
+        sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?
+            .flatten();
+    Ok(RegisterNumber {
+        number,
+        year,
+        reference: citation(kind, number, year, station.as_deref()),
+    })
 }

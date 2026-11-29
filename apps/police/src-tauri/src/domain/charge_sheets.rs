@@ -45,15 +45,30 @@ pub struct CreateChargeSheetInput {
     pub station_name: Option<String>,
 }
 
-pub(crate) async fn write_charge_sheet_markdown(pool: &SqlitePool, vault_root: &Path, record: &ChargeSheet) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "charge_sheet", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("charge_sheet-{}", record.id), &record.offence, record) {
+pub(crate) async fn write_charge_sheet_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &ChargeSheet,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "charge_sheet", &record.id).await
+    {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("charge_sheet-{}", record.id),
+            &record.offence,
+            record,
+        ) {
             log::warn!("failed to write charge sheet markdown: {e}");
         }
     }
 }
 
-pub async fn create_charge_sheet(pool: &SqlitePool, vault_root: &Path, input: CreateChargeSheetInput) -> Result<ChargeSheet, sqlx::Error> {
+pub async fn create_charge_sheet(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateChargeSheetInput,
+) -> Result<ChargeSheet, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -78,7 +93,9 @@ pub async fn create_charge_sheet(pool: &SqlitePool, vault_root: &Path, input: Cr
     if let Some(person_id) = &input.accused_person_id {
         super::cases::ensure_case_person(pool, &input.case_id, person_id, "accused").await?;
     }
-    let record = get_charge_sheet(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_charge_sheet(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_charge_sheet_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -111,12 +128,17 @@ pub async fn update_charge_sheet(
     if let Some(person_id) = &input.accused_person_id {
         super::cases::ensure_case_person(pool, &input.case_id, person_id, "accused").await?;
     }
-    let record = get_charge_sheet(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_charge_sheet(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_charge_sheet_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn list_charge_sheets(pool: &SqlitePool, query: &str) -> Result<Vec<ChargeSheet>, sqlx::Error> {
+pub async fn list_charge_sheets(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<ChargeSheet>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -179,7 +201,10 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<ChargeSheet>, sqlx::Error
     .await
 }
 
-pub async fn get_charge_sheet(pool: &SqlitePool, id: &str) -> Result<Option<ChargeSheet>, sqlx::Error> {
+pub async fn get_charge_sheet(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ChargeSheet>, sqlx::Error> {
     sqlx::query_as::<_, ChargeSheet>(
         "SELECT
             cs.id, cs.case_id, cs.accused_person_id, cs.offence, cs.statutory_section, cs.particulars,
@@ -199,7 +224,10 @@ pub async fn get_charge_sheet(pool: &SqlitePool, id: &str) -> Result<Option<Char
     .await
 }
 
-pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<ChargeSheet>, sqlx::Error> {
+pub async fn list_for_case(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Vec<ChargeSheet>, sqlx::Error> {
     sqlx::query_as::<_, ChargeSheet>(
         "SELECT
             cs.id, cs.case_id, cs.accused_person_id, cs.offence, cs.statutory_section, cs.particulars,
@@ -220,7 +248,10 @@ pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<Charg
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<ChargeSheet>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<ChargeSheet>, sqlx::Error> {
     sqlx::query_as::<_, ChargeSheet>(
         "SELECT
             cs.id, cs.case_id, cs.accused_person_id, cs.offence, cs.statutory_section, cs.particulars,
@@ -243,15 +274,20 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<C
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM charge_sheets").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM charge_sheets")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let case_id: Option<String> = sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
-    let Some(case_id) = case_id else { return Ok(()) };
+    let case_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    let Some(case_id) = case_id else {
+        return Ok(());
+    };
 
     let accused_person_id: Option<String> = sqlx::query_scalar(
         "SELECT person_id FROM case_people WHERE case_id = ? AND role IN ('accused', 'suspect') LIMIT 1",

@@ -19,18 +19,55 @@ pub fn layout() -> Layout {
     Layout {
         institution: "police",
         roots: vec![
-            Root { table: "cases", kind: "cases", reference_cols: &["reference"], title_cols: &["summary"], restricted_col: Some("restricted") },
-            Root { table: "people", kind: "people", reference_cols: &[], title_cols: &["first_name", "last_name"], restricted_col: None },
+            Root {
+                table: "cases",
+                kind: "cases",
+                reference_cols: &["reference"],
+                title_cols: &["summary"],
+                restricted_col: Some("restricted"),
+            },
+            Root {
+                table: "people",
+                kind: "people",
+                reference_cols: &[],
+                title_cols: &["first_name", "last_name"],
+                restricted_col: None,
+            },
         ],
         excluded: &[
-            "app_sessions", "auth_events", "auth_policy_new", "remote_sessions", "remote_access_log", "remote_access_settings",
-            "orchestra_state", "orchestra_papers", "orchestra_backups", "exchange_identity",
-            "library_folders", "library_trash", "backup_alerts", "command_link", "connection_requests", "dpp_connections",
+            "app_sessions",
+            "auth_events",
+            "auth_policy_new",
+            "remote_sessions",
+            "remote_access_log",
+            "remote_access_settings",
+            "orchestra_state",
+            "orchestra_papers",
+            "orchestra_backups",
+            "exchange_identity",
+            "library_folders",
+            "library_trash",
+            "backup_alerts",
+            "command_link",
+            "connection_requests",
+            "dpp_connections",
         ],
         station_only: &["audit_log"],
-        open_tables: &["cases", "exhibits", "exhibit_movements", "charge_sheets", "referrals"],
+        open_tables: &[
+            "cases",
+            "exhibits",
+            "exhibit_movements",
+            "charge_sheets",
+            "referrals",
+        ],
         redact_cols: &["secret"],
-        hidden_cols: &["crb_number", "crb_year", "restricted", "restricted_by", "incident_id"],
+        hidden_cols: &[
+            "crb_number",
+            "crb_year",
+            "restricted",
+            "restricted_by",
+            "incident_id",
+        ],
     }
 }
 
@@ -62,7 +99,9 @@ pub fn install(ctx: Context) {
 }
 
 pub fn context() -> Result<&'static Context, String> {
-    CONTEXT.get().ok_or_else(|| "The records folder is not set up yet.".to_string())
+    CONTEXT
+        .get()
+        .ok_or_else(|| "The records folder is not set up yet.".to_string())
 }
 
 /// Writes saved work to the folder as soon as it is saved (see `request_save`), and reconciles every 45 s.
@@ -79,7 +118,16 @@ pub fn start_mirror(pool: SqlitePool) {
                         None => None,
                     }
                     .or_else(pleadli_node_core::records_db::debug_institution_key);
-                    if let Err(e) = pleadli_node_core::records_db::sync(&pool, &ctx.vault_root, &ctx.root, &ctx.data_dir, &layout(), key.as_ref()).await {
+                    if let Err(e) = pleadli_node_core::records_db::sync(
+                        &pool,
+                        &ctx.vault_root,
+                        &ctx.root,
+                        &ctx.data_dir,
+                        &layout(),
+                        key.as_ref(),
+                    )
+                    .await
+                    {
                         if !matches!(e, pleadli_node_core::records_db::Error::NotAttached) {
                             log::warn!("records folder: {e}");
                         }
@@ -87,7 +135,12 @@ pub fn start_mirror(pool: SqlitePool) {
                 }
             }
             if let Ok(ctx) = context() {
-                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>("SELECT name FROM station_profile WHERE id = 'default'").fetch_optional(&pool).await {
+                if let Ok(Some(Some(name))) = sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT name FROM station_profile WHERE id = 'default'",
+                )
+                .fetch_optional(&pool)
+                .await
+                {
                     pleadli_node_core::records_db::set_name(&ctx.root, &name);
                 }
             }
@@ -110,7 +163,13 @@ mod tests {
     async fn station() -> (crate::db::Db, PathBuf) {
         let dir = std::env::temp_dir().join(format!("pleadli-records-station-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        (crate::db::startup(&dir, dir.join("legacy")).await.ok().unwrap(), dir)
+        (
+            crate::db::startup(&dir, dir.join("legacy"))
+                .await
+                .ok()
+                .unwrap(),
+            dir,
+        )
     }
 
     async fn counts(pool: &SqlitePool) -> BTreeMap<String, i64> {
@@ -123,8 +182,15 @@ mod tests {
             .map(|r| r.get::<String, _>(0))
             .collect();
         let mut out = BTreeMap::new();
-        for t in names.into_iter().filter(|t| !layout.excluded.contains(&t.as_str())) {
-            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\""))).fetch_one(pool).await.unwrap();
+        for t in names
+            .into_iter()
+            .filter(|t| !layout.excluded.contains(&t.as_str()))
+        {
+            let n: i64 =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\"")))
+                    .fetch_one(pool)
+                    .await
+                    .unwrap();
             out.insert(t, n);
         }
         out
@@ -140,7 +206,16 @@ mod tests {
         let witness = people::create_person(
             &a.pool,
             &a.vault_root,
-            people::CreatePersonInput { first_name: "Moses".into(), last_name: "Kibuuka".into(), other_names: None, phone: Some("0772 000 111".into()), national_id: None, address: Some("Kisenyi, Kampala".into()), date_of_birth: None, date_of_birth_estimated: false },
+            people::CreatePersonInput {
+                first_name: "Moses".into(),
+                last_name: "Kibuuka".into(),
+                other_names: None,
+                phone: Some("0772 000 111".into()),
+                national_id: None,
+                address: Some("Kisenyi, Kampala".into()),
+                date_of_birth: None,
+                date_of_birth_estimated: false,
+            },
         )
         .await
         .unwrap();
@@ -152,7 +227,10 @@ mod tests {
                 summary: "Theft of a motorcycle, Kisenyi Police Station".into(),
                 status: "open".into(),
                 incident_id: None,
-                people: vec![cases::CasePersonInput { person_id: witness.id.clone(), role: "witness".into() }],
+                people: vec![cases::CasePersonInput {
+                    person_id: witness.id.clone(),
+                    role: "witness".into(),
+                }],
                 restricted: false,
                 actor_id: None,
                 access_officer_ids: None,
@@ -164,7 +242,9 @@ mod tests {
             &a.pool,
             &a.vault_root,
             statements::CreateStatementInput {
-                content: crate::domain::seed_support::plain_text_to_rich_text_json("On Tuesday morning I saw two men push a red Bajaj Boxer out of the compound."),
+                content: crate::domain::seed_support::plain_text_to_rich_text_json(
+                    "On Tuesday morning I saw two men push a red Bajaj Boxer out of the compound.",
+                ),
                 person_id: witness.id.clone(),
                 case_id: Some(case.id.clone()),
                 officer_id: None,
@@ -195,29 +275,66 @@ mod tests {
         )
         .await
         .unwrap();
-        attachments::add_attachment_bytes(&a.pool, &a.vault_root, "exhibit", &exhibit.id, "frame-number.jpg", b"\xff\xd8\xff photo of the frame number").await.unwrap();
+        attachments::add_attachment_bytes(
+            &a.pool,
+            &a.vault_root,
+            "exhibit",
+            &exhibit.id,
+            "frame-number.jpg",
+            b"\xff\xd8\xff photo of the frame number",
+        )
+        .await
+        .unwrap();
 
         let entropy = backup::read_recovery_phrase(PHRASE).unwrap();
         let institution = records_db::InstitutionKey::from(&backup::institution_key(&entropy));
-        let report = records_db::sync(&a.pool, &a.vault_root, &records_root, &a_dir, &layout(), Some(&institution)).await.unwrap();
+        let report = records_db::sync(
+            &a.pool,
+            &a.vault_root,
+            &records_root,
+            &a_dir,
+            &layout(),
+            Some(&institution),
+        )
+        .await
+        .unwrap();
         assert_eq!(report.attachments_sealed, 1, "{report:?}");
         assert!(report.attachments_missing.is_empty(), "{report:?}");
 
         // The case reads as a paper, the statement does not appear in it.
         let scan = records::scan(&records_root).unwrap();
-        let folder = &scan.records.iter().find(|r| r.header.id == case.id).expect("the case has a folder").folder;
+        let folder = &scan
+            .records
+            .iter()
+            .find(|r| r.header.id == case.id)
+            .expect("the case has a folder")
+            .folder;
         let paper = std::fs::read_to_string(folder.join("record.md")).unwrap();
-        assert!(paper.contains("CRB 412/2026") && paper.contains("Red Bajaj Boxer"), "{paper}");
+        assert!(
+            paper.contains("CRB 412/2026") && paper.contains("Red Bajaj Boxer"),
+            "{paper}"
+        );
         assert!(!paper.contains("push a red Bajaj"), "{paper}");
         assert!(scan.records.iter().all(|r| r.is_intact()));
         // The case's statement and exhibit photograph are in the case's folder, not loose.
-        let in_case = std::fs::read_dir(folder.join("attachments")).unwrap().count();
+        let in_case = std::fs::read_dir(folder.join("attachments"))
+            .unwrap()
+            .count();
         assert_eq!(in_case, 1);
 
         // A new computer: nothing but the folder and the phrase.
         let (b, b_dir) = station().await;
         let rk = records_db::unlock_with_phrase(&records_root, &b_dir, PHRASE).unwrap();
-        let rep = records_db::recover(&b.pool, &b.vault_root, &records_root, &std::env::temp_dir().join("police-recover-marker"), &rk, &[]).await.unwrap();
+        let rep = records_db::recover(
+            &b.pool,
+            &b.vault_root,
+            &records_root,
+            &std::env::temp_dir().join("police-recover-marker"),
+            &rk,
+            &[],
+        )
+        .await
+        .unwrap();
         assert!(rep.skipped.is_empty(), "{rep:?}");
         assert_eq!(rep.attachments_restored, 1);
 
@@ -228,13 +345,36 @@ mod tests {
             let got = after.get(table).copied().unwrap_or(0);
             assert!(got >= *n, "{table}: {got} restored, {n} expected");
         }
-        let restored: String = sqlx::query_scalar("SELECT summary FROM cases WHERE reference = 'CRB 412/2026'").fetch_one(&b.pool).await.unwrap();
+        let restored: String =
+            sqlx::query_scalar("SELECT summary FROM cases WHERE reference = 'CRB 412/2026'")
+                .fetch_one(&b.pool)
+                .await
+                .unwrap();
         assert_eq!(restored, "Theft of a motorcycle, Kisenyi Police Station");
-        let stmt: String = sqlx::query_scalar("SELECT content FROM statements WHERE content LIKE '%Bajaj%'").fetch_one(&b.pool).await.unwrap();
-        assert!(stmt.contains("red Bajaj Boxer"), "restored statement was: {stmt}");
-        let stored: String = sqlx::query_scalar("SELECT stored_path FROM attachments WHERE entity_id = ?").bind(&exhibit.id).fetch_one(&b.pool).await.unwrap();
-        let aid: String = sqlx::query_scalar("SELECT id FROM attachments WHERE entity_id = ?").bind(&exhibit.id).fetch_one(&b.pool).await.unwrap();
-        assert_eq!(pleadli_node_core::vault::read(&b.vault_root, &stored, &aid).unwrap(), b"\xff\xd8\xff photo of the frame number");
+        let stmt: String =
+            sqlx::query_scalar("SELECT content FROM statements WHERE content LIKE '%Bajaj%'")
+                .fetch_one(&b.pool)
+                .await
+                .unwrap();
+        assert!(
+            stmt.contains("red Bajaj Boxer"),
+            "restored statement was: {stmt}"
+        );
+        let stored: String =
+            sqlx::query_scalar("SELECT stored_path FROM attachments WHERE entity_id = ?")
+                .bind(&exhibit.id)
+                .fetch_one(&b.pool)
+                .await
+                .unwrap();
+        let aid: String = sqlx::query_scalar("SELECT id FROM attachments WHERE entity_id = ?")
+            .bind(&exhibit.id)
+            .fetch_one(&b.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            pleadli_node_core::vault::read(&b.vault_root, &stored, &aid).unwrap(),
+            b"\xff\xd8\xff photo of the frame number"
+        );
         a.pool.close().await;
         b.pool.close().await;
     }

@@ -39,15 +39,30 @@ pub struct CreateStationAssetInput {
     pub notes: Option<String>,
 }
 
-pub(crate) async fn write_asset_markdown(pool: &SqlitePool, vault_root: &Path, record: &StationAsset) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "station_asset", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("station_asset-{}", record.id), &record.description, record) {
+pub(crate) async fn write_asset_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &StationAsset,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "station_asset", &record.id).await
+    {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("station_asset-{}", record.id),
+            &record.description,
+            record,
+        ) {
             log::warn!("failed to write station asset markdown: {e}");
         }
     }
 }
 
-pub async fn create_asset(pool: &SqlitePool, vault_root: &Path, input: CreateStationAssetInput) -> Result<StationAsset, sqlx::Error> {
+pub async fn create_asset(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateStationAssetInput,
+) -> Result<StationAsset, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -65,7 +80,9 @@ pub async fn create_asset(pool: &SqlitePool, vault_root: &Path, input: CreateSta
     .execute(pool)
     .await?;
 
-    let record = get_asset(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_asset(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_asset_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -178,9 +195,10 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
         return Ok(());
     }
 
-    let person_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
-        .fetch_all(pool)
-        .await?;
+    let person_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
+            .fetch_all(pool)
+            .await?;
     let person = person_ids.first().cloned();
 
     let samples = [

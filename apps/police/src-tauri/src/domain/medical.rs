@@ -72,7 +72,10 @@ macro_rules! select {
     };
 }
 
-pub async fn create_exam(pool: &SqlitePool, input: CreateMedicalExamInput) -> Result<MedicalExam, sqlx::Error> {
+pub async fn create_exam(
+    pool: &SqlitePool,
+    input: CreateMedicalExamInput,
+) -> Result<MedicalExam, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO medical_exams (id, kind, person_id, case_id, facility, examiner_name, requested_at, examined_at, status, findings, notes)
@@ -98,7 +101,11 @@ pub async fn create_exam(pool: &SqlitePool, input: CreateMedicalExamInput) -> Re
     get_exam(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
-pub async fn update_exam(pool: &SqlitePool, id: &str, input: CreateMedicalExamInput) -> Result<MedicalExam, sqlx::Error> {
+pub async fn update_exam(
+    pool: &SqlitePool,
+    id: &str,
+    input: CreateMedicalExamInput,
+) -> Result<MedicalExam, sqlx::Error> {
     sqlx::query(
         "UPDATE medical_exams SET kind = ?, person_id = ?, case_id = ?, facility = ?, examiner_name = ?, requested_at = ?,
          examined_at = ?, status = ?, findings = ?, notes = ? WHERE id = ?",
@@ -120,11 +127,23 @@ pub async fn update_exam(pool: &SqlitePool, id: &str, input: CreateMedicalExamIn
 }
 
 pub async fn get_exam(pool: &SqlitePool, id: &str) -> Result<Option<MedicalExam>, sqlx::Error> {
-    sqlx::query_as::<_, MedicalExam>(concat!(select!(), " WHERE e.id = ?")).bind(id).fetch_optional(pool).await
+    sqlx::query_as::<_, MedicalExam>(concat!(select!(), " WHERE e.id = ?"))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
 }
 
-pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<MedicalExam>, sqlx::Error> {
-    sqlx::query_as::<_, MedicalExam>(concat!(select!(), " WHERE e.case_id = ? ORDER BY e.requested_at DESC")).bind(case_id).fetch_all(pool).await
+pub async fn list_for_case(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Vec<MedicalExam>, sqlx::Error> {
+    sqlx::query_as::<_, MedicalExam>(concat!(
+        select!(),
+        " WHERE e.case_id = ? ORDER BY e.requested_at DESC"
+    ))
+    .bind(case_id)
+    .fetch_all(pool)
+    .await
 }
 
 pub async fn list_exams(pool: &SqlitePool, query: &str) -> Result<Vec<MedicalExam>, sqlx::Error> {
@@ -145,8 +164,16 @@ mod tests {
 
     fn input(kind: &str, status: &str, examined_at: Option<i64>) -> CreateMedicalExamInput {
         CreateMedicalExamInput {
-            kind: kind.into(), person_id: "p".into(), case_id: None, facility: None, examiner_name: None,
-            requested_at: 1, examined_at, status: status.into(), findings: None, notes: None,
+            kind: kind.into(),
+            person_id: "p".into(),
+            case_id: None,
+            facility: None,
+            examiner_name: None,
+            requested_at: 1,
+            examined_at,
+            status: status.into(),
+            findings: None,
+            notes: None,
         }
     }
 

@@ -1,6 +1,6 @@
 pub mod command_server;
-pub mod remote_server;
 pub mod phone_capture;
+pub mod remote_server;
 
 /// The address a phone or another computer on the station's network should use to reach this
 /// one. `local_ip()` simply returns the first interface, which on a laptop with a VPN or Docker
@@ -11,7 +11,22 @@ pub fn lan_address() -> Option<std::net::IpAddr> {
     use std::net::{IpAddr, Ipv4Addr};
     fn rank(name: &str, ip: &Ipv4Addr) -> Option<u8> {
         let n = name.to_ascii_lowercase();
-        let virtual_interface = ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "tailscale", "tun", "tap", "zt", "utun", "wg"].iter().any(|p| n.starts_with(p));
+        let virtual_interface = [
+            "docker",
+            "br-",
+            "veth",
+            "virbr",
+            "vmnet",
+            "vboxnet",
+            "tailscale",
+            "tun",
+            "tap",
+            "zt",
+            "utun",
+            "wg",
+        ]
+        .iter()
+        .any(|p| n.starts_with(p));
         let o = ip.octets();
         if ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || virtual_interface {
             return None;

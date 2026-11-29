@@ -27,10 +27,20 @@ mod tests {
     #[test]
     fn the_same_event_prints_the_same_whatever_the_computers_timezone() {
         const EVENT: i64 = 1_795_260_600_000; // 2026-11-21T11:30:00Z
-        for os_zone in ["UTC", "America/Los_Angeles", "Asia/Kolkata", "Pacific/Kiritimati", "Europe/Paris"] {
+        for os_zone in [
+            "UTC",
+            "America/Los_Angeles",
+            "Asia/Kolkata",
+            "Pacific/Kiritimati",
+            "Europe/Paris",
+        ] {
             // SAFETY: only this test touches TZ, and it is read by nothing in the timezone code.
             unsafe { std::env::set_var("TZ", os_zone) };
-            assert_eq!(display_ms(EVENT), "2026-11-21 14:30 (UTC+03:00)", "OS zone {os_zone}");
+            assert_eq!(
+                display_ms(EVENT),
+                "2026-11-21 14:30 (UTC+03:00)",
+                "OS zone {os_zone}"
+            );
         }
         unsafe { std::env::remove_var("TZ") };
     }

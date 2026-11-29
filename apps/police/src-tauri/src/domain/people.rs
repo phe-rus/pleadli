@@ -14,8 +14,8 @@ use super::statements::Statement;
 use super::station_diary::StationDiaryEntry;
 use super::vehicles::Vehicle;
 use super::{
-    attachments, bonds, cases, charge_sheets, custody, exhibits, incidents, markdown, statements, station_diary,
-    vehicles,
+    attachments, bonds, cases, charge_sheets, custody, exhibits, incidents, markdown, statements,
+    station_diary, vehicles,
 };
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -51,7 +51,11 @@ pub struct CreatePersonInput {
 
 /// A blank date means none was given.
 fn clean_dob(value: &Option<String>) -> Option<String> {
-    value.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string)
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
 }
 
 /// Best-effort — a Vault write failure must never fail the record save
@@ -59,13 +63,19 @@ fn clean_dob(value: &Option<String>) -> Option<String> {
 pub(crate) async fn write_person_markdown(pool: &SqlitePool, vault_root: &Path, record: &Person) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "person", &record.id).await {
         let title = format!("{} {}", record.first_name, record.last_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("person-{}", record.id), &title, record) {
+        if let Err(e) =
+            markdown::write_record(&dir, &format!("person-{}", record.id), &title, record)
+        {
             log::warn!("failed to write person markdown: {e}");
         }
     }
 }
 
-pub async fn create_person(pool: &SqlitePool, vault_root: &Path, input: CreatePersonInput) -> Result<Person, sqlx::Error> {
+pub async fn create_person(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreatePersonInput,
+) -> Result<Person, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -84,7 +94,9 @@ pub async fn create_person(pool: &SqlitePool, vault_root: &Path, input: CreatePe
     .execute(pool)
     .await?;
 
-    let record = get_person(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_person(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_person_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -113,7 +125,9 @@ pub async fn update_person(
     .execute(pool)
     .await?;
 
-    let record = get_person(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_person(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_person_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -122,9 +136,11 @@ pub async fn search_people(pool: &SqlitePool, query: &str) -> Result<Vec<Person>
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
-        return sqlx::query_as::<_, Person>("SELECT * FROM people ORDER BY created_at DESC LIMIT 50")
-            .fetch_all(pool)
-            .await;
+        return sqlx::query_as::<_, Person>(
+            "SELECT * FROM people ORDER BY created_at DESC LIMIT 50",
+        )
+        .fetch_all(pool)
+        .await;
     }
 
     let like = format!("%{trimmed}%");
@@ -157,7 +173,11 @@ pub async fn get_person(pool: &SqlitePool, id: &str) -> Result<Option<Person>, s
 
 /// Only lets a person's headshot point at a file already attached to
 /// that same person, never an arbitrary attachment id.
-pub async fn set_headshot(pool: &SqlitePool, person_id: &str, attachment_id: &str) -> Result<Person, sqlx::Error> {
+pub async fn set_headshot(
+    pool: &SqlitePool,
+    person_id: &str,
+    attachment_id: &str,
+) -> Result<Person, sqlx::Error> {
     let belongs: Option<String> = sqlx::query_scalar(
         "SELECT id FROM attachments WHERE id = ? AND entity_type = 'person' AND entity_id = ?",
     )
@@ -174,7 +194,9 @@ pub async fn set_headshot(pool: &SqlitePool, person_id: &str, attachment_id: &st
         .bind(person_id)
         .execute(pool)
         .await?;
-    get_person(pool, person_id).await?.ok_or(sqlx::Error::RowNotFound)
+    get_person(pool, person_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 pub async fn clear_headshot(pool: &SqlitePool, person_id: &str) -> Result<Person, sqlx::Error> {
@@ -182,7 +204,9 @@ pub async fn clear_headshot(pool: &SqlitePool, person_id: &str) -> Result<Person
         .bind(person_id)
         .execute(pool)
         .await?;
-    get_person(pool, person_id).await?.ok_or(sqlx::Error::RowNotFound)
+    get_person(pool, person_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 /// The four identification-photo slots a person record can carry: a
@@ -223,7 +247,8 @@ pub async fn set_photo(
     }
 
     let attachment =
-        attachments::add_attachment_bytes(pool, vault_root, "person", person_id, file_name, bytes).await?;
+        attachments::add_attachment_bytes(pool, vault_root, "person", person_id, file_name, bytes)
+            .await?;
 
     sqlx::query("UPDATE attachments SET photo_angle = ? WHERE id = ?")
         .bind(angle)
@@ -243,7 +268,12 @@ pub async fn set_photo(
 /// Empties one of a person's angle-photo slots. Clearing the front slot
 /// also clears the single-headshot pointer, same as `set_photo` keeps it
 /// in sync when that slot is filled.
-pub async fn clear_photo(pool: &SqlitePool, vault_root: &Path, person_id: &str, angle: &str) -> Result<(), attachments::AttachmentError> {
+pub async fn clear_photo(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    person_id: &str,
+    angle: &str,
+) -> Result<(), attachments::AttachmentError> {
     if let Some(existing_id) = existing_photo_attachment_id(pool, person_id, angle).await? {
         attachments::delete_attachment(pool, vault_root, &existing_id).await?;
     }
@@ -283,7 +313,10 @@ pub struct CaseRole {
     pub role: String,
 }
 
-pub async fn get_person_profile(pool: &SqlitePool, id: &str) -> Result<Option<PersonProfile>, sqlx::Error> {
+pub async fn get_person_profile(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<PersonProfile>, sqlx::Error> {
     let Some(person) = get_person(pool, id).await? else {
         return Ok(None);
     };
@@ -298,10 +331,11 @@ pub async fn get_person_profile(pool: &SqlitePool, id: &str) -> Result<Option<Pe
     let charge_sheets = charge_sheets::list_for_person(pool, id).await?;
     let vehicles = vehicles::list_for_person(pool, id).await?;
     let attachments = attachments::list_attachments(pool, "person", id).await?;
-    let case_roles = sqlx::query_as::<_, CaseRole>("SELECT case_id, role FROM case_people WHERE person_id = ?")
-        .bind(id)
-        .fetch_all(pool)
-        .await?;
+    let case_roles =
+        sqlx::query_as::<_, CaseRole>("SELECT case_id, role FROM case_people WHERE person_id = ?")
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
 
     Ok(Some(PersonProfile {
         person,
@@ -332,11 +366,46 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
     }
 
     let samples = [
-        ("Mungu", "Wasswa", Some("M."), Some("0772 445 190"), Some("CM9012345ABCDE"), Some("Ntinda, Kampala")),
-        ("Deborah", "Wasswa", None, Some("0701 223 887"), Some("CF8823410XYZAB"), Some("Bugolobi, Kampala")),
-        ("Wasswa", "Otema", Some("K."), Some("0782 991 004"), None, Some("Gulu Town")),
-        ("S.", "Kigozi", None, None, Some("CM7712209QRSTU"), Some("Mukono")),
-        ("Grace", "Nabirye", None, Some("0759 664 213"), Some("CF9034521LMNOP"), Some("Jinja Road, Kampala")),
+        (
+            "Mungu",
+            "Wasswa",
+            Some("M."),
+            Some("0772 445 190"),
+            Some("CM9012345ABCDE"),
+            Some("Ntinda, Kampala"),
+        ),
+        (
+            "Deborah",
+            "Wasswa",
+            None,
+            Some("0701 223 887"),
+            Some("CF8823410XYZAB"),
+            Some("Bugolobi, Kampala"),
+        ),
+        (
+            "Wasswa",
+            "Otema",
+            Some("K."),
+            Some("0782 991 004"),
+            None,
+            Some("Gulu Town"),
+        ),
+        (
+            "S.",
+            "Kigozi",
+            None,
+            None,
+            Some("CM7712209QRSTU"),
+            Some("Mukono"),
+        ),
+        (
+            "Grace",
+            "Nabirye",
+            None,
+            Some("0759 664 213"),
+            Some("CF9034521LMNOP"),
+            Some("Jinja Road, Kampala"),
+        ),
     ];
 
     for (first_name, last_name, other_names, phone, national_id, address) in samples {

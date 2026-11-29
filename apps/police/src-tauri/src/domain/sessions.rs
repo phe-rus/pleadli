@@ -63,17 +63,30 @@ pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<Actor>, sq
     .bind(&hash)
     .fetch_optional(pool)
     .await?;
-    let Some((session_id, last_seen)) = row else { return Ok(None) };
+    let Some((session_id, last_seen)) = row else {
+        return Ok(None);
+    };
 
-    let idle_minutes: i64 = sqlx::query_scalar("SELECT idle_timeout_minutes FROM auth_policy WHERE id = 'default'").fetch_one(pool).await?;
+    let idle_minutes: i64 =
+        sqlx::query_scalar("SELECT idle_timeout_minutes FROM auth_policy WHERE id = 'default'")
+            .fetch_one(pool)
+            .await?;
     let now = now_ms();
     if now - last_seen > idle_minutes * 60_000 {
-        sqlx::query("UPDATE app_sessions SET ended_at = ? WHERE id = ?").bind(now).bind(&session_id).execute(pool).await?;
+        sqlx::query("UPDATE app_sessions SET ended_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(&session_id)
+            .execute(pool)
+            .await?;
         return Ok(None);
     }
     // Recorded at most once a minute, so a busy window is not a write per call.
     if now - last_seen > 60_000 {
-        sqlx::query("UPDATE app_sessions SET last_seen_at = ? WHERE id = ?").bind(now).bind(&session_id).execute(pool).await?;
+        sqlx::query("UPDATE app_sessions SET last_seen_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(&session_id)
+            .execute(pool)
+            .await?;
     }
 
     sqlx::query_as::<_, Actor>(

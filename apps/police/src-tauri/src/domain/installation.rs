@@ -39,12 +39,16 @@ pub struct ExistingOfficer {
 }
 
 pub async fn mode(pool: &SqlitePool) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT mode FROM installation WHERE id = 'default'").fetch_optional(pool).await
+    sqlx::query_scalar("SELECT mode FROM installation WHERE id = 'default'")
+        .fetch_optional(pool)
+        .await
 }
 
 /// The sign-in requirement in force. A Command always needs a password.
 pub async fn effective_auth_mode(pool: &SqlitePool) -> Result<String, sqlx::Error> {
-    let policy: String = sqlx::query_scalar("SELECT mode FROM auth_policy WHERE id = 'default'").fetch_one(pool).await?;
+    let policy: String = sqlx::query_scalar("SELECT mode FROM auth_policy WHERE id = 'default'")
+        .fetch_one(pool)
+        .await?;
     if mode(pool).await?.as_deref() == Some("command") && policy == "badge_only" {
         return Ok("password".to_string());
     }
@@ -52,23 +56,38 @@ pub async fn effective_auth_mode(pool: &SqlitePool) -> Result<String, sqlx::Erro
 }
 
 pub async fn state(pool: &SqlitePool) -> Result<InstallationState, sqlx::Error> {
-    let row: Option<(String, Option<String>)> = sqlx::query_as("SELECT mode, command_level FROM installation WHERE id = 'default'").fetch_optional(pool).await?;
+    let row: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT mode, command_level FROM installation WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?;
     let (mode, command_level) = match row {
         Some((mode, level)) => (Some(mode), level),
         None => (None, None),
     };
     let admins: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officers WHERE role = 'admin' AND active = 1 AND badge_number IS NOT NULL").fetch_one(pool).await?;
     let name: Option<String> = match mode.as_deref() {
-        Some("station") => sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'").fetch_optional(pool).await?.flatten(),
+        Some("station") => {
+            sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
+                .fetch_optional(pool)
+                .await?
+                .flatten()
+        }
         _ => None,
     };
     let existing: Vec<ExistingOfficer> = if mode.is_none() {
-        sqlx::query_as::<_, (String, String, Option<String>, Option<String>)>("SELECT id, name, rank, badge_number FROM officers WHERE active = 1 ORDER BY name")
-            .fetch_all(pool)
-            .await?
-            .into_iter()
-            .map(|(id, name, rank, badge_number)| ExistingOfficer { id, name, rank, badge_number })
-            .collect()
+        sqlx::query_as::<_, (String, String, Option<String>, Option<String>)>(
+            "SELECT id, name, rank, badge_number FROM officers WHERE active = 1 ORDER BY name",
+        )
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(|(id, name, rank, badge_number)| ExistingOfficer {
+            id,
+            name,
+            rank,
+            badge_number,
+        })
+        .collect()
     } else {
         Vec::new()
     };
@@ -117,19 +136,37 @@ pub struct CommandSetupInput {
 
 /// Makes the administrator officer: an existing one is given the admin role and
 /// the badge typed; otherwise a new one is created.
-async fn make_administrator(pool: &SqlitePool, input: &AdministratorInput, with_password: bool) -> Result<Officer, DomainError> {
+async fn make_administrator(
+    pool: &SqlitePool,
+    input: &AdministratorInput,
+    with_password: bool,
+) -> Result<Officer, DomainError> {
     let badge = input.badge_number.trim();
     if badge.is_empty() {
-        return Err(DomainError::rejected("The administrator needs a badge number."));
+        return Err(DomainError::rejected(
+            "The administrator needs a badge number.",
+        ));
     }
-    let password = input.password.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    let password = input
+        .password
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty());
     if with_password && password.is_none_or(|p| p.chars().count() < 8) {
-        return Err(DomainError::rejected("A password of at least 8 characters is needed."));
+        return Err(DomainError::rejected(
+            "A password of at least 8 characters is needed.",
+        ));
     }
-    let password = if with_password { password.map(str::to_string) } else { None };
+    let password = if with_password {
+        password.map(str::to_string)
+    } else {
+        None
+    };
 
     if let Some(id) = &input.existing_officer_id {
-        let existing = officers::get_officer(pool, id).await?.ok_or_else(|| DomainError::rejected("That officer is not on the books."))?;
+        let existing = officers::get_officer(pool, id)
+            .await?
+            .ok_or_else(|| DomainError::rejected("That officer is not on the books."))?;
         let update = officers::UpdateOfficerInput {
             badge_number: Some(badge.to_string()),
             name: existing.name,
@@ -141,7 +178,9 @@ async fn make_administrator(pool: &SqlitePool, input: &AdministratorInput, with_
             person_id: existing.person_id,
             password,
         };
-        return officers::update_officer(pool, id, update).await.map_err(Into::into);
+        return officers::update_officer(pool, id, update)
+            .await
+            .map_err(Into::into);
     }
 
     let name = input.name.as_deref().map(str::trim).unwrap_or_default();
@@ -167,14 +206,19 @@ async fn make_administrator(pool: &SqlitePool, input: &AdministratorInput, with_
 
 async fn refuse_if_installed(pool: &SqlitePool) -> Result<(), DomainError> {
     if mode(pool).await?.is_some() {
-        return Err(DomainError::rejected("This installation is already set up."));
+        return Err(DomainError::rejected(
+            "This installation is already set up.",
+        ));
     }
     Ok(())
 }
 
 /// Sets up a Station: names it, records where it sits, makes the first
 /// administrator, and signs them in. Returns the session token and officer.
-pub async fn setup_station(pool: &SqlitePool, input: StationSetupInput) -> Result<(String, Officer), DomainError> {
+pub async fn setup_station(
+    pool: &SqlitePool,
+    input: StationSetupInput,
+) -> Result<(String, Officer), DomainError> {
     refuse_if_installed(pool).await?;
     let name = input.station_name.trim();
     if name.is_empty() {
@@ -191,25 +235,43 @@ pub async fn setup_station(pool: &SqlitePool, input: StationSetupInput) -> Resul
     .await?;
     super::units::save_chain(
         pool,
-        super::units::SaveChainInput { region: input.region, district: input.district, division: input.division },
+        super::units::SaveChainInput {
+            region: input.region,
+            district: input.district,
+            division: input.division,
+        },
     )
     .await?;
-    sqlx::query("INSERT INTO installation (id, mode) VALUES ('default', 'station')").execute(pool).await?;
-    super::auth::record_event(pool, Some(&admin), Some(admin.badge_number.as_deref().unwrap_or_default()), "installed", Some("Station set up")).await?;
+    sqlx::query("INSERT INTO installation (id, mode) VALUES ('default', 'station')")
+        .execute(pool)
+        .await?;
+    super::auth::record_event(
+        pool,
+        Some(&admin),
+        Some(admin.badge_number.as_deref().unwrap_or_default()),
+        "installed",
+        Some("Station set up"),
+    )
+    .await?;
 
     let token = sessions::create(pool, &admin.id).await?;
     Ok((token, admin))
 }
 
 /// Sets up a Command (HQ). Its administrator has a badge and a password.
-pub async fn setup_command(pool: &SqlitePool, input: CommandSetupInput) -> Result<(String, Officer), DomainError> {
+pub async fn setup_command(
+    pool: &SqlitePool,
+    input: CommandSetupInput,
+) -> Result<(String, Officer), DomainError> {
     refuse_if_installed(pool).await?;
     let name = input.command_name.trim();
     if name.is_empty() {
         return Err(DomainError::rejected("The command needs a name."));
     }
     if !COMMAND_LEVELS.contains(&input.level.as_str()) {
-        return Err(DomainError::rejected("Choose region, district or headquarters."));
+        return Err(DomainError::rejected(
+            "Choose region, district or headquarters.",
+        ));
     }
     let admin = make_administrator(pool, &input.administrator, true).await?;
 
@@ -219,8 +281,20 @@ pub async fn setup_command(pool: &SqlitePool, input: CommandSetupInput) -> Resul
         .bind(name)
         .execute(pool)
         .await?;
-    sqlx::query("INSERT INTO installation (id, mode, command_level) VALUES ('default', 'command', ?)").bind(&input.level).execute(pool).await?;
-    super::auth::record_event(pool, Some(&admin), admin.badge_number.as_deref(), "installed", Some("Command set up")).await?;
+    sqlx::query(
+        "INSERT INTO installation (id, mode, command_level) VALUES ('default', 'command', ?)",
+    )
+    .bind(&input.level)
+    .execute(pool)
+    .await?;
+    super::auth::record_event(
+        pool,
+        Some(&admin),
+        admin.badge_number.as_deref(),
+        "installed",
+        Some("Command set up"),
+    )
+    .await?;
 
     let token = sessions::create(pool, &admin.id).await?;
     Ok((token, admin))
@@ -231,7 +305,11 @@ pub async fn setup_command(pool: &SqlitePool, input: CommandSetupInput) -> Resul
 /// change must already have one, or they could not sign in again. Compiled out
 /// of release builds.
 #[cfg(debug_assertions)]
-pub async fn set_dev_mode(pool: &SqlitePool, officer_id: &str, new_mode: &str) -> Result<(), DomainError> {
+pub async fn set_dev_mode(
+    pool: &SqlitePool,
+    officer_id: &str,
+    new_mode: &str,
+) -> Result<(), DomainError> {
     if !["station", "command"].contains(&new_mode) {
         return Err(DomainError::rejected("Choose station or command."));
     }
@@ -239,11 +317,13 @@ pub async fn set_dev_mode(pool: &SqlitePool, officer_id: &str, new_mode: &str) -
         return Err(DomainError::rejected("Set this installation up first."));
     }
     if new_mode == "command" {
-        let has_password: bool = sqlx::query_scalar("SELECT COALESCE(password_hash, '') <> '' FROM officers WHERE id = ?")
-            .bind(officer_id)
-            .fetch_optional(pool)
-            .await?
-            .unwrap_or(false);
+        let has_password: bool = sqlx::query_scalar(
+            "SELECT COALESCE(password_hash, '') <> '' FROM officers WHERE id = ?",
+        )
+        .bind(officer_id)
+        .fetch_optional(pool)
+        .await?
+        .unwrap_or(false);
         if !has_password {
             return Err(DomainError::rejected("A command signs in with a password. Give your account a password first (Officers), then switch."));
         }
@@ -293,26 +373,39 @@ pub struct SharedSetup {
     pub people: Vec<SharedPerson>,
 }
 
-fn check_shared_secret(protection: &str, secret: Option<&str>, who: &str) -> Result<String, DomainError> {
+fn check_shared_secret(
+    protection: &str,
+    secret: Option<&str>,
+    who: &str,
+) -> Result<String, DomainError> {
     let s = secret.map(str::trim).unwrap_or_default();
     if protection == "basic" {
         if !(s.len() == 6 && s.chars().all(|c| c.is_ascii_digit())) {
-            return Err(DomainError::rejected(&format!("{who} needs a PIN of exactly 6 digits.")));
+            return Err(DomainError::rejected(&format!(
+                "{who} needs a PIN of exactly 6 digits."
+            )));
         }
     } else if s.chars().count() < 8 {
-        return Err(DomainError::rejected(&format!("{who} needs a password of at least 8 characters.")));
+        return Err(DomainError::rejected(&format!(
+            "{who} needs a password of at least 8 characters."
+        )));
     }
     Ok(s.to_string())
 }
 
-pub async fn setup_shared(pool: &SqlitePool, input: SharedSetup) -> Result<(String, Officer), DomainError> {
+pub async fn setup_shared(
+    pool: &SqlitePool,
+    input: SharedSetup,
+) -> Result<(String, Officer), DomainError> {
     refuse_if_installed(pool).await?;
     let name = input.office_name.trim();
     if name.is_empty() {
         return Err(DomainError::rejected("The office needs a name."));
     }
     if !["basic", "full"].contains(&input.protection.as_str()) {
-        return Err(DomainError::rejected("Choose a PIN, or a password with an authenticator."));
+        return Err(DomainError::rejected(
+            "Choose a PIN, or a password with an authenticator.",
+        ));
     }
     let command = match input.model.as_str() {
         "office" => false,
@@ -320,15 +413,29 @@ pub async fn setup_shared(pool: &SqlitePool, input: SharedSetup) -> Result<(Stri
         _ => return Err(DomainError::rejected("Choose a station or a headquarters.")),
     };
     let admin_in = &input.administrator;
-    let badge = admin_in.identifier.as_deref().map(str::trim).filter(|b| !b.is_empty()).ok_or_else(|| DomainError::rejected("The administrator needs a badge number."))?;
+    let badge = admin_in
+        .identifier
+        .as_deref()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .ok_or_else(|| DomainError::rejected("The administrator needs a badge number."))?;
     if admin_in.name.trim().is_empty() {
         return Err(DomainError::rejected("The administrator needs a name."));
     }
-    let admin_secret = check_shared_secret(&input.protection, admin_in.secret.as_deref(), "The administrator")?;
+    let admin_secret = check_shared_secret(
+        &input.protection,
+        admin_in.secret.as_deref(),
+        "The administrator",
+    )?;
     let factor = if input.protection == "full" {
-        let f = admin_in.second_factor.as_ref().ok_or_else(|| DomainError::rejected("Link the authenticator app before finishing."))?;
+        let f = admin_in
+            .second_factor
+            .as_ref()
+            .ok_or_else(|| DomainError::rejected("Link the authenticator app before finishing."))?;
         if !super::totp::verify(&f.secret, &f.code) {
-            return Err(DomainError::rejected("The code from the phone is not right."));
+            return Err(DomainError::rejected(
+                "The code from the phone is not right.",
+            ));
         }
         Some(f.secret.clone())
     } else {
@@ -339,34 +446,100 @@ pub async fn setup_shared(pool: &SqlitePool, input: SharedSetup) -> Result<(Stri
         if p.name.trim().is_empty() {
             continue;
         }
-        let b = p.identifier.as_deref().map(str::trim).filter(|b| !b.is_empty()).ok_or_else(|| DomainError::rejected(&format!("{} needs a badge number.", p.name.trim())))?;
+        let b = p
+            .identifier
+            .as_deref()
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .ok_or_else(|| {
+                DomainError::rejected(&format!("{} needs a badge number.", p.name.trim()))
+            })?;
         let s = check_shared_secret(&input.protection, p.secret.as_deref(), p.name.trim())?;
         others.push((p, b.to_string(), s));
     }
 
     let admin = officers::create_officer(
         pool,
-        CreateOfficerInput { badge_number: Some(badge.to_string()), name: admin_in.name.trim().to_string(), rank: admin_in.rank.clone(), post: None, role: "admin".to_string(), notes: None, person_id: None, password: Some(admin_secret) },
+        CreateOfficerInput {
+            badge_number: Some(badge.to_string()),
+            name: admin_in.name.trim().to_string(),
+            rank: admin_in.rank.clone(),
+            post: None,
+            role: "admin".to_string(),
+            notes: None,
+            person_id: None,
+            password: Some(admin_secret),
+        },
     )
     .await?;
     if let Some(key) = &factor {
-        sqlx::query("UPDATE officers SET totp_secret = ? WHERE id = ?").bind(key).bind(&admin.id).execute(pool).await?;
+        sqlx::query("UPDATE officers SET totp_secret = ? WHERE id = ?")
+            .bind(key)
+            .bind(&admin.id)
+            .execute(pool)
+            .await?;
     }
     for (p, b, s) in others {
-        let role = if p.role == "admin" { "officer".to_string() } else { p.role.clone() };
-        officers::create_officer(pool, CreateOfficerInput { badge_number: Some(b), name: p.name.trim().to_string(), rank: p.rank.clone(), post: None, role, notes: None, person_id: None, password: Some(s) }).await?;
+        let role = if p.role == "admin" {
+            "officer".to_string()
+        } else {
+            p.role.clone()
+        };
+        officers::create_officer(
+            pool,
+            CreateOfficerInput {
+                badge_number: Some(b),
+                name: p.name.trim().to_string(),
+                rank: p.rank.clone(),
+                post: None,
+                role,
+                notes: None,
+                person_id: None,
+                password: Some(s),
+            },
+        )
+        .await?;
     }
 
     sqlx::query("INSERT INTO station_profile (id, name) VALUES ('default', ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name").bind(name).execute(pool).await?;
     if command {
         sqlx::query("INSERT INTO installation (id, mode, command_level) VALUES ('default', 'command', 'headquarters')").execute(pool).await?;
     } else {
-        super::units::save_chain(pool, super::units::SaveChainInput { region: input.region.clone(), district: None, division: None }).await?;
-        sqlx::query("INSERT INTO installation (id, mode) VALUES ('default', 'station')").execute(pool).await?;
+        super::units::save_chain(
+            pool,
+            super::units::SaveChainInput {
+                region: input.region.clone(),
+                district: None,
+                division: None,
+            },
+        )
+        .await?;
+        sqlx::query("INSERT INTO installation (id, mode) VALUES ('default', 'station')")
+            .execute(pool)
+            .await?;
     }
-    let policy = if input.protection == "basic" { "pin" } else { "full" };
-    sqlx::query("UPDATE auth_policy SET mode = ?, updated_at = ? WHERE id = 'default'").bind(policy).bind(super::time::now_ms()).execute(pool).await?;
-    super::auth::record_event(pool, Some(&admin), admin.badge_number.as_deref(), "installed", Some(if command { "Command set up" } else { "Station set up" })).await?;
+    let policy = if input.protection == "basic" {
+        "pin"
+    } else {
+        "full"
+    };
+    sqlx::query("UPDATE auth_policy SET mode = ?, updated_at = ? WHERE id = 'default'")
+        .bind(policy)
+        .bind(super::time::now_ms())
+        .execute(pool)
+        .await?;
+    super::auth::record_event(
+        pool,
+        Some(&admin),
+        admin.badge_number.as_deref(),
+        "installed",
+        Some(if command {
+            "Command set up"
+        } else {
+            "Station set up"
+        }),
+    )
+    .await?;
 
     let token = sessions::create(pool, &admin.id).await?;
     Ok((token, admin))

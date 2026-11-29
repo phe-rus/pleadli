@@ -68,13 +68,25 @@ pub fn problem(pack: &Pack) -> Option<String> {
             return Some("Every rule needs an id.".into());
         }
         if !STATUSES.contains(&rule.status.as_str()) {
-            return Some(format!("Rule {} has an unknown status. Use draft, sourced or reviewed.", rule.id));
+            return Some(format!(
+                "Rule {} has an unknown status. Use draft, sourced or reviewed.",
+                rule.id
+            ));
         }
-        if rule.status == "reviewed" && (rule.reviewed_by.as_deref().unwrap_or("").is_empty() || rule.reviewed_on.as_deref().unwrap_or("").is_empty()) {
-            return Some(format!("Rule {} is marked reviewed but does not say who reviewed it and when.", rule.id));
+        if rule.status == "reviewed"
+            && (rule.reviewed_by.as_deref().unwrap_or("").is_empty()
+                || rule.reviewed_on.as_deref().unwrap_or("").is_empty())
+        {
+            return Some(format!(
+                "Rule {} is marked reviewed but does not say who reviewed it and when.",
+                rule.id
+            ));
         }
         if rule.status != "draft" && rule.citation.as_deref().unwrap_or("").is_empty() {
-            return Some(format!("Rule {} is marked {} but has no citation.", rule.id, rule.status));
+            return Some(format!(
+                "Rule {} is marked {} but has no citation.",
+                rule.id, rule.status
+            ));
         }
     }
     None
@@ -101,8 +113,14 @@ pub fn is_known_country(code: &str) -> bool {
 
 /// The country this station works under, set in its profile; Uganda until it is set.
 pub async fn station_country(pool: &SqlitePool) -> Result<String, sqlx::Error> {
-    let found: Option<Option<String>> = sqlx::query_scalar("SELECT country FROM station_profile WHERE id = 'default'").fetch_optional(pool).await?;
-    Ok(found.flatten().filter(|c| is_known_country(c)).unwrap_or_else(|| DEFAULT_COUNTRY.to_string()))
+    let found: Option<Option<String>> =
+        sqlx::query_scalar("SELECT country FROM station_profile WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?;
+    Ok(found
+        .flatten()
+        .filter(|c| is_known_country(c))
+        .unwrap_or_else(|| DEFAULT_COUNTRY.to_string()))
 }
 
 /// Make sure the packs that ship with the app are in the table, and that the pack in force for each
@@ -124,7 +142,12 @@ pub async fn ensure_built_in(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await?;
 
         let mut current = active(pool, &pack.country).await?;
-        let missing: Vec<Rule> = pack.rules.iter().filter(|r| current.rule(&r.id).is_none()).cloned().collect();
+        let missing: Vec<Rule> = pack
+            .rules
+            .iter()
+            .filter(|r| current.rule(&r.id).is_none())
+            .cloned()
+            .collect();
         if !missing.is_empty() {
             current.rules.extend(missing);
             current.version += 1;
@@ -144,10 +167,12 @@ pub async fn ensure_built_in(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 
 /// The rules in force for a country: the highest version loaded.
 pub async fn active(pool: &SqlitePool, country: &str) -> Result<Pack, sqlx::Error> {
-    let body: Option<String> = sqlx::query_scalar("SELECT body FROM rule_packs WHERE country = ? ORDER BY version DESC LIMIT 1")
-        .bind(country)
-        .fetch_optional(pool)
-        .await?;
+    let body: Option<String> = sqlx::query_scalar(
+        "SELECT body FROM rule_packs WHERE country = ? ORDER BY version DESC LIMIT 1",
+    )
+    .bind(country)
+    .fetch_optional(pool)
+    .await?;
     Ok(body
         .and_then(|b| serde_json::from_str(&b).ok())
         .or_else(|| built_in_for(country))
@@ -161,14 +186,22 @@ pub async fn active_for_station(pool: &SqlitePool) -> Result<Pack, sqlx::Error> 
 
 /// Load a newer pack. It must be valid and have a higher version than the one in force.
 pub async fn import(pool: &SqlitePool, json: &str, imported_by: &str) -> Result<Pack, String> {
-    let pack: Pack = serde_json::from_str(json).map_err(|e| format!("This is not a rules pack: {e}"))?;
+    let pack: Pack =
+        serde_json::from_str(json).map_err(|e| format!("This is not a rules pack: {e}"))?;
     if let Some(reason) = problem(&pack) {
         return Err(reason);
     }
-    let current: Option<i64> = sqlx::query_scalar("SELECT MAX(version) FROM rule_packs WHERE country = ?").bind(&pack.country).fetch_one(pool).await.map_err(|e| e.to_string())?;
+    let current: Option<i64> =
+        sqlx::query_scalar("SELECT MAX(version) FROM rule_packs WHERE country = ?")
+            .bind(&pack.country)
+            .fetch_one(pool)
+            .await
+            .map_err(|e| e.to_string())?;
     let current = current.unwrap_or(0);
     if pack.version <= current {
-        return Err(format!("The pack in force is version {current}. Load a pack with a higher version number."));
+        return Err(format!(
+            "The pack in force is version {current}. Load a pack with a higher version number."
+        ));
     }
     sqlx::query("INSERT INTO rule_packs (id, country, version, body, source, imported_at, imported_by) VALUES (?, ?, ?, ?, 'imported', ?, ?)")
         .bind(Uuid::new_v4().to_string())
@@ -206,18 +239,38 @@ fn blank_to_none(text: Option<String>) -> Option<String> {
 /// Change one rule in the pack in force. The result is saved as the next version of the pack (the
 /// earlier versions stay in the table), so who changed what, and when, is never lost. Marking a rule
 /// reviewed fills in the reviewer from whoever is signed in, and today's date, unless given.
-pub async fn update_rule(pool: &SqlitePool, rule_id: &str, edit: RuleEdit, edited_by: &str, today: &str) -> Result<Pack, String> {
+pub async fn update_rule(
+    pool: &SqlitePool,
+    rule_id: &str,
+    edit: RuleEdit,
+    edited_by: &str,
+    today: &str,
+) -> Result<Pack, String> {
     let mut pack = active_for_station(pool).await.map_err(|e| e.to_string())?;
-    let rule = pack.rules.iter_mut().find(|r| r.id == rule_id).ok_or_else(|| "There is no such rule.".to_string())?;
+    let rule = pack
+        .rules
+        .iter_mut()
+        .find(|r| r.id == rule_id)
+        .ok_or_else(|| "There is no such rule.".to_string())?;
 
     if rule.kind == "number" {
         match edit.value {
             Some(v) if v > 0 => rule.value = Some(v),
-            _ => return Err("This rule is a number of hours or days. Enter a number above zero.".into()),
+            _ => {
+                return Err(
+                    "This rule is a number of hours or days. Enter a number above zero.".into(),
+                )
+            }
         }
     }
     if rule.kind == "offence_list" {
-        let clean = |list: Option<Vec<String>>| list.unwrap_or_default().into_iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect::<Vec<_>>();
+        let clean = |list: Option<Vec<String>>| {
+            list.unwrap_or_default()
+                .into_iter()
+                .map(|t| t.trim().to_lowercase())
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+        };
         rule.terms = clean(edit.terms);
         rule.exceptions = clean(edit.exceptions);
     }
@@ -261,19 +314,40 @@ mod tests {
     async fn test_pool() -> SqlitePool {
         let dir = std::env::temp_dir().join(format!("pleadli-rules-test-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        crate::db::startup(&dir, dir.join("vault")).await.ok().unwrap().pool
+        crate::db::startup(&dir, dir.join("vault"))
+            .await
+            .ok()
+            .unwrap()
+            .pool
     }
 
     fn edit(value: Option<i64>, status: &str) -> RuleEdit {
-        RuleEdit { value, terms: None, exceptions: None, text: None, citation: Some("Police Act, s. 25".into()), status: status.into(), reviewed_by: None, reviewed_on: None, note: None }
+        RuleEdit {
+            value,
+            terms: None,
+            exceptions: None,
+            text: None,
+            citation: Some("Police Act, s. 25".into()),
+            status: status.into(),
+            reviewed_by: None,
+            reviewed_on: None,
+            note: None,
+        }
     }
-
 
     #[tokio::test]
     async fn a_rule_the_app_adds_later_is_merged_without_undoing_the_offices_edits() {
         let pool = test_pool().await;
         ensure_built_in(&pool).await.unwrap();
-        update_rule(&pool, "custody.limit_hours", edit(Some(72), "draft"), "Legal Officer", "2026-12-01").await.unwrap();
+        update_rule(
+            &pool,
+            "custody.limit_hours",
+            edit(Some(72), "draft"),
+            "Legal Officer",
+            "2026-12-01",
+        )
+        .await
+        .unwrap();
 
         // An office pack that lacks one of the shipped rules, as if the app had added it since.
         let mut trimmed = active(&pool, DEFAULT_COUNTRY).await.unwrap();
@@ -286,15 +360,30 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        assert!(active(&pool, DEFAULT_COUNTRY).await.unwrap().rule("juvenile.age").is_none());
+        assert!(active(&pool, DEFAULT_COUNTRY)
+            .await
+            .unwrap()
+            .rule("juvenile.age")
+            .is_none());
 
         ensure_built_in(&pool).await.unwrap();
         let merged = active(&pool, DEFAULT_COUNTRY).await.unwrap();
-        assert!(merged.rule("juvenile.age").is_some(), "the missing rule comes back");
-        assert_eq!(merged.rule("custody.limit_hours").unwrap().value, Some(72), "the office's edit is kept");
+        assert!(
+            merged.rule("juvenile.age").is_some(),
+            "the missing rule comes back"
+        );
+        assert_eq!(
+            merged.rule("custody.limit_hours").unwrap().value,
+            Some(72),
+            "the office's edit is kept"
+        );
         let version = merged.version;
         ensure_built_in(&pool).await.unwrap();
-        assert_eq!(active(&pool, DEFAULT_COUNTRY).await.unwrap().version, version, "running it again changes nothing");
+        assert_eq!(
+            active(&pool, DEFAULT_COUNTRY).await.unwrap().version,
+            version,
+            "running it again changes nothing"
+        );
         pool.close().await;
     }
 
@@ -302,23 +391,68 @@ mod tests {
     async fn a_station_works_under_the_rules_of_its_own_country() {
         let pool = test_pool().await;
         ensure_built_in(&pool).await.unwrap();
-        assert_eq!(station_country(&pool).await.unwrap(), "UG", "Uganda until the profile says otherwise");
-        assert_eq!(active_for_station(&pool).await.unwrap().rule("custody.limit_hours").unwrap().value, Some(48));
+        assert_eq!(
+            station_country(&pool).await.unwrap(),
+            "UG",
+            "Uganda until the profile says otherwise"
+        );
+        assert_eq!(
+            active_for_station(&pool)
+                .await
+                .unwrap()
+                .rule("custody.limit_hours")
+                .unwrap()
+                .value,
+            Some(48)
+        );
 
         sqlx::query("INSERT INTO station_profile (id, name, country) VALUES ('default', 'Kilimani', 'KE') ON CONFLICT(id) DO UPDATE SET country = 'KE'").execute(&pool).await.unwrap();
         let kenya = active_for_station(&pool).await.unwrap();
         assert_eq!(kenya.country, "KE");
         assert_eq!(kenya.rule("custody.limit_hours").unwrap().value, Some(24));
-        assert!(kenya.rule("custody.transfer_window_days").is_none(), "no transfer window is claimed for Kenya");
-        assert!(kenya.rules.iter().all(|r| r.status == "draft"), "nothing is shown as checked");
+        assert!(
+            kenya.rule("custody.transfer_window_days").is_none(),
+            "no transfer window is claimed for Kenya"
+        );
+        assert!(
+            kenya.rules.iter().all(|r| r.status == "draft"),
+            "nothing is shown as checked"
+        );
 
         // An edit changes that country's pack, not Uganda's.
-        update_rule(&pool, "custody.limit_hours", edit(Some(36), "draft"), "Legal Officer", "2026-12-01").await.unwrap();
-        assert_eq!(active_for_station(&pool).await.unwrap().rule("custody.limit_hours").unwrap().value, Some(36));
-        assert_eq!(active(&pool, "UG").await.unwrap().rule("custody.limit_hours").unwrap().value, Some(48));
+        update_rule(
+            &pool,
+            "custody.limit_hours",
+            edit(Some(36), "draft"),
+            "Legal Officer",
+            "2026-12-01",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            active_for_station(&pool)
+                .await
+                .unwrap()
+                .rule("custody.limit_hours")
+                .unwrap()
+                .value,
+            Some(36)
+        );
+        assert_eq!(
+            active(&pool, "UG")
+                .await
+                .unwrap()
+                .rule("custody.limit_hours")
+                .unwrap()
+                .value,
+            Some(48)
+        );
 
         // An unknown country code falls back to Uganda and cannot be saved as the station's country.
-        sqlx::query("UPDATE station_profile SET country = 'ZZ'").execute(&pool).await.unwrap();
+        sqlx::query("UPDATE station_profile SET country = 'ZZ'")
+            .execute(&pool)
+            .await
+            .unwrap();
         assert_eq!(station_country(&pool).await.unwrap(), "UG");
         pool.close().await;
     }
@@ -328,32 +462,85 @@ mod tests {
         ensure_built_in(&pool).await.unwrap();
         let before = active(&pool, DEFAULT_COUNTRY).await.unwrap();
 
-        let pack = update_rule(&pool, "custody.limit_hours", edit(Some(72), "reviewed"), "Legal Officer", "2026-12-01").await.unwrap();
+        let pack = update_rule(
+            &pool,
+            "custody.limit_hours",
+            edit(Some(72), "reviewed"),
+            "Legal Officer",
+            "2026-12-01",
+        )
+        .await
+        .unwrap();
         assert_eq!(pack.version, before.version + 1);
         let rule = pack.rule("custody.limit_hours").unwrap();
         assert_eq!(rule.value, Some(72));
-        assert_eq!(rule.reviewed_by.as_deref(), Some("Legal Officer"), "the signed-in officer is the reviewer unless one is named");
+        assert_eq!(
+            rule.reviewed_by.as_deref(),
+            Some("Legal Officer"),
+            "the signed-in officer is the reviewer unless one is named"
+        );
         assert_eq!(rule.reviewed_on.as_deref(), Some("2026-12-01"));
-        assert_eq!(active(&pool, DEFAULT_COUNTRY).await.unwrap().version, pack.version);
-        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rule_packs WHERE country = ?").bind(DEFAULT_COUNTRY).fetch_one(&pool).await.unwrap();
+        assert_eq!(
+            active(&pool, DEFAULT_COUNTRY).await.unwrap().version,
+            pack.version
+        );
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rule_packs WHERE country = ?")
+            .bind(DEFAULT_COUNTRY)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         assert!(kept >= 2, "the earlier version stays in the table");
 
         // Refused: a number that is not above zero, an unknown rule, "sourced" without a citation.
-        assert!(update_rule(&pool, "custody.limit_hours", edit(Some(0), "sourced"), "x", "2026-12-01").await.is_err());
-        assert!(update_rule(&pool, "no.such.rule", edit(Some(1), "draft"), "x", "2026-12-01").await.is_err());
+        assert!(update_rule(
+            &pool,
+            "custody.limit_hours",
+            edit(Some(0), "sourced"),
+            "x",
+            "2026-12-01"
+        )
+        .await
+        .is_err());
+        assert!(update_rule(
+            &pool,
+            "no.such.rule",
+            edit(Some(1), "draft"),
+            "x",
+            "2026-12-01"
+        )
+        .await
+        .is_err());
         let mut no_citation = edit(Some(48), "sourced");
         no_citation.citation = None;
-        assert!(update_rule(&pool, "custody.limit_hours", no_citation, "x", "2026-12-01").await.is_err());
+        assert!(
+            update_rule(&pool, "custody.limit_hours", no_citation, "x", "2026-12-01")
+                .await
+                .is_err()
+        );
 
         // An offence list keeps its offences, lower-cased and trimmed.
         let mut list = edit(None, "draft");
         list.terms = Some(vec!["  Murder ".into(), "".into(), "Treason".into()]);
-        let pack = update_rule(&pool, "bond.not_police_bailable", list, "x", "2026-12-01").await.unwrap();
-        assert_eq!(pack.rule("bond.not_police_bailable").unwrap().terms, vec!["murder", "treason"]);
+        let pack = update_rule(&pool, "bond.not_police_bailable", list, "x", "2026-12-01")
+            .await
+            .unwrap();
+        assert_eq!(
+            pack.rule("bond.not_police_bailable").unwrap().terms,
+            vec!["murder", "treason"]
+        );
         let mut empty = edit(None, "draft");
         empty.terms = Some(vec![]);
-        let cleared = update_rule(&pool, "bond.not_police_bailable", empty, "x", "2026-12-01").await.unwrap();
-        assert!(cleared.rule("bond.not_police_bailable").unwrap().terms.is_empty(), "an office may clear a list until its legal officer fills it");
+        let cleared = update_rule(&pool, "bond.not_police_bailable", empty, "x", "2026-12-01")
+            .await
+            .unwrap();
+        assert!(
+            cleared
+                .rule("bond.not_police_bailable")
+                .unwrap()
+                .terms
+                .is_empty(),
+            "an office may clear a list until its legal officer fills it"
+        );
         pool.close().await;
     }
 

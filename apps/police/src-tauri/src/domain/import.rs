@@ -16,8 +16,8 @@ use std::path::Path;
 
 use super::people::Person;
 use super::{
-    bonds, cases, charge_sheets, custody, duty, exhibits, officers, people, referrals, station_assets,
-    station_diary, statements, vehicles,
+    bonds, cases, charge_sheets, custody, duty, exhibits, officers, people, referrals, statements,
+    station_assets, station_diary, vehicles,
 };
 
 #[derive(Debug, Serialize)]
@@ -29,7 +29,11 @@ pub struct ImportField {
 }
 
 fn field(key: &str, label: &str, required: bool) -> ImportField {
-    ImportField { key: key.to_string(), label: label.to_string(), required }
+    ImportField {
+        key: key.to_string(),
+        label: label.to_string(),
+        required,
+    }
 }
 
 /// The mappable field list for a given importable entity type, or `None`
@@ -72,7 +76,11 @@ pub fn import_fields(entity_type: &str) -> Option<Vec<ImportField>> {
             field("caseReference", "Case reference", false),
             field("arrestedAt", "Arrested at", true),
             field("location", "Location", false),
-            field("crossJurisdictionTransfer", "Cross-jurisdiction transfer (yes/no)", true),
+            field(
+                "crossJurisdictionTransfer",
+                "Cross-jurisdiction transfer (yes/no)",
+                true,
+            ),
             field("transferredAt", "Transferred at", false),
             field("status", "Status", true),
             field("releasedAt", "Released at", false),
@@ -223,7 +231,9 @@ impl From<csv::Error> for ImportError {
 }
 
 fn parse_csv(path: &Path) -> Result<ImportPreview, ImportError> {
-    let mut reader = csv::ReaderBuilder::new().has_headers(true).from_path(path)?;
+    let mut reader = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_path(path)?;
     let headers = reader.headers()?.iter().map(|h| h.to_string()).collect();
 
     let mut rows = Vec::new();
@@ -255,7 +265,8 @@ fn cell_to_string(cell: &calamine::Data) -> String {
 fn parse_spreadsheet(path: &Path) -> Result<ImportPreview, ImportError> {
     use calamine::Reader;
 
-    let mut workbook = calamine::open_workbook_auto(path).map_err(|e| ImportError::Spreadsheet(e.to_string()))?;
+    let mut workbook =
+        calamine::open_workbook_auto(path).map_err(|e| ImportError::Spreadsheet(e.to_string()))?;
     let sheet_name = workbook
         .sheet_names()
         .first()
@@ -266,14 +277,23 @@ fn parse_spreadsheet(path: &Path) -> Result<ImportPreview, ImportError> {
         .map_err(|e| ImportError::Spreadsheet(e.to_string()))?;
 
     let mut rows_iter = range.rows();
-    let headers: Vec<String> = rows_iter.next().map(|r| r.iter().map(cell_to_string).collect()).unwrap_or_default();
-    let rows: Vec<Vec<String>> = rows_iter.map(|r| r.iter().map(cell_to_string).collect()).collect();
+    let headers: Vec<String> = rows_iter
+        .next()
+        .map(|r| r.iter().map(cell_to_string).collect())
+        .unwrap_or_default();
+    let rows: Vec<Vec<String>> = rows_iter
+        .map(|r| r.iter().map(cell_to_string).collect())
+        .collect();
 
     Ok(ImportPreview { headers, rows })
 }
 
 pub fn parse_import_file(path: &Path) -> Result<ImportPreview, ImportError> {
-    let extension = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
     match extension.as_str() {
         "csv" => parse_csv(path),
         "xlsx" | "xlsm" | "xls" | "xlsb" | "ods" => parse_spreadsheet(path),
@@ -315,14 +335,22 @@ pub struct PersonResolution {
 /// than one candidate either way) comes back unresolved for the officer
 /// to pick from `candidates` or choose to create a new person; nothing
 /// here ever auto-links on a fuzzy or partial match.
-pub async fn resolve_people(pool: &SqlitePool, candidates: Vec<PersonCandidate>) -> Result<Vec<PersonResolution>, sqlx::Error> {
+pub async fn resolve_people(
+    pool: &SqlitePool,
+    candidates: Vec<PersonCandidate>,
+) -> Result<Vec<PersonResolution>, sqlx::Error> {
     let mut results = Vec::with_capacity(candidates.len());
 
     for candidate in candidates {
         let mut exact_match = None;
         let mut others: Vec<Person> = Vec::new();
 
-        if let Some(national_id) = candidate.national_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(national_id) = candidate
+            .national_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let matches = sqlx::query_as::<_, Person>("SELECT * FROM people WHERE national_id = ?")
                 .bind(national_id)
                 .fetch_all(pool)
@@ -354,7 +382,11 @@ pub async fn resolve_people(pool: &SqlitePool, candidates: Vec<PersonCandidate>)
             }
         }
 
-        results.push(PersonResolution { key: candidate.key, exact_match, candidates: others });
+        results.push(PersonResolution {
+            key: candidate.key,
+            exact_match,
+            candidates: others,
+        });
     }
 
     Ok(results)
@@ -369,14 +401,21 @@ pub struct CaseResolution {
 
 /// Exact reference match only, same reasoning as `resolve_people`: a
 /// case reference is either found or it isn't, never guessed at.
-pub async fn resolve_cases(pool: &SqlitePool, references: Vec<String>) -> Result<Vec<CaseResolution>, sqlx::Error> {
+pub async fn resolve_cases(
+    pool: &SqlitePool,
+    references: Vec<String>,
+) -> Result<Vec<CaseResolution>, sqlx::Error> {
     let mut results = Vec::with_capacity(references.len());
     for reference in references {
-        let matched_case_id: Option<String> = sqlx::query_scalar("SELECT id FROM cases WHERE reference = ?")
-            .bind(&reference)
-            .fetch_optional(pool)
-            .await?;
-        results.push(CaseResolution { reference, matched_case_id });
+        let matched_case_id: Option<String> =
+            sqlx::query_scalar("SELECT id FROM cases WHERE reference = ?")
+                .bind(&reference)
+                .fetch_optional(pool)
+                .await?;
+        results.push(CaseResolution {
+            reference,
+            matched_case_id,
+        });
     }
     Ok(results)
 }
@@ -415,7 +454,10 @@ fn plain_text_to_rich_text(text: &str) -> String {
 }
 
 fn get<'a>(row: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
-    row.get(key).map(String::as_str).map(str::trim).filter(|s| !s.is_empty())
+    row.get(key)
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
 
 fn get_owned(row: &HashMap<String, String>, key: &str) -> Option<String> {
@@ -423,7 +465,9 @@ fn get_owned(row: &HashMap<String, String>, key: &str) -> Option<String> {
 }
 
 fn get_bool(row: &HashMap<String, String>, key: &str) -> bool {
-    get(row, key).map(|s| matches!(s.to_lowercase().as_str(), "yes" | "y" | "true" | "1")).unwrap_or(false)
+    get(row, key)
+        .map(|s| matches!(s.to_lowercase().as_str(), "yes" | "y" | "true" | "1"))
+        .unwrap_or(false)
 }
 
 fn require(row: &HashMap<String, String>, key: &str, label: &str) -> Result<String, String> {
@@ -444,18 +488,33 @@ fn parse_flexible_datetime(raw: &str) -> Option<i64> {
         return Some(dt.timestamp_millis());
     }
 
-    const DATETIME_FORMATS: [&str; 6] =
-        ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M"];
+    const DATETIME_FORMATS: [&str; 6] = [
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%d/%m/%Y %H:%M",
+        "%m/%d/%Y %H:%M",
+    ];
     for fmt in DATETIME_FORMATS {
         if let Ok(naive) = chrono::NaiveDateTime::parse_from_str(s, fmt) {
             return Some(naive.and_utc().timestamp_millis());
         }
     }
 
-    const DATE_FORMATS: [&str; 6] = ["%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y", "%B %d, %Y", "%d %B %Y"];
+    const DATE_FORMATS: [&str; 6] = [
+        "%Y-%m-%d",
+        "%d/%m/%Y",
+        "%m/%d/%Y",
+        "%d-%m-%Y",
+        "%B %d, %Y",
+        "%d %B %Y",
+    ];
     for fmt in DATE_FORMATS {
         if let Ok(date) = chrono::NaiveDate::parse_from_str(s, fmt) {
-            return date.and_hms_opt(0, 0, 0).map(|dt| dt.and_utc().timestamp_millis());
+            return date
+                .and_hms_opt(0, 0, 0)
+                .map(|dt| dt.and_utc().timestamp_millis());
         }
     }
 
@@ -465,13 +524,16 @@ fn parse_flexible_datetime(raw: &str) -> Option<i64> {
 fn get_timestamp(row: &HashMap<String, String>, key: &str) -> Result<Option<i64>, String> {
     match get(row, key) {
         None => Ok(None),
-        Some(raw) => parse_flexible_datetime(raw).map(Some).ok_or_else(|| format!("Could not read a date from '{raw}'.")),
+        Some(raw) => parse_flexible_datetime(raw)
+            .map(Some)
+            .ok_or_else(|| format!("Could not read a date from '{raw}'.")),
     }
 }
 
 fn require_timestamp(row: &HashMap<String, String>, key: &str, label: &str) -> Result<i64, String> {
     let raw = require(row, key, label)?;
-    parse_flexible_datetime(&raw).ok_or_else(|| format!("Could not read '{label}' as a date: '{raw}'."))
+    parse_flexible_datetime(&raw)
+        .ok_or_else(|| format!("Could not read '{label}' as a date: '{raw}'."))
 }
 
 /// Builds the one entity's real `Create*Input` from an already
@@ -479,7 +541,12 @@ fn require_timestamp(row: &HashMap<String, String>, key: &str, label: &str) -> R
 /// field names `import_fields` exposes, plus a resolved `personId`
 /// and/or `caseId` in place of the pseudo person/case fields) and calls
 /// the same `create_*` function the interactive form uses.
-async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row: &HashMap<String, String>) -> Result<(), String> {
+async fn import_one(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    entity_type: &str,
+    row: &HashMap<String, String>,
+) -> Result<(), String> {
     match entity_type {
         "person" => {
             let input = people::CreatePersonInput {
@@ -492,7 +559,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 date_of_birth: get_owned(row, "dateOfBirth"),
                 date_of_birth_estimated: false,
             };
-            people::create_person(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            people::create_person(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "case" => {
             let input = cases::CreateCaseInput {
@@ -505,7 +575,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 actor_id: None,
                 access_officer_ids: None,
             };
-            cases::create_case(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            cases::create_case(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "statement" => {
             let content = require(row, "content", "Statement content")?;
@@ -517,7 +590,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 officer_name: get_owned(row, "officerName"),
                 given_at: require_timestamp(row, "givenAt", "Date given")?,
             };
-            statements::create_statement(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            statements::create_statement(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "custody_record" => {
             let input = custody::CreateCustodyRecordInput {
@@ -536,7 +612,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 legal_requested_at: None,
                 legal_note: None,
             };
-            custody::create_record(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            custody::create_record(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "bond" => {
             let input = bonds::CreateBondInput {
@@ -555,7 +634,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 granted_at: require_timestamp(row, "grantedAt", "Granted at")?,
                 notes: get_owned(row, "notes"),
             };
-            bonds::create_bond(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            bonds::create_bond(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "exhibit" => {
             let input = exhibits::CreateExhibitInput {
@@ -573,7 +655,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 status: require(row, "status", "Status")?,
                 notes: get_owned(row, "notes"),
             };
-            exhibits::create_exhibit(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            exhibits::create_exhibit(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "charge_sheet" => {
             let input = charge_sheets::CreateChargeSheetInput {
@@ -587,7 +672,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 officer_name: get_owned(row, "officerName"),
                 station_name: get_owned(row, "stationName"),
             };
-            charge_sheets::create_charge_sheet(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            charge_sheets::create_charge_sheet(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "referral" => {
             let input = referrals::CreateReferralInput {
@@ -600,7 +688,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 officer_name: get_owned(row, "officerName"),
                 notes: get_owned(row, "notes"),
             };
-            referrals::create_referral(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            referrals::create_referral(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "station_diary_entry" => {
             let content = require(row, "content", "Content")?;
@@ -609,7 +700,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 content: plain_text_to_rich_text(&content),
                 person_id: get_owned(row, "personId"),
             };
-            station_diary::create_entry(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            station_diary::create_entry(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "duty_assignment" => {
             let input = duty::CreateDutyAssignmentInput {
@@ -621,7 +715,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 shift_end: require_timestamp(row, "shiftEnd", "Shift end")?,
                 notes: get_owned(row, "notes"),
             };
-            duty::create_assignment(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            duty::create_assignment(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "station_asset" => {
             let input = station_assets::CreateStationAssetInput {
@@ -633,7 +730,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 person_id: get_owned(row, "personId"),
                 notes: get_owned(row, "notes"),
             };
-            station_assets::create_asset(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            station_assets::create_asset(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "officer" => {
             let first = require(row, "personFirstName", "Person: first name")?;
@@ -648,7 +748,10 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 person_id: get_owned(row, "personId"),
                 password: None,
             };
-            officers::create_officer(pool, input).await.map(|_| ()).map_err(|e| e.to_string())
+            officers::create_officer(pool, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         "vehicle" => {
             let input = vehicles::CreateVehicleInput {
@@ -659,13 +762,21 @@ async fn import_one(pool: &SqlitePool, vault_root: &Path, entity_type: &str, row
                 owner_person_id: get_owned(row, "personId"),
                 notes: get_owned(row, "notes"),
             };
-            vehicles::create_vehicle(pool, vault_root, input).await.map(|_| ()).map_err(|e| e.to_string())
+            vehicles::create_vehicle(pool, vault_root, input)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string())
         }
         other => Err(format!("Unsupported record type: {other}")),
     }
 }
 
-pub async fn bulk_import(pool: &SqlitePool, vault_root: &Path, entity_type: &str, rows: Vec<HashMap<String, String>>) -> BulkImportResult {
+pub async fn bulk_import(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    entity_type: &str,
+    rows: Vec<HashMap<String, String>>,
+) -> BulkImportResult {
     let mut imported = 0;
     let mut failed = Vec::new();
 

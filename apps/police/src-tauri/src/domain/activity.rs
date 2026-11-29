@@ -2,7 +2,10 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use super::search::full_name;
-use super::{bonds, cases, charge_sheets, custody, incidents, referrals, shift_log, statements, station_diary, vehicles};
+use super::{
+    bonds, cases, charge_sheets, custody, incidents, referrals, shift_log, statements,
+    station_diary, vehicles,
+};
 
 /// The cross-domain "what's happening" feed for Overview. Deliberately a
 /// derived view, not a new table: each domain already exposes its own
@@ -62,7 +65,11 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .await?
         .into_iter()
         .map(|s| {
-            let name = full_name(&s.person_first_name, &s.person_last_name, s.person_other_names.as_deref());
+            let name = full_name(
+                &s.person_first_name,
+                &s.person_last_name,
+                s.person_other_names.as_deref(),
+            );
             ActivityItem {
                 id: s.id.clone(),
                 entity_type: "statement".to_string(),
@@ -80,7 +87,11 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .await?
         .into_iter()
         .map(|r| {
-            let name = full_name(&r.person_first_name, &r.person_last_name, r.person_other_names.as_deref());
+            let name = full_name(
+                &r.person_first_name,
+                &r.person_last_name,
+                r.person_other_names.as_deref(),
+            );
             ActivityItem {
                 id: r.id.clone(),
                 entity_type: "custody_record".to_string(),
@@ -98,7 +109,11 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .await?
         .into_iter()
         .map(|b| {
-            let name = full_name(&b.person_first_name, &b.person_last_name, b.person_other_names.as_deref());
+            let name = full_name(
+                &b.person_first_name,
+                &b.person_last_name,
+                b.person_other_names.as_deref(),
+            );
             ActivityItem {
                 id: b.id.clone(),
                 entity_type: "bond".to_string(),
@@ -116,10 +131,13 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .await?
         .into_iter()
         .map(|cs| {
-            let name = cs
-                .accused_first_name
-                .as_deref()
-                .map(|first| full_name(first, cs.accused_last_name.as_deref().unwrap_or(""), cs.accused_other_names.as_deref()));
+            let name = cs.accused_first_name.as_deref().map(|first| {
+                full_name(
+                    first,
+                    cs.accused_last_name.as_deref().unwrap_or(""),
+                    cs.accused_other_names.as_deref(),
+                )
+            });
             ActivityItem {
                 id: cs.id.clone(),
                 entity_type: "charge_sheet".to_string(),
@@ -139,7 +157,12 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .map(|r| ActivityItem {
             id: r.id.clone(),
             entity_type: "referral".to_string(),
-            title: format!("Referral: {}", r.destination_name.clone().unwrap_or_else(|| r.destination_type.clone())),
+            title: format!(
+                "Referral: {}",
+                r.destination_name
+                    .clone()
+                    .unwrap_or_else(|| r.destination_type.clone())
+            ),
             subtitle: r.case_reference.clone(),
             occurred_at: r.created_at,
             route: format!("/referrals?open={}", r.id),
@@ -169,10 +192,13 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
         .await?
         .into_iter()
         .map(|v| {
-            let owner = v
-                .owner_first_name
-                .as_deref()
-                .map(|first| full_name(first, v.owner_last_name.as_deref().unwrap_or(""), v.owner_other_names.as_deref()));
+            let owner = v.owner_first_name.as_deref().map(|first| {
+                full_name(
+                    first,
+                    v.owner_last_name.as_deref().unwrap_or(""),
+                    v.owner_other_names.as_deref(),
+                )
+            });
             ActivityItem {
                 id: v.id.clone(),
                 entity_type: "vehicle".to_string(),
@@ -193,7 +219,11 @@ pub async fn recent(pool: &SqlitePool) -> Result<Vec<ActivityItem>, sqlx::Error>
             id: c.id.clone(),
             entity_type: "officer_check_in".to_string(),
             title: format!("{} checked in", c.officer_name),
-            subtitle: if c.method == "remote_scan" { "Remote scan".to_string() } else { "Badge entry".to_string() },
+            subtitle: if c.method == "remote_scan" {
+                "Remote scan".to_string()
+            } else {
+                "Badge entry".to_string()
+            },
             occurred_at: c.checked_in_at,
             route: format!("/roster?open={}", c.id),
         })

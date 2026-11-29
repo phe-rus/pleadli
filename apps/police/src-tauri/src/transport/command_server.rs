@@ -27,7 +27,10 @@ struct LookupQuery {
     number: String,
 }
 
-async fn lookup(State(pool): State<SqlitePool>, Query(query): Query<LookupQuery>) -> Result<Json<StationLookup>, ApiError> {
+async fn lookup(
+    State(pool): State<SqlitePool>,
+    Query(query): Query<LookupQuery>,
+) -> Result<Json<StationLookup>, ApiError> {
     match command::lookup(&pool, &query.number).await {
         Ok(Some(found)) => Ok(Json(found)),
         Ok(None) => Err((StatusCode::UNAUTHORIZED, command::NOT_ACCEPTED.to_string())),
@@ -35,8 +38,15 @@ async fn lookup(State(pool): State<SqlitePool>, Query(query): Query<LookupQuery>
     }
 }
 
-async fn connect(State(pool): State<SqlitePool>, ConnectInfo(from): ConnectInfo<SocketAddr>, Json(input): Json<ConnectInput>) -> Result<Json<ConnectOutcome>, ApiError> {
-    command::request_connection(&pool, input, &from.ip().to_string()).await.map(Json).map_err(domain_error)
+async fn connect(
+    State(pool): State<SqlitePool>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    Json(input): Json<ConnectInput>,
+) -> Result<Json<ConnectOutcome>, ApiError> {
+    command::request_connection(&pool, input, &from.ip().to_string())
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
 #[derive(Deserialize)]
@@ -45,12 +55,22 @@ struct StatusQuery {
     token_hash: String,
 }
 
-async fn status(State(pool): State<SqlitePool>, Path(id): Path<String>, Query(query): Query<StatusQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let status = command::request_status(&pool, &id, &query.token_hash).await.map_err(domain_error)?;
+async fn status(
+    State(pool): State<SqlitePool>,
+    Path(id): Path<String>,
+    Query(query): Query<StatusQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let status = command::request_status(&pool, &id, &query.token_hash)
+        .await
+        .map_err(domain_error)?;
     Ok(Json(serde_json::json!({ "status": status })))
 }
 
-async fn report(State(pool): State<SqlitePool>, headers: HeaderMap, Json(input): Json<ReportInput>) -> Result<StatusCode, ApiError> {
+async fn report(
+    State(pool): State<SqlitePool>,
+    headers: HeaderMap,
+    Json(input): Json<ReportInput>,
+) -> Result<StatusCode, ApiError> {
     let token = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -58,7 +78,9 @@ async fn report(State(pool): State<SqlitePool>, headers: HeaderMap, Json(input):
         .map(str::trim)
         .unwrap_or_default()
         .to_string();
-    command::receive_report(&pool, &token, input).await.map_err(domain_error)?;
+    command::receive_report(&pool, &token, input)
+        .await
+        .map_err(domain_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -81,7 +103,8 @@ pub async fn run(pool: SqlitePool) {
             match tokio::net::TcpListener::bind(("0.0.0.0", port)).await {
                 Ok(listener) => {
                     log::info!("command listener on port {port}");
-                    let app = router(pool.clone()).into_make_service_with_connect_info::<SocketAddr>();
+                    let app =
+                        router(pool.clone()).into_make_service_with_connect_info::<SocketAddr>();
                     if let Err(e) = axum::serve(listener, app).await {
                         log::warn!("command listener stopped: {e}");
                     }

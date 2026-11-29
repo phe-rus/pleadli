@@ -12,7 +12,9 @@ use super::medical::MedicalExam;
 use super::referrals::Referral;
 use super::registers;
 use super::statements::Statement;
-use super::{attachments, bonds, charge_sheets, custody, exhibits, markdown, medical, referrals, statements};
+use super::{
+    attachments, bonds, charge_sheets, custody, exhibits, markdown, medical, referrals, statements,
+};
 
 /// The role list (complainant, suspect, witness, victim, accused) is exactly
 /// what docs/police/PRODUCT.md specifies for how a Case relates to People —
@@ -85,20 +87,35 @@ async fn set_case_access(
     officer_ids: &Option<Vec<String>>,
 ) -> Result<(), sqlx::Error> {
     if !restricted {
-        sqlx::query("DELETE FROM case_access WHERE case_id = ?").bind(case_id).execute(&mut **tx).await?;
+        sqlx::query("DELETE FROM case_access WHERE case_id = ?")
+            .bind(case_id)
+            .execute(&mut **tx)
+            .await?;
         return Ok(());
     }
-    let Some(officer_ids) = officer_ids else { return Ok(()) };
-    sqlx::query("DELETE FROM case_access WHERE case_id = ?").bind(case_id).execute(&mut **tx).await?;
+    let Some(officer_ids) = officer_ids else {
+        return Ok(());
+    };
+    sqlx::query("DELETE FROM case_access WHERE case_id = ?")
+        .bind(case_id)
+        .execute(&mut **tx)
+        .await?;
     for officer_id in officer_ids {
-        sqlx::query("INSERT OR IGNORE INTO case_access (case_id, officer_id) VALUES (?, ?)").bind(case_id).bind(officer_id).execute(&mut **tx).await?;
+        sqlx::query("INSERT OR IGNORE INTO case_access (case_id, officer_id) VALUES (?, ?)")
+            .bind(case_id)
+            .bind(officer_id)
+            .execute(&mut **tx)
+            .await?;
     }
     Ok(())
 }
 
 /** The officers named as allowed to open a restricted case. */
 pub async fn access_list(pool: &SqlitePool, case_id: &str) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT officer_id FROM case_access WHERE case_id = ?").bind(case_id).fetch_all(pool).await
+    sqlx::query_scalar("SELECT officer_id FROM case_access WHERE case_id = ?")
+        .bind(case_id)
+        .fetch_all(pool)
+        .await
 }
 
 async fn set_case_people(
@@ -126,13 +143,22 @@ async fn set_case_people(
 
 pub(crate) async fn write_case_markdown(pool: &SqlitePool, vault_root: &Path, record: &Case) {
     if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "case", &record.id).await {
-        if let Err(e) = markdown::write_record(&dir, &format!("case-{}", record.id), &record.reference, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("case-{}", record.id),
+            &record.reference,
+            record,
+        ) {
             log::warn!("failed to write case markdown: {e}");
         }
     }
 }
 
-pub async fn create_case(pool: &SqlitePool, vault_root: &Path, input: CreateCaseInput) -> Result<Case, sqlx::Error> {
+pub async fn create_case(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateCaseInput,
+) -> Result<Case, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
 
@@ -141,11 +167,16 @@ pub async fn create_case(pool: &SqlitePool, vault_root: &Path, input: CreateCase
     // reference typed by hand is kept exactly as written and takes no number.
     let (reference, crb_year, crb_number) = if input.reference.trim().is_empty() {
         let (number, year) = registers::take_next(&mut tx, registers::CRB).await?;
-        let station: Option<String> = sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
-            .fetch_optional(&mut *tx)
-            .await?
-            .flatten();
-        (registers::citation(registers::CRB, number, year, station.as_deref()), Some(year), Some(number))
+        let station: Option<String> =
+            sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
+                .fetch_optional(&mut *tx)
+                .await?
+                .flatten();
+        (
+            registers::citation(registers::CRB, number, year, station.as_deref()),
+            Some(year),
+            Some(number),
+        )
     } else {
         (input.reference.trim().to_string(), None, None)
     };
@@ -172,7 +203,12 @@ pub async fn create_case(pool: &SqlitePool, vault_root: &Path, input: CreateCase
     Ok(record)
 }
 
-pub async fn update_case(pool: &SqlitePool, vault_root: &Path, id: &str, input: CreateCaseInput) -> Result<Case, sqlx::Error> {
+pub async fn update_case(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+    input: CreateCaseInput,
+) -> Result<Case, sqlx::Error> {
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
 
     sqlx::query("UPDATE cases SET reference = ?, summary = ?, status = ?, incident_id = ?, restricted = ?,
@@ -278,7 +314,10 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<C
     .await
 }
 
-pub async fn list_case_people(pool: &SqlitePool, case_id: &str) -> Result<Vec<CasePerson>, sqlx::Error> {
+pub async fn list_case_people(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Vec<CasePerson>, sqlx::Error> {
     sqlx::query_as::<_, CasePerson>(
         "SELECT
             cp.id, cp.case_id, cp.person_id, cp.role,
@@ -314,7 +353,10 @@ pub struct CaseWorkspace {
     pub attachments: Vec<Attachment>,
 }
 
-pub async fn get_case_workspace(pool: &SqlitePool, id: &str) -> Result<Option<CaseWorkspace>, sqlx::Error> {
+pub async fn get_case_workspace(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<CaseWorkspace>, sqlx::Error> {
     let Some(case) = get_case(pool, id).await? else {
         return Ok(None);
     };
@@ -345,24 +387,34 @@ pub async fn get_case_workspace(pool: &SqlitePool, id: &str) -> Result<Option<Ca
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cases").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cases")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let person_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
-        .fetch_all(pool)
-        .await?;
-    let incident_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM incidents ORDER BY created_at LIMIT 1")
-        .fetch_all(pool)
-        .await?;
+    let person_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 2")
+            .fetch_all(pool)
+            .await?;
+    let incident_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM incidents ORDER BY created_at LIMIT 1")
+            .fetch_all(pool)
+            .await?;
 
     let mut people = Vec::new();
     if let Some(p) = person_ids.first() {
-        people.push(CasePersonInput { person_id: p.clone(), role: "complainant".to_string() });
+        people.push(CasePersonInput {
+            person_id: p.clone(),
+            role: "complainant".to_string(),
+        });
     }
     if let Some(p) = person_ids.get(1) {
-        people.push(CasePersonInput { person_id: p.clone(), role: "suspect".to_string() });
+        people.push(CasePersonInput {
+            person_id: p.clone(),
+            role: "suspect".to_string(),
+        });
     }
 
     create_case(
@@ -387,28 +439,39 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
 /** Someone the paperwork names (booked into the cells, charged) is also a person on the case, so
  * the case page never under-reports who is involved. A person already on the case keeps their
  * role, except that a suspect who is then charged becomes the accused. */
-pub async fn ensure_case_person(pool: &SqlitePool, case_id: &str, person_id: &str, role: &str) -> Result<(), sqlx::Error> {
-    let existing: Option<String> = sqlx::query_scalar("SELECT role FROM case_people WHERE case_id = ? AND person_id = ? LIMIT 1")
-        .bind(case_id)
-        .bind(person_id)
-        .fetch_optional(pool)
-        .await?;
+pub async fn ensure_case_person(
+    pool: &SqlitePool,
+    case_id: &str,
+    person_id: &str,
+    role: &str,
+) -> Result<(), sqlx::Error> {
+    let existing: Option<String> = sqlx::query_scalar(
+        "SELECT role FROM case_people WHERE case_id = ? AND person_id = ? LIMIT 1",
+    )
+    .bind(case_id)
+    .bind(person_id)
+    .fetch_optional(pool)
+    .await?;
     match existing {
         None => {
-            sqlx::query("INSERT INTO case_people (id, case_id, person_id, role) VALUES (?, ?, ?, ?)")
-                .bind(Uuid::new_v4().to_string())
-                .bind(case_id)
-                .bind(person_id)
-                .bind(role)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "INSERT INTO case_people (id, case_id, person_id, role) VALUES (?, ?, ?, ?)",
+            )
+            .bind(Uuid::new_v4().to_string())
+            .bind(case_id)
+            .bind(person_id)
+            .bind(role)
+            .execute(pool)
+            .await?;
         }
         Some(current) if current == "suspect" && role == "accused" => {
-            sqlx::query("UPDATE case_people SET role = 'accused' WHERE case_id = ? AND person_id = ?")
-                .bind(case_id)
-                .bind(person_id)
-                .execute(pool)
-                .await?;
+            sqlx::query(
+                "UPDATE case_people SET role = 'accused' WHERE case_id = ? AND person_id = ?",
+            )
+            .bind(case_id)
+            .bind(person_id)
+            .execute(pool)
+            .await?;
         }
         Some(_) => {}
     }
@@ -430,7 +493,10 @@ pub fn apply_access(mut case: Case, hidden: &[String]) -> Case {
 
 /** The restricted cases this officer may not see: administrators see all, and so do the officer who
  * restricted a case and anyone on its access list. Lists of papers leave out whatever belongs to these. */
-pub async fn hidden_case_ids(pool: &SqlitePool, actor: &super::sessions::Actor) -> Result<Vec<String>, sqlx::Error> {
+pub async fn hidden_case_ids(
+    pool: &SqlitePool,
+    actor: &super::sessions::Actor,
+) -> Result<Vec<String>, sqlx::Error> {
     if actor.role == "admin" {
         return Ok(vec![]);
     }
@@ -444,33 +510,84 @@ pub async fn hidden_case_ids(pool: &SqlitePool, actor: &super::sessions::Actor) 
 }
 
 /** Whether this officer may open the case with this id (a case that does not exist is open to all). */
-pub async fn can_open(pool: &SqlitePool, id: &str, actor: &super::sessions::Actor) -> Result<bool, sqlx::Error> {
-    Ok(!hidden_case_ids(pool, actor).await?.iter().any(|hidden| hidden == id))
+pub async fn can_open(
+    pool: &SqlitePool,
+    id: &str,
+    actor: &super::sessions::Actor,
+) -> Result<bool, sqlx::Error> {
+    Ok(!hidden_case_ids(pool, actor)
+        .await?
+        .iter()
+        .any(|hidden| hidden == id))
 }
 
 /** The case a record belongs to, when it belongs to one: how files, search results and exports of a
  * restricted case are found from the record they hang off. */
-pub async fn entity_case_id(pool: &SqlitePool, entity_type: &str, entity_id: &str) -> Result<Option<String>, sqlx::Error> {
+pub async fn entity_case_id(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+) -> Result<Option<String>, sqlx::Error> {
     let found: Option<Option<String>> = match entity_type {
         "case" => return Ok(Some(entity_id.to_string())),
-        "custody_record" => sqlx::query_scalar("SELECT case_id FROM custody_records WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
-        "bond" => sqlx::query_scalar("SELECT case_id FROM bonds WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
-        "statement" => sqlx::query_scalar("SELECT case_id FROM statements WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
-        "exhibit" => sqlx::query_scalar("SELECT case_id FROM exhibits WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
-        "charge_sheet" => sqlx::query_scalar("SELECT case_id FROM charge_sheets WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
-        "referral" => sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
+        "custody_record" => {
+            sqlx::query_scalar("SELECT case_id FROM custody_records WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
+        "bond" => {
+            sqlx::query_scalar("SELECT case_id FROM bonds WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
+        "statement" => {
+            sqlx::query_scalar("SELECT case_id FROM statements WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
+        "exhibit" => {
+            sqlx::query_scalar("SELECT case_id FROM exhibits WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
+        "charge_sheet" => {
+            sqlx::query_scalar("SELECT case_id FROM charge_sheets WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
+        "referral" => {
+            sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
         "person" => {
             // A person is tied to a case only by the roles they hold in it; see may_see_entity.
             return Ok(None);
         }
-        "medical_exam" => sqlx::query_scalar("SELECT case_id FROM medical_exams WHERE id = ?").bind(entity_id).fetch_optional(pool).await?,
+        "medical_exam" => {
+            sqlx::query_scalar("SELECT case_id FROM medical_exams WHERE id = ?")
+                .bind(entity_id)
+                .fetch_optional(pool)
+                .await?
+        }
         _ => None,
     };
     Ok(found.flatten())
 }
 
 /** Whether this officer may see a record of this kind (a record with no case is open to all). */
-pub async fn may_see_entity(pool: &SqlitePool, entity_type: &str, entity_id: &str, hidden: &[String]) -> Result<bool, sqlx::Error> {
+pub async fn may_see_entity(
+    pool: &SqlitePool,
+    entity_type: &str,
+    entity_id: &str,
+    hidden: &[String],
+) -> Result<bool, sqlx::Error> {
     if hidden.is_empty() {
         return Ok(true);
     }
@@ -485,24 +602,39 @@ pub async fn may_see_entity(pool: &SqlitePool, entity_type: &str, entity_id: &st
 
 /** A person is hidden from an officer only when every case they appear in is one that officer may
  * not open. A person in no case, or in at least one open case, stays visible. */
-pub async fn person_visible(pool: &SqlitePool, person_id: &str, hidden: &[String]) -> Result<bool, sqlx::Error> {
+pub async fn person_visible(
+    pool: &SqlitePool,
+    person_id: &str,
+    hidden: &[String],
+) -> Result<bool, sqlx::Error> {
     if hidden.is_empty() {
         return Ok(true);
     }
-    let case_ids: Vec<String> = sqlx::query_scalar("SELECT case_id FROM case_people WHERE person_id = ?").bind(person_id).fetch_all(pool).await?;
+    let case_ids: Vec<String> =
+        sqlx::query_scalar("SELECT case_id FROM case_people WHERE person_id = ?")
+            .bind(person_id)
+            .fetch_all(pool)
+            .await?;
     Ok(case_ids.is_empty() || case_ids.iter().any(|c| !hidden.contains(c)))
 }
-
 
 /** Whether a person with this national ID is already on record but hidden from this officer, so they
  * cannot find them in the picker. The officer is told, instead of silently creating a second record
  * of the same person who the restricted case's team would then never see. */
-pub async fn hidden_person_has_national_id(pool: &SqlitePool, national_id: &str, hidden: &[String]) -> Result<bool, sqlx::Error> {
+pub async fn hidden_person_has_national_id(
+    pool: &SqlitePool,
+    national_id: &str,
+    hidden: &[String],
+) -> Result<bool, sqlx::Error> {
     let wanted = national_id.trim();
     if hidden.is_empty() || wanted.is_empty() {
         return Ok(false);
     }
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM people WHERE UPPER(TRIM(national_id)) = UPPER(?)").bind(wanted).fetch_all(pool).await?;
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM people WHERE UPPER(TRIM(national_id)) = UPPER(?)")
+            .bind(wanted)
+            .fetch_all(pool)
+            .await?;
     for id in ids {
         if !person_visible(pool, &id, hidden).await? {
             return Ok(true);
@@ -512,7 +644,11 @@ pub async fn hidden_person_has_national_id(pool: &SqlitePool, national_id: &str,
 }
 
 /** Whether this officer may read a file named by its place on the Files page: a file attached to a restricted case's records is not theirs to read. */
-pub async fn may_read_vault_path(pool: &SqlitePool, relative_path: &str, hidden: &[String]) -> Result<bool, sqlx::Error> {
+pub async fn may_read_vault_path(
+    pool: &SqlitePool,
+    relative_path: &str,
+    hidden: &[String],
+) -> Result<bool, sqlx::Error> {
     if hidden.is_empty() {
         return Ok(true);
     }
@@ -528,17 +664,36 @@ mod access_tests {
 
     #[tokio::test]
     async fn a_person_in_a_restricted_case_is_not_silently_duplicated() {
-        let dir = std::env::temp_dir().join(format!("pleadli-hidden-person-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!(
+            "pleadli-hidden-person-test-{}",
+            uuid::Uuid::new_v4()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
-        let pool = crate::db::startup(&dir, dir.join("vault")).await.ok().unwrap().pool;
+        let pool = crate::db::startup(&dir, dir.join("vault"))
+            .await
+            .ok()
+            .unwrap()
+            .pool;
         sqlx::query("INSERT INTO cases (id, reference, summary, status, restricted, restricted_by) VALUES ('h', 'CRB 9/2026', 'x', 'open', 1, 'other')").execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO people (id, first_name, last_name, national_id) VALUES ('p', 'Amina', 'Test', 'CM900AB')").execute(&pool).await.unwrap();
         sqlx::query("INSERT INTO case_people (id, case_id, person_id, role) VALUES ('l', 'h', 'p', 'victim')").execute(&pool).await.unwrap();
 
         let hidden = vec!["h".to_string()];
-        assert!(hidden_person_has_national_id(&pool, " cm900ab ", &hidden).await.unwrap());
-        assert!(!hidden_person_has_national_id(&pool, "CM111XX", &hidden).await.unwrap(), "another ID is not a match");
-        assert!(!hidden_person_has_national_id(&pool, "CM900AB", &[]).await.unwrap(), "someone who may open the case sees them in the picker");
+        assert!(hidden_person_has_national_id(&pool, " cm900ab ", &hidden)
+            .await
+            .unwrap());
+        assert!(
+            !hidden_person_has_national_id(&pool, "CM111XX", &hidden)
+                .await
+                .unwrap(),
+            "another ID is not a match"
+        );
+        assert!(
+            !hidden_person_has_national_id(&pool, "CM900AB", &[])
+                .await
+                .unwrap(),
+            "someone who may open the case sees them in the picker"
+        );
         pool.close().await;
     }
 }
@@ -555,7 +710,10 @@ pub struct CaseHandler {
     pub assigned_at: i64,
 }
 
-pub async fn handler_of(pool: &SqlitePool, case_id: &str) -> Result<Option<CaseHandler>, sqlx::Error> {
+pub async fn handler_of(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Option<CaseHandler>, sqlx::Error> {
     sqlx::query_as::<_, CaseHandler>(
         "SELECT h.case_id, h.officer_id, o.name AS officer_name, o.rank AS officer_rank,
                 b.name AS assigned_by_name, h.assigned_at
@@ -583,14 +741,24 @@ pub async fn handlers(pool: &SqlitePool) -> Result<Vec<CaseHandler>, sqlx::Error
 }
 
 /// Who may change the handler: anyone when nobody has the case, otherwise the officer handling it or an administrator.
-pub async fn may_assign(pool: &SqlitePool, case_id: &str, actor: &super::sessions::Actor) -> Result<bool, sqlx::Error> {
-    Ok(actor.role == "admin" || match handler_of(pool, case_id).await? {
-        None => true,
-        Some(h) => h.officer_id == actor.officer_id,
-    })
+pub async fn may_assign(
+    pool: &SqlitePool,
+    case_id: &str,
+    actor: &super::sessions::Actor,
+) -> Result<bool, sqlx::Error> {
+    Ok(actor.role == "admin"
+        || match handler_of(pool, case_id).await? {
+            None => true,
+            Some(h) => h.officer_id == actor.officer_id,
+        })
 }
 
-pub async fn assign(pool: &SqlitePool, case_id: &str, officer_id: &str, by: &str) -> Result<(), sqlx::Error> {
+pub async fn assign(
+    pool: &SqlitePool,
+    case_id: &str,
+    officer_id: &str,
+    by: &str,
+) -> Result<(), sqlx::Error> {
     let now = chrono::Utc::now().timestamp_millis();
     sqlx::query(
         "INSERT INTO case_handlers (case_id, officer_id, assigned_by, assigned_at) VALUES (?, ?, ?, ?)

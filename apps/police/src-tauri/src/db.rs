@@ -36,13 +36,13 @@ use crate::domain::people;
 #[cfg(debug_assertions)]
 use crate::domain::referrals;
 #[cfg(debug_assertions)]
+use crate::domain::shift_log;
+#[cfg(debug_assertions)]
 use crate::domain::statements;
 #[cfg(debug_assertions)]
 use crate::domain::station_admin;
 #[cfg(debug_assertions)]
 use crate::domain::station_assets;
-#[cfg(debug_assertions)]
-use crate::domain::shift_log;
 #[cfg(debug_assertions)]
 use crate::domain::station_diary;
 #[cfg(debug_assertions)]
@@ -57,7 +57,11 @@ const DB_FILE: &str = "police.db";
 
 /// The newest migration this build has: a backup from a newer build is refused.
 pub fn latest_migration() -> i64 {
-    sqlx::migrate!("./migrations").iter().map(|m| m.version).max().unwrap_or(0)
+    sqlx::migrate!("./migrations")
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap_or(0)
 }
 
 /// `legacy_vault` is where older builds kept the Police Vault as a plain folder in Documents. Its files are
@@ -66,14 +70,24 @@ pub async fn startup(data_dir: &Path, legacy_vault: PathBuf) -> Result<Db, Start
     let vault_root = data_dir.join("vault");
     let incoming = data_dir.join(pleadli_node_core::vault::INCOMING_DIR);
     let db_path = data_dir.join(DB_FILE);
-    std::fs::create_dir_all(data_dir).map_err(|e| StartupError::Fatal(format!("could not create the data folder: {e}")))?;
+    std::fs::create_dir_all(data_dir)
+        .map_err(|e| StartupError::Fatal(format!("could not create the data folder: {e}")))?;
 
     // A backup staged for restore (Settings, Backups) goes in place first,
     // before anything opens the database; the current data is kept aside.
-    match pleadli_node_core::snapshot::apply_pending_sealed(data_dir, &db_path, &vault_root, &incoming) {
+    match pleadli_node_core::snapshot::apply_pending_sealed(
+        data_dir,
+        &db_path,
+        &vault_root,
+        &incoming,
+    ) {
         Ok(Some(applied)) => log::info!("backup restored: {} documents", applied.documents),
         Ok(None) => {}
-        Err(e) => return Err(StartupError::Fatal(format!("could not put the restored backup in place: {e}"))),
+        Err(e) => {
+            return Err(StartupError::Fatal(format!(
+                "could not put the restored backup in place: {e}"
+            )))
+        }
     }
 
     core::finish_interrupted_encryption(&db_path);
@@ -83,12 +97,20 @@ pub async fn startup(data_dir: &Path, legacy_vault: PathBuf) -> Result<Db, Start
 
     let migrator = sqlx::migrate!("./migrations");
     core::snapshot_if_migrating(&pool, &migrator, data_dir, opened.existed, "police").await;
-    migrator.run(&pool).await.map_err(|e| StartupError::Fatal(format!("migration failed: {e}")))?;
+    migrator
+        .run(&pool)
+        .await
+        .map_err(|e| StartupError::Fatal(format!("migration failed: {e}")))?;
 
-    std::fs::create_dir_all(&vault_root).map_err(|e| StartupError::Fatal(format!("could not create the Police Vault: {e}")))?;
+    std::fs::create_dir_all(&vault_root)
+        .map_err(|e| StartupError::Fatal(format!("could not create the Police Vault: {e}")))?;
 
-    crate::domain::rules::ensure_built_in(&pool).await.map_err(|e| StartupError::Fatal(format!("could not load the legal rules: {e}")))?;
-    crate::domain::station_clock::reload(&pool).await.map_err(|e| StartupError::Fatal(format!("could not load the station timezone: {e}")))?;
+    crate::domain::rules::ensure_built_in(&pool)
+        .await
+        .map_err(|e| StartupError::Fatal(format!("could not load the legal rules: {e}")))?;
+    crate::domain::station_clock::reload(&pool)
+        .await
+        .map_err(|e| StartupError::Fatal(format!("could not load the station timezone: {e}")))?;
 
     // Documents become sealed files inside the data folder. Whatever older builds left as plain files in
     // the Police Vault in Documents is sealed, read back to prove it, and only then overwritten and removed;
@@ -107,7 +129,9 @@ pub async fn startup(data_dir: &Path, legacy_vault: PathBuf) -> Result<Db, Start
     // one does, so what it shows is only what was entered into it.
     #[cfg(debug_assertions)]
     if crate::dev_data_dir().is_none() {
-        seed_debug_data(&pool, &vault_root).await.map_err(|e| StartupError::Fatal(e.to_string()))?;
+        seed_debug_data(&pool, &vault_root)
+            .await
+            .map_err(|e| StartupError::Fatal(e.to_string()))?;
     }
 
     Ok(Db { pool, vault_root })
@@ -148,7 +172,8 @@ mod tests {
     use sqlx::sqlite::SqlitePoolOptions;
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("police-startup-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("police-startup-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -158,17 +183,28 @@ mod tests {
         let dir = temp_dir();
         let vault = dir.join("vault");
         let db = startup(&dir, vault.clone()).await.ok().unwrap();
-        sqlx::query("INSERT INTO people (id, first_name, last_name) VALUES ('p1', 'Secret', 'Person')")
-            .execute(&db.pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO people (id, first_name, last_name) VALUES ('p1', 'Secret', 'Person')",
+        )
+        .execute(&db.pool)
+        .await
+        .unwrap();
         db.pool.close().await;
         let path = dir.join(DB_FILE);
         assert!(!is_plaintext(&path));
-        assert!(!std::fs::read(&path).unwrap().windows(12).any(|w| w == b"Secret Perso"), "the name is not readable on disk");
+        assert!(
+            !std::fs::read(&path)
+                .unwrap()
+                .windows(12)
+                .any(|w| w == b"Secret Perso"),
+            "the name is not readable on disk"
+        );
 
         let again = startup(&dir, vault).await.ok().unwrap();
-        let name: String = sqlx::query_scalar("SELECT first_name FROM people WHERE id = 'p1'").fetch_one(&again.pool).await.unwrap();
+        let name: String = sqlx::query_scalar("SELECT first_name FROM people WHERE id = 'p1'")
+            .fetch_one(&again.pool)
+            .await
+            .unwrap();
         assert_eq!(name, "Secret");
         again.pool.close().await;
     }
@@ -177,13 +213,22 @@ mod tests {
     async fn an_encrypted_database_without_its_key_starts_in_recovery_and_is_not_re_keyed() {
         let dir = temp_dir();
         let vault = dir.join("vault");
-        startup(&dir, vault.clone()).await.ok().unwrap().pool.close().await;
+        startup(&dir, vault.clone())
+            .await
+            .ok()
+            .unwrap()
+            .pool
+            .close()
+            .await;
         std::fs::remove_file(dir.join("node.key")).unwrap();
         match startup(&dir, vault).await {
             Err(StartupError::Recovery(_)) => {}
             _ => panic!("expected recovery"),
         }
-        assert!(!dir.join("node.key").exists(), "no key was invented for a database that already exists");
+        assert!(
+            !dir.join("node.key").exists(),
+            "no key was invented for a database that already exists"
+        );
     }
 
     #[tokio::test]
@@ -191,18 +236,27 @@ mod tests {
         let dir = temp_dir();
         let vault = dir.join("vault");
         let path = dir.join(DB_FILE);
-        let pool = SqlitePoolOptions::new().max_connections(1).connect_with(connect_options(&path)).await.unwrap();
-        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-        sqlx::query("INSERT INTO people (id, first_name, last_name) VALUES ('p1', 'Secret', 'Person')")
-            .execute(&pool)
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(connect_options(&path))
             .await
             .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO people (id, first_name, last_name) VALUES ('p1', 'Secret', 'Person')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         pool.close().await;
         assert!(is_plaintext(&path));
 
         let db = startup(&dir, vault).await.ok().unwrap();
         assert!(!is_plaintext(&path));
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people WHERE id = 'p1'").fetch_one(&db.pool).await.unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM people WHERE id = 'p1'")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
         assert_eq!(n, 1);
         db.pool.close().await;
     }

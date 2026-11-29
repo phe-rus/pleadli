@@ -38,16 +38,30 @@ pub struct CreateStatementInput {
     pub given_at: i64,
 }
 
-pub(crate) async fn write_statement_markdown(pool: &SqlitePool, vault_root: &Path, record: &Statement) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "statement", &record.id).await {
-        let title = format!("Statement: {} {}", record.person_first_name, record.person_last_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("statement-{}", record.id), &title, record) {
+pub(crate) async fn write_statement_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &Statement,
+) {
+    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "statement", &record.id).await
+    {
+        let title = format!(
+            "Statement: {} {}",
+            record.person_first_name, record.person_last_name
+        );
+        if let Err(e) =
+            markdown::write_record(&dir, &format!("statement-{}", record.id), &title, record)
+        {
             log::warn!("failed to write statement markdown: {e}");
         }
     }
 }
 
-pub async fn create_statement(pool: &SqlitePool, vault_root: &Path, input: CreateStatementInput) -> Result<Statement, sqlx::Error> {
+pub async fn create_statement(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateStatementInput,
+) -> Result<Statement, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -67,7 +81,9 @@ pub async fn create_statement(pool: &SqlitePool, vault_root: &Path, input: Creat
     if let Some(case_id) = &input.case_id {
         super::cases::ensure_case_person(pool, case_id, &input.person_id, "witness").await?;
     }
-    let record = get_statement(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_statement(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_statement_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -93,12 +109,17 @@ pub async fn update_statement(
     .await?;
 
     super::officers::link_record(pool, "statements", id, &input.officer_id, false).await?;
-    let record = get_statement(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_statement(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_statement_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn list_statements(pool: &SqlitePool, query: &str) -> Result<Vec<Statement>, sqlx::Error> {
+pub async fn list_statements(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<Statement>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -155,7 +176,10 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<Statement>, sqlx::Error> 
     .await
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<Statement>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<Statement>, sqlx::Error> {
     sqlx::query_as::<_, Statement>(
         "SELECT
             s.id, s.content, s.person_id, s.case_id, s.officer_id, s.officer_name, s.given_at, s.created_at,
@@ -174,7 +198,10 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<S
     .await
 }
 
-pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<Statement>, sqlx::Error> {
+pub async fn list_for_case(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Vec<Statement>, sqlx::Error> {
     sqlx::query_as::<_, Statement>(
         "SELECT
             s.id, s.content, s.person_id, s.case_id, s.officer_id, s.officer_name, s.given_at, s.created_at,
@@ -220,14 +247,18 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
         return Ok(());
     }
 
-    let person_id: Option<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
-    let case_id: Option<String> = sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
+    let person_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    let case_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
 
-    let Some(person_id) = person_id else { return Ok(()) };
+    let Some(person_id) = person_id else {
+        return Ok(());
+    };
 
     create_statement(
         pool,

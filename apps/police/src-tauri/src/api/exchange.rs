@@ -18,17 +18,30 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 
 fn admin(actor: &Actor) -> Result<(), ApiError> {
     if actor.role != "admin" {
-        return Err((StatusCode::FORBIDDEN, "Only an administrator can change who this station exchanges with.".to_string()));
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Only an administrator can change who this station exchanges with.".to_string(),
+        ));
     }
     Ok(())
 }
 
 fn decode(file: &str) -> Result<Vec<u8>, ApiError> {
-    B64.decode(file).map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "That file could not be read.".to_string()))
+    B64.decode(file).map_err(|_| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "That file could not be read.".to_string(),
+        )
+    })
 }
 
-pub async fn get_identity(State(state): State<AppState>) -> Result<Json<Option<StationIdentity>>, ApiError> {
-    exchange::ensure_identity(&state.pool).await.map(Json).map_err(domain_error)
+pub async fn get_identity(
+    State(state): State<AppState>,
+) -> Result<Json<Option<StationIdentity>>, ApiError> {
+    exchange::ensure_identity(&state.pool)
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
 #[derive(Deserialize)]
@@ -38,13 +51,29 @@ pub struct IdentityInput {
     jurisdiction: Option<String>,
 }
 
-pub async fn create_identity(State(state): State<AppState>, Extension(actor): Extension<Actor>, Json(input): Json<IdentityInput>) -> Result<Json<StationIdentity>, ApiError> {
+pub async fn create_identity(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<IdentityInput>,
+) -> Result<Json<StationIdentity>, ApiError> {
     admin(&actor)?;
-    exchange::create_identity(&state.pool, &input.station_name, input.jurisdiction.as_deref()).await.map(Json).map_err(domain_error)
+    exchange::create_identity(
+        &state.pool,
+        &input.station_name,
+        input.jurisdiction.as_deref(),
+    )
+    .await
+    .map(Json)
+    .map_err(domain_error)
 }
 
-pub async fn list_connections(State(state): State<AppState>) -> Result<Json<Vec<Connection>>, ApiError> {
-    exchange::list_connections(&state.pool).await.map(Json).map_err(domain_error)
+pub async fn list_connections(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<Connection>>, ApiError> {
+    exchange::list_connections(&state.pool)
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
 #[derive(Deserialize)]
@@ -62,23 +91,52 @@ pub struct Answered {
     name: String,
 }
 
-pub async fn accept_invite(State(state): State<AppState>, Extension(actor): Extension<Actor>, Json(input): Json<FileInput>) -> Result<Json<Answered>, ApiError> {
+pub async fn accept_invite(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<FileInput>,
+) -> Result<Json<Answered>, ApiError> {
     admin(&actor)?;
-    let (connection, response) = exchange::accept_invite(&state.pool, &decode(&input.file)?, input.officer_in_charge.as_deref()).await.map_err(domain_error)?;
-    Ok(Json(Answered { name: "station-answer.pxpkg".to_string(), file: B64.encode(response), connection }))
+    let (connection, response) = exchange::accept_invite(
+        &state.pool,
+        &decode(&input.file)?,
+        input.officer_in_charge.as_deref(),
+    )
+    .await
+    .map_err(domain_error)?;
+    Ok(Json(Answered {
+        name: "station-answer.pxpkg".to_string(),
+        file: B64.encode(response),
+        connection,
+    }))
 }
 
-pub async fn import_package(State(state): State<AppState>, Extension(actor): Extension<Actor>, Json(input): Json<FileInput>) -> Result<Json<Imported>, ApiError> {
+pub async fn import_package(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Json(input): Json<FileInput>,
+) -> Result<Json<Imported>, ApiError> {
     admin(&actor)?;
-    exchange::import_package(&state.pool, &decode(&input.file)?).await.map(Json).map_err(domain_error)
+    exchange::import_package(&state.pool, &decode(&input.file)?)
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
-pub async fn list_outgoing(State(state): State<AppState>) -> Result<Json<Vec<exchange::Outgoing>>, ApiError> {
-    exchange::list_outgoing(&state.pool).await.map(Json).map_err(domain_error)
+pub async fn list_outgoing(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<exchange::Outgoing>>, ApiError> {
+    exchange::list_outgoing(&state.pool)
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
 pub async fn list_incoming(State(state): State<AppState>) -> Result<Json<Vec<Incoming>>, ApiError> {
-    exchange::list_incoming(&state.pool).await.map(Json).map_err(domain_error)
+    exchange::list_incoming(&state.pool)
+        .await
+        .map(Json)
+        .map_err(domain_error)
 }
 
 #[derive(Deserialize)]
@@ -102,24 +160,62 @@ pub struct ServiceReportInput {
 }
 
 /// Seals the station's report on serving the witnesses a hearing minute named, for the office that sent the minute.
-pub async fn export_service_report(State(state): State<AppState>, Path(minute_id): Path<String>, Json(input): Json<ServiceReportInput>) -> Result<Json<Sealed>, ApiError> {
-    let (bytes, name) = exchange::export_service_report(&state.pool, &minute_id, input.results, input.reported_by, "file").await.map_err(domain_error)?;
-    Ok(Json(Sealed { file: B64.encode(bytes), name }))
+pub async fn export_service_report(
+    State(state): State<AppState>,
+    Path(minute_id): Path<String>,
+    Json(input): Json<ServiceReportInput>,
+) -> Result<Json<Sealed>, ApiError> {
+    let (bytes, name) = exchange::export_service_report(
+        &state.pool,
+        &minute_id,
+        input.results,
+        input.reported_by,
+        "file",
+    )
+    .await
+    .map_err(domain_error)?;
+    Ok(Json(Sealed {
+        file: B64.encode(bytes),
+        name,
+    }))
 }
 
 /// Seals a referral for the office. A referral of a case this officer may not
 /// open is refused.
-pub async fn export_referral(State(state): State<AppState>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(input): Json<RouteInput>) -> Result<Json<Sealed>, ApiError> {
-    let case_id: Option<String> = sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?").bind(&id).fetch_optional(&state.pool).await.map_err(super::internal_error)?;
+pub async fn export_referral(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+    Json(input): Json<RouteInput>,
+) -> Result<Json<Sealed>, ApiError> {
+    let case_id: Option<String> = sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?")
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(super::internal_error)?;
     if let Some(case_id) = case_id {
-        let hidden = crate::domain::cases::hidden_case_ids(&state.pool, &actor).await.map_err(super::internal_error)?;
+        let hidden = crate::domain::cases::hidden_case_ids(&state.pool, &actor)
+            .await
+            .map_err(super::internal_error)?;
         if hidden.contains(&case_id) {
-            return Err((StatusCode::FORBIDDEN, "You may not open that case, so you may not send it.".to_string()));
+            return Err((
+                StatusCode::FORBIDDEN,
+                "You may not open that case, so you may not send it.".to_string(),
+            ));
         }
     }
-    let route = if input.route == "postbox" { "postbox" } else { "file" };
-    let (bytes, name) = exchange::export_referral(&state.pool, &state.vault_root, &id, route).await.map_err(domain_error)?;
-    Ok(Json(Sealed { file: B64.encode(bytes), name }))
+    let route = if input.route == "postbox" {
+        "postbox"
+    } else {
+        "file"
+    };
+    let (bytes, name) = exchange::export_referral(&state.pool, &state.vault_root, &id, route)
+        .await
+        .map_err(domain_error)?;
+    Ok(Json(Sealed {
+        file: B64.encode(bytes),
+        name,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -129,11 +225,28 @@ pub struct MatchInput {
 }
 
 /// Matches a held hearing minute to its case. Any officer who may open that case can do it; a restricted case stays closed.
-pub async fn match_incoming(State(state): State<AppState>, Extension(actor): Extension<Actor>, Path(id): Path<String>, Json(input): Json<MatchInput>) -> Result<StatusCode, ApiError> {
-    if !crate::domain::cases::can_open(&state.pool, &input.case_id, &actor).await.map_err(|e| domain_error(e.into()))? {
-        return Err((StatusCode::FORBIDDEN, "You may not open that case.".to_string()));
+pub async fn match_incoming(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+    Json(input): Json<MatchInput>,
+) -> Result<StatusCode, ApiError> {
+    if !crate::domain::cases::can_open(&state.pool, &input.case_id, &actor)
+        .await
+        .map_err(|e| domain_error(e.into()))?
+    {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You may not open that case.".to_string(),
+        ));
     }
-    let who = [actor.rank.clone(), Some(actor.name.clone())].into_iter().flatten().collect::<Vec<_>>().join(" ");
-    exchange::match_incoming_to_case(&state.pool, &id, &input.case_id, &who).await.map_err(domain_error)?;
+    let who = [actor.rank.clone(), Some(actor.name.clone())]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    exchange::match_incoming_to_case(&state.pool, &id, &input.case_id, &who)
+        .await
+        .map_err(domain_error)?;
     Ok(StatusCode::NO_CONTENT)
 }

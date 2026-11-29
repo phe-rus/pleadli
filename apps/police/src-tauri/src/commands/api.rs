@@ -28,11 +28,17 @@ pub struct LocalSession(pub Mutex<Option<(String, bool)>>);
 
 impl LocalSession {
     fn token(&self) -> Option<String> {
-        self.0.lock().ok().and_then(|t| t.as_ref().map(|(token, _)| token.clone()))
+        self.0
+            .lock()
+            .ok()
+            .and_then(|t| t.as_ref().map(|(token, _)| token.clone()))
     }
 
     fn is_admin(&self) -> bool {
-        self.0.lock().ok().is_some_and(|t| t.as_ref().is_some_and(|(_, admin)| *admin))
+        self.0
+            .lock()
+            .ok()
+            .is_some_and(|t| t.as_ref().is_some_and(|(_, admin)| *admin))
     }
 
     fn set(&self, session: Option<(String, bool)>) {
@@ -47,8 +53,14 @@ impl LocalSession {
 pub struct SignedIn;
 
 impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for SignedIn {
-    fn from_command(command: tauri::ipc::CommandItem<'de, R>) -> Result<Self, tauri::ipc::InvokeError> {
-        let signed_in = command.message.state_ref().try_get::<LocalSession>().is_some_and(|session| session.token().is_some());
+    fn from_command(
+        command: tauri::ipc::CommandItem<'de, R>,
+    ) -> Result<Self, tauri::ipc::InvokeError> {
+        let signed_in = command
+            .message
+            .state_ref()
+            .try_get::<LocalSession>()
+            .is_some_and(|session| session.token().is_some());
         if signed_in {
             Ok(SignedIn)
         } else {
@@ -61,10 +73,16 @@ impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for SignedIn {
 pub struct AdminSignedIn;
 
 impl<'de, R: tauri::Runtime> tauri::ipc::CommandArg<'de, R> for AdminSignedIn {
-    fn from_command(command: tauri::ipc::CommandItem<'de, R>) -> Result<Self, tauri::ipc::InvokeError> {
+    fn from_command(
+        command: tauri::ipc::CommandItem<'de, R>,
+    ) -> Result<Self, tauri::ipc::InvokeError> {
         match command.message.state_ref().try_get::<LocalSession>() {
-            Some(session) if session.token().is_none() => Err(tauri::ipc::InvokeError::from("Sign in to continue.")),
-            Some(session) if !session.is_admin() => Err(tauri::ipc::InvokeError::from("Only an administrator can do that.")),
+            Some(session) if session.token().is_none() => {
+                Err(tauri::ipc::InvokeError::from("Sign in to continue."))
+            }
+            Some(session) if !session.is_admin() => Err(tauri::ipc::InvokeError::from(
+                "Only an administrator can do that.",
+            )),
             Some(_) => Ok(AdminSignedIn),
             None => Err(tauri::ipc::InvokeError::from("Sign in to continue.")),
         }
@@ -91,7 +109,15 @@ fn starts_session(path: &str) -> bool {
     if path == "/api/auth/dev-sign-in" {
         return true;
     }
-    matches!(path, "/api/auth/sign-in" | "/api/auth/first-password" | "/api/system/onboarding/station" | "/api/system/onboarding/command" | "/api/system/onboarding/shared" | "/api/auth/shared-sign-in")
+    matches!(
+        path,
+        "/api/auth/sign-in"
+            | "/api/auth/first-password"
+            | "/api/system/onboarding/station"
+            | "/api/system/onboarding/command"
+            | "/api/system/onboarding/shared"
+            | "/api/auth/shared-sign-in"
+    )
 }
 
 #[tauri::command]
@@ -103,25 +129,37 @@ pub async fn api_request(
     if !req.path.starts_with("/api/") || req.path.contains("..") {
         return Err("Not an API path.".to_string());
     }
-    let method = Method::from_bytes(req.method.to_uppercase().as_bytes()).map_err(|_| "Bad method.".to_string())?;
+    let method = Method::from_bytes(req.method.to_uppercase().as_bytes())
+        .map_err(|_| "Bad method.".to_string())?;
     let body = match &req.body {
         Some(value) => Body::from(serde_json::to_vec(value).map_err(|e| e.to_string())?),
         None => Body::empty(),
     };
     let path_only = req.path.split('?').next().unwrap_or(&req.path).to_string();
-    let mut builder = Request::builder().method(method).uri(&req.path).header(header::CONTENT_TYPE, "application/json");
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(&req.path)
+        .header(header::CONTENT_TYPE, "application/json");
     if let Some(token) = session.token() {
         builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }
     let request = builder.body(body).map_err(|e| e.to_string())?;
 
-    let response = api.0.clone().oneshot(request).await.map_err(|e| e.to_string())?;
+    let response = api
+        .0
+        .clone()
+        .oneshot(request)
+        .await
+        .map_err(|e| e.to_string())?;
     let status = response.status().as_u16();
-    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024).await.map_err(|e| e.to_string())?;
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024 * 1024)
+        .await
+        .map_err(|e| e.to_string())?;
     let mut body = if bytes.is_empty() {
         Value::Null
     } else {
-        serde_json::from_slice(&bytes).unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).to_string()))
     };
 
     if status == 200 && starts_session(&path_only) {
@@ -133,7 +171,11 @@ pub async fn api_request(
         if let Some(object) = body.as_object_mut() {
             object.remove("token");
         }
-    } else if path_only == "/api/auth/sign-out" || status == 401 && path_only != "/api/auth/sign-in" && path_only != "/api/auth/shared-sign-in" {
+    } else if path_only == "/api/auth/sign-out"
+        || status == 401
+            && path_only != "/api/auth/sign-in"
+            && path_only != "/api/auth/shared-sign-in"
+    {
         // Signed out, or the node says the session is over.
         session.set(None);
     }
@@ -142,7 +184,15 @@ pub async fn api_request(
 
 /// Who is signed in at this window, as the node knows them: the same officer the HTTP routes
 /// see, so a desktop command applies the same restricted-case rules as the matching route.
-pub async fn signed_in_actor(session: &LocalSession, pool: &sqlx::SqlitePool) -> Result<crate::domain::sessions::Actor, String> {
-    let token = session.token().ok_or_else(|| "Sign in to continue.".to_string())?;
-    crate::domain::sessions::resolve(pool, &token).await.map_err(|e| e.to_string())?.ok_or_else(|| "Sign in to continue.".to_string())
+pub async fn signed_in_actor(
+    session: &LocalSession,
+    pool: &sqlx::SqlitePool,
+) -> Result<crate::domain::sessions::Actor, String> {
+    let token = session
+        .token()
+        .ok_or_else(|| "Sign in to continue.".to_string())?;
+    crate::domain::sessions::resolve(pool, &token)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Sign in to continue.".to_string())
 }

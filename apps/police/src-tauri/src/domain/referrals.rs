@@ -37,16 +37,27 @@ pub struct CreateReferralInput {
     pub notes: Option<String>,
 }
 
-pub(crate) async fn write_referral_markdown(pool: &SqlitePool, vault_root: &Path, record: &Referral) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "referral", &record.id).await {
+pub(crate) async fn write_referral_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &Referral,
+) {
+    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "referral", &record.id).await
+    {
         let title = format!("Referral: {}", record.case_reference);
-        if let Err(e) = markdown::write_record(&dir, &format!("referral-{}", record.id), &title, record) {
+        if let Err(e) =
+            markdown::write_record(&dir, &format!("referral-{}", record.id), &title, record)
+        {
             log::warn!("failed to write referral markdown: {e}");
         }
     }
 }
 
-pub async fn create_referral(pool: &SqlitePool, vault_root: &Path, input: CreateReferralInput) -> Result<Referral, sqlx::Error> {
+pub async fn create_referral(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    input: CreateReferralInput,
+) -> Result<Referral, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
     sqlx::query(
@@ -66,12 +77,19 @@ pub async fn create_referral(pool: &SqlitePool, vault_root: &Path, input: Create
     .await?;
 
     super::officers::link_record(pool, "referrals", &id, &input.officer_id, false).await?;
-    let record = get_referral(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_referral(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_referral_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn update_referral(pool: &SqlitePool, vault_root: &Path, id: &str, input: CreateReferralInput) -> Result<Referral, sqlx::Error> {
+pub async fn update_referral(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    id: &str,
+    input: CreateReferralInput,
+) -> Result<Referral, sqlx::Error> {
     sqlx::query(
         "UPDATE referrals
          SET case_id = ?, destination_type = ?, destination_name = ?, referred_at = ?, status = ?,
@@ -90,7 +108,9 @@ pub async fn update_referral(pool: &SqlitePool, vault_root: &Path, id: &str, inp
     .await?;
 
     super::officers::link_record(pool, "referrals", id, &input.officer_id, false).await?;
-    let record = get_referral(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_referral(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_referral_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -176,15 +196,20 @@ pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<Refer
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM referrals")
+        .fetch_one(pool)
+        .await?;
     if count > 0 {
         return Ok(());
     }
 
-    let case_id: Option<String> = sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
-    let Some(case_id) = case_id else { return Ok(()) };
+    let case_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM cases ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    let Some(case_id) = case_id else {
+        return Ok(());
+    };
 
     create_referral(
         pool,

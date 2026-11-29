@@ -36,28 +36,43 @@ pub struct SaveChainInput {
 }
 
 async fn local_unit(pool: &SqlitePool) -> Result<Unit, sqlx::Error> {
-    let name: Option<String> = sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
-        .fetch_optional(pool)
-        .await?
-        .flatten();
-    let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "This station".to_string());
+    let name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM station_profile WHERE id = 'default'")
+            .fetch_optional(pool)
+            .await?
+            .flatten();
+    let name = name
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "This station".to_string());
 
-    let existing = sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE is_local = 1").fetch_optional(pool).await?;
+    let existing = sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE is_local = 1")
+        .fetch_optional(pool)
+        .await?;
     match existing {
         Some(unit) if unit.name == name => Ok(unit),
         Some(unit) => {
             // The station's name lives in the profile; the unit follows it.
-            sqlx::query("UPDATE police_units SET name = ? WHERE id = ?").bind(&name).bind(&unit.id).execute(pool).await?;
+            sqlx::query("UPDATE police_units SET name = ? WHERE id = ?")
+                .bind(&name)
+                .bind(&unit.id)
+                .execute(pool)
+                .await?;
             Ok(Unit { name, ..unit })
         }
         None => {
             let id = Uuid::new_v4().to_string();
-            sqlx::query("INSERT INTO police_units (id, kind, name, is_local) VALUES (?, 'station', ?, 1)")
+            sqlx::query(
+                "INSERT INTO police_units (id, kind, name, is_local) VALUES (?, 'station', ?, 1)",
+            )
+            .bind(&id)
+            .bind(&name)
+            .execute(pool)
+            .await?;
+            sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE id = ?")
                 .bind(&id)
-                .bind(&name)
-                .execute(pool)
-                .await?;
-            sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE id = ?").bind(&id).fetch_one(pool).await
+                .fetch_one(pool)
+                .await
         }
     }
 }
@@ -69,7 +84,10 @@ pub async fn chain(pool: &SqlitePool) -> Result<Chain, sqlx::Error> {
     // A tree of a handful of levels; the bound only guards against a cycle.
     for _ in 0..16 {
         let Some(id) = next else { break };
-        let unit = sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE id = ?").bind(id).fetch_one(pool).await?;
+        let unit = sqlx::query_as::<_, Unit>("SELECT * FROM police_units WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
         next = unit.parent_id.clone();
         above.push(unit);
     }
@@ -78,7 +96,10 @@ pub async fn chain(pool: &SqlitePool) -> Result<Chain, sqlx::Error> {
 }
 
 fn clean(value: &Option<String>) -> Option<String> {
-    value.as_ref().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    value
+        .as_ref()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 /// Replaces what is recorded above the station with the levels given (each
@@ -88,16 +109,29 @@ pub async fn save_chain(pool: &SqlitePool, input: SaveChainInput) -> Result<Chai
     let old = chain(pool).await?.above;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
 
-    sqlx::query("UPDATE police_units SET parent_id = NULL WHERE id = ?").bind(&station.id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE police_units SET parent_id = NULL WHERE id = ?")
+        .bind(&station.id)
+        .execute(&mut *tx)
+        .await?;
     for unit in old.iter().rev() {
-        sqlx::query("UPDATE police_units SET parent_id = NULL WHERE id = ?").bind(&unit.id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE police_units SET parent_id = NULL WHERE id = ?")
+            .bind(&unit.id)
+            .execute(&mut *tx)
+            .await?;
     }
     for unit in &old {
-        sqlx::query("DELETE FROM police_units WHERE id = ?").bind(&unit.id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM police_units WHERE id = ?")
+            .bind(&unit.id)
+            .execute(&mut *tx)
+            .await?;
     }
 
     let mut parent: Option<String> = None;
-    for (kind, name) in [("region", clean(&input.region)), ("district", clean(&input.district)), ("division", clean(&input.division))] {
+    for (kind, name) in [
+        ("region", clean(&input.region)),
+        ("district", clean(&input.district)),
+        ("division", clean(&input.division)),
+    ] {
         let Some(name) = name else { continue };
         let id = Uuid::new_v4().to_string();
         sqlx::query("INSERT INTO police_units (id, kind, name, parent_id) VALUES (?, ?, ?, ?)")
@@ -109,7 +143,11 @@ pub async fn save_chain(pool: &SqlitePool, input: SaveChainInput) -> Result<Chai
             .await?;
         parent = Some(id);
     }
-    sqlx::query("UPDATE police_units SET parent_id = ? WHERE id = ?").bind(&parent).bind(&station.id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE police_units SET parent_id = ? WHERE id = ?")
+        .bind(&parent)
+        .bind(&station.id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
 
     chain(pool).await

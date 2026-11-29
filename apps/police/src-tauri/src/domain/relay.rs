@@ -17,8 +17,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use pleadli_interchange::envelope;
+use pleadli_interchange::messages::{
+    KIND_DECISION_NOTICE, KIND_HEARING_MINUTE, KIND_RECEIPT, KIND_REFERRAL,
+};
 use pleadli_interchange::pairing::{self, KIND_CONFIRMATION, KIND_INVITE, KIND_RESPONSE};
-use pleadli_interchange::messages::{KIND_DECISION_NOTICE, KIND_HEARING_MINUTE, KIND_RECEIPT, KIND_REFERRAL};
 use pleadli_node_core::audit::{self as chain, Entry};
 use pleadli_node_core::orchestra::{Orchestra, RelayAccess};
 use pleadli_node_core::postbox::{Arrived, Postbox, PostboxError};
@@ -111,12 +113,15 @@ pub struct Status {
 
 fn human(e: &PostboxError) -> String {
     match e {
-        PostboxError::Api { error, message, .. } if error == "not_connected" => format!("Not connected yet: {message}"),
+        PostboxError::Api { error, message, .. } if error == "not_connected" => {
+            format!("Not connected yet: {message}")
+        }
         other => other.to_string(),
     }
 }
 
-const NO_LICENCE: &str = "This computer needs a Pleadli licence for a station before it can use the postbox.";
+const NO_LICENCE: &str =
+    "This computer needs a Pleadli licence for a station before it can use the postbox.";
 
 async fn note(pool: &SqlitePool, action: &str, subject: Option<(&str, &str)>) {
     let mut entry = Entry::new(action);
@@ -130,7 +135,13 @@ async fn note(pool: &SqlitePool, action: &str, subject: Option<(&str, &str)>) {
 impl Relay {
     pub fn new(pool: SqlitePool, vault_root: PathBuf, orchestra: Arc<Orchestra>) -> Arc<Relay> {
         let postbox = Postbox::new(pool.clone(), &pleadli_node_core::site::base());
-        Arc::new(Relay { pool, vault_root, orchestra, postbox, last: Mutex::new(Round::default()) })
+        Arc::new(Relay {
+            pool,
+            vault_root,
+            orchestra,
+            postbox,
+            last: Mutex::new(Round::default()),
+        })
     }
 
     pub async fn run(self: Arc<Self>) {
@@ -188,7 +199,10 @@ impl Relay {
                     "expired" => "expired",
                     _ => "attention",
                 };
-                let (office, police_reference, connection_state, ended_because) = referrals.get(&s.id).cloned().unwrap_or((String::new(), None, String::new(), None));
+                let (office, police_reference, connection_state, ended_because) = referrals
+                    .get(&s.id)
+                    .cloned()
+                    .unwrap_or((String::new(), None, String::new(), None));
                 let ended = connection_state == "revoked";
                 let stage = match answer.map(|a| a.0.as_str()) {
                     Some("accepted") => "accepted",
@@ -198,7 +212,14 @@ impl Relay {
                     _ if ended => "refused",
                     _ => transport,
                 };
-                let reason = if stage == "refused" { Some(ended_because.unwrap_or_else(|| "The office ended this connection.".to_string())) } else { answer.and_then(|a| a.1.clone()) };
+                let reason = if stage == "refused" {
+                    Some(
+                        ended_because
+                            .unwrap_or_else(|| "The office ended this connection.".to_string()),
+                    )
+                } else {
+                    answer.and_then(|a| a.1.clone())
+                };
                 SentView {
                     stage: stage.to_string(),
                     reason,
@@ -217,7 +238,14 @@ impl Relay {
             })
             .collect();
 
-        let waiting: HashMap<String, Arrived> = self.postbox.unread().await.unwrap_or_default().into_iter().map(|a| (a.id.clone(), a)).collect();
+        let waiting: HashMap<String, Arrived> = self
+            .postbox
+            .unread()
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|a| (a.id.clone(), a))
+            .collect();
         let received = self
             .postbox
             .received()
@@ -225,28 +253,64 @@ impl Relay {
             .unwrap_or_default()
             .into_iter()
             .map(|r| {
-                let invitation = waiting.get(&r.id).filter(|a| a.kind == KIND_INVITE).and_then(|a| pairing::read_invite(&a.bytes).ok()).map(|i| Invitation {
-                    fingerprint: i.office.fingerprint(),
-                    office_name: i.office.name,
-                    intended_station: i.intended_station,
-                    expires_at: i.expires_at,
-                });
-                ReceivedView { id: r.id, from: r.from, kind: r.kind, size: r.size, status: r.status, reason: r.note, arrived_at: r.arrived_at, handled_at: r.handled_at, invitation }
+                let invitation = waiting
+                    .get(&r.id)
+                    .filter(|a| a.kind == KIND_INVITE)
+                    .and_then(|a| pairing::read_invite(&a.bytes).ok())
+                    .map(|i| Invitation {
+                        fingerprint: i.office.fingerprint(),
+                        office_name: i.office.name,
+                        intended_station: i.intended_station,
+                        expires_at: i.expires_at,
+                    });
+                ReceivedView {
+                    id: r.id,
+                    from: r.from,
+                    kind: r.kind,
+                    size: r.size,
+                    status: r.status,
+                    reason: r.note,
+                    arrived_at: r.arrived_at,
+                    handled_at: r.handled_at,
+                    invitation,
+                }
             })
             .collect();
-        Status { ready: access.is_some(), why_not, address: access.as_ref().map(|a| a.address.clone()), name: access.as_ref().and_then(|a| a.name.clone()).filter(|n| !n.is_empty()), site: pleadli_node_core::site::base(), last: self.last.lock().unwrap().clone(), sent, received }
+        Status {
+            ready: access.is_some(),
+            why_not,
+            address: access.as_ref().map(|a| a.address.clone()),
+            name: access
+                .as_ref()
+                .and_then(|a| a.name.clone())
+                .filter(|n| !n.is_empty()),
+            site: pleadli_node_core::site::base(),
+            last: self.last.lock().unwrap().clone(),
+            sent,
+            received,
+        }
     }
 
     pub async fn sync(&self) -> Result<(), String> {
         let result = self.round().await;
-        *self.last.lock().unwrap() = Round { at: Some(chrono::Utc::now().timestamp_millis()), error: result.as_ref().err().cloned() };
+        *self.last.lock().unwrap() = Round {
+            at: Some(chrono::Utc::now().timestamp_millis()),
+            error: result.as_ref().err().cloned(),
+        };
         result
     }
 
     async fn round(&self) -> Result<(), String> {
-        let Some(RelayAccess { token, .. }) = self.orchestra.relay_access().await else { return Err("licence_needed".to_string()) };
+        let Some(RelayAccess { token, .. }) = self.orchestra.relay_access().await else {
+            return Err("licence_needed".to_string());
+        };
         // A person asked for this round, or the timer did: either way anything waiting is due now.
-        let reset = self.postbox.retry_now(None).await.map_err(|e| e.to_string()).err();
+        let reset = self
+            .postbox
+            .retry_now(None)
+            .await
+            .map_err(|e| e.to_string())
+            .err();
         let tick = self.postbox.tick(&token).await;
         self.process_inbox().await;
         let second = self.postbox.flush(&token).await;
@@ -279,7 +343,12 @@ impl Relay {
                     let _ = self.postbox.handled(&item.id).await;
                 }
                 Err(e) => {
-                    note(&self.pool, &format!("postbox_refused {} from {}", item.kind, item.from), Some(("package", &item.id))).await;
+                    note(
+                        &self.pool,
+                        &format!("postbox_refused {} from {}", item.kind, item.from),
+                        Some(("package", &item.id)),
+                    )
+                    .await;
                     let _ = self.postbox.refused(&item.id, &e.to_string()).await;
                 }
             }
@@ -289,37 +358,83 @@ impl Relay {
     async fn open(&self, item: &Arrived) -> Result<(), DomainError> {
         match item.kind.as_str() {
             KIND_CONFIRMATION | KIND_RECEIPT | KIND_DECISION_NOTICE | KIND_HEARING_MINUTE => {
-                let peeked = envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
+                let peeked =
+                    envelope::peek(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
                 let bound: Option<Option<String>> = sqlx::query_scalar("SELECT office_address FROM dpp_connections WHERE office_id = ? ORDER BY (status = 'trusted') DESC, created_at DESC LIMIT 1").bind(&peeked.header.from.id).fetch_optional(&self.pool).await?;
                 if let Some(Some(address)) = bound {
                     if address != item.from {
                         return Err(DomainError::Invalid(format!("This package came from {}, but that office answered from {address}. Nothing was kept.", item.from)));
                     }
                 }
-                exchange::import_package(&self.pool, &item.bytes).await.map(|_| ())
+                exchange::import_package(&self.pool, &item.bytes)
+                    .await
+                    .map(|_| ())
             }
-            other => Err(DomainError::Invalid(format!("This station does not receive packages of kind '{other}' through the postbox."))),
+            other => Err(DomainError::Invalid(format!(
+                "This station does not receive packages of kind '{other}' through the postbox."
+            ))),
         }
     }
 
     /// An administrator answers an invitation that arrived: the answer is sealed
     /// by the exchange, bound to the address the invitation came from, and posted.
-    pub async fn answer_invitation(&self, inbox_id: &str, officer_in_charge: Option<&str>) -> Result<(), DomainError> {
-        let item = self.postbox.unread().await.map_err(|e| DomainError::Invalid(e.to_string()))?.into_iter().find(|a| a.id == inbox_id && a.kind == KIND_INVITE).ok_or_else(|| DomainError::NotFound("No such invitation is waiting.".into()))?;
-        let (_, response) = exchange::accept_invite(&self.pool, &item.bytes, officer_in_charge).await?;
-        let invite = pairing::read_invite(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
-        sqlx::query("UPDATE dpp_connections SET office_address = ? WHERE id = ?").bind(&item.from).bind(&invite.invite_id).execute(&self.pool).await?;
-        let package_id = envelope::peek(&response).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
-        self.postbox.queue(&package_id, &item.from, KIND_RESPONSE, &response).await.map_err(|e| DomainError::Invalid(e.to_string()))?;
-        self.postbox.handled(&item.id).await.map_err(|e| DomainError::Invalid(e.to_string()))?;
-        note(&self.pool, "postbox_invitation_answered", Some(("connection", &invite.invite_id))).await;
+    pub async fn answer_invitation(
+        &self,
+        inbox_id: &str,
+        officer_in_charge: Option<&str>,
+    ) -> Result<(), DomainError> {
+        let item = self
+            .postbox
+            .unread()
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?
+            .into_iter()
+            .find(|a| a.id == inbox_id && a.kind == KIND_INVITE)
+            .ok_or_else(|| DomainError::NotFound("No such invitation is waiting.".into()))?;
+        let (_, response) =
+            exchange::accept_invite(&self.pool, &item.bytes, officer_in_charge).await?;
+        let invite =
+            pairing::read_invite(&item.bytes).map_err(|e| DomainError::Invalid(e.to_string()))?;
+        sqlx::query("UPDATE dpp_connections SET office_address = ? WHERE id = ?")
+            .bind(&item.from)
+            .bind(&invite.invite_id)
+            .execute(&self.pool)
+            .await?;
+        let package_id = envelope::peek(&response)
+            .map(|p| p.header.id.clone())
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        self.postbox
+            .queue(&package_id, &item.from, KIND_RESPONSE, &response)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        self.postbox
+            .handled(&item.id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        note(
+            &self.pool,
+            "postbox_invitation_answered",
+            Some(("connection", &invite.invite_id)),
+        )
+        .await;
         Ok(())
     }
 
     /// Declines an invitation: it is kept as refused, with the reason, and nothing is sent.
-    pub async fn decline_invitation(&self, inbox_id: &str, reason: &str) -> Result<(), DomainError> {
-        let reason = if reason.trim().is_empty() { "Declined by this station." } else { reason.trim() };
-        self.postbox.refused(inbox_id, reason).await.map_err(|e| DomainError::Invalid(e.to_string()))
+    pub async fn decline_invitation(
+        &self,
+        inbox_id: &str,
+        reason: &str,
+    ) -> Result<(), DomainError> {
+        let reason = if reason.trim().is_empty() {
+            "Declined by this station."
+        } else {
+            reason.trim()
+        };
+        self.postbox
+            .refused(inbox_id, reason)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 
     /// Seals a referral for the confirmed office and queues it. Nothing is
@@ -333,26 +448,51 @@ impl Relay {
             // The newest connection was ended by the office: say so, with its reason, instead of asking to pair again blindly.
             let ended: Option<(String, Option<String>)> = sqlx::query_as("SELECT office_name, reason FROM dpp_connections WHERE status = 'revoked' ORDER BY created_at DESC LIMIT 1").fetch_optional(&self.pool).await?;
             if let Some((office, why)) = ended {
-                let why = why.filter(|w| !w.trim().is_empty()).map(|w| format!(" Reason: {}", w.trim())).unwrap_or_default();
+                let why = why
+                    .filter(|w| !w.trim().is_empty())
+                    .map(|w| format!(" Reason: {}", w.trim()))
+                    .unwrap_or_default();
                 return Err(DomainError::Invalid(format!("{office} has ended its connection with this station, so nothing can be sent to it.{why} Ask the office to invite this station again.")));
             }
             return Err(DomainError::Invalid("The confirmed DPP office has not been reached through the postbox. Answer its invitation there first, or send the file by hand.".into()));
         };
-        let (bytes, _) = exchange::export_referral(&self.pool, &self.vault_root, referral_id, "postbox").await?;
-        let package_id = envelope::peek(&bytes).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
+        let (bytes, _) =
+            exchange::export_referral(&self.pool, &self.vault_root, referral_id, "postbox").await?;
+        let package_id = envelope::peek(&bytes)
+            .map(|p| p.header.id.clone())
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
         if bytes.len() > MAX_PACKAGE {
-            sqlx::query("UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?").bind(&package_id).execute(&self.pool).await?;
+            sqlx::query(
+                "UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?",
+            )
+            .bind(&package_id)
+            .execute(&self.pool)
+            .await?;
             return Err(DomainError::Invalid("This referral is too large for the postbox (over 24 MB). Send fewer or smaller files, or send it by hand.".into()));
         }
-        if let Err(e) = self.postbox.queue(&package_id, &to, KIND_REFERRAL, &bytes).await {
-            sqlx::query("UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?").bind(&package_id).execute(&self.pool).await?;
+        if let Err(e) = self
+            .postbox
+            .queue(&package_id, &to, KIND_REFERRAL, &bytes)
+            .await
+        {
+            sqlx::query(
+                "UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?",
+            )
+            .bind(&package_id)
+            .execute(&self.pool)
+            .await?;
             return Err(DomainError::Invalid(e.to_string()));
         }
         Ok(package_id)
     }
 
     /// Sends the station's service report for a hearing minute through the postbox, as a reply to that minute.
-    pub async fn send_service_report(&self, minute_package_id: &str, results: Vec<pleadli_interchange::messages::ServiceResult>, reported_by: Option<String>) -> Result<String, DomainError> {
+    pub async fn send_service_report(
+        &self,
+        minute_package_id: &str,
+        results: Vec<pleadli_interchange::messages::ServiceResult>,
+        reported_by: Option<String>,
+    ) -> Result<String, DomainError> {
         if self.orchestra.relay_access().await.is_none() {
             return Err(DomainError::Invalid(NO_LICENCE.into()));
         }
@@ -360,20 +500,49 @@ impl Relay {
         let Some(Some(to)) = address else {
             return Err(DomainError::Invalid("The office that sent this minute has not been reached through the postbox. Send the report by hand.".into()));
         };
-        let (bytes, _) = exchange::export_service_report(&self.pool, minute_package_id, results, reported_by, "postbox").await?;
-        let package_id = envelope::peek(&bytes).map(|p| p.header.id.clone()).map_err(|e| DomainError::Invalid(e.to_string()))?;
-        if let Err(e) = self.postbox.queue(&package_id, &to, pleadli_interchange::messages::KIND_SERVICE_REPORT, &bytes).await {
-            sqlx::query("UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?").bind(&package_id).execute(&self.pool).await?;
+        let (bytes, _) = exchange::export_service_report(
+            &self.pool,
+            minute_package_id,
+            results,
+            reported_by,
+            "postbox",
+        )
+        .await?;
+        let package_id = envelope::peek(&bytes)
+            .map(|p| p.header.id.clone())
+            .map_err(|e| DomainError::Invalid(e.to_string()))?;
+        if let Err(e) = self
+            .postbox
+            .queue(
+                &package_id,
+                &to,
+                pleadli_interchange::messages::KIND_SERVICE_REPORT,
+                &bytes,
+            )
+            .await
+        {
+            sqlx::query(
+                "UPDATE exchange_outgoing SET exported_at = NULL, route = NULL WHERE id = ?",
+            )
+            .bind(&package_id)
+            .execute(&self.pool)
+            .await?;
             return Err(DomainError::Invalid(e.to_string()));
         }
         Ok(package_id)
     }
 
     pub async fn retry(&self, id: Option<&str>) -> Result<u64, DomainError> {
-        self.postbox.retry_now(id).await.map_err(|e| DomainError::Invalid(e.to_string()))
+        self.postbox
+            .retry_now(id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 
     pub async fn reopen(&self, id: &str) -> Result<bool, DomainError> {
-        self.postbox.reopen(id).await.map_err(|e| DomainError::Invalid(e.to_string()))
+        self.postbox
+            .reopen(id)
+            .await
+            .map_err(|e| DomainError::Invalid(e.to_string()))
     }
 }

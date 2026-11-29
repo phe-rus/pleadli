@@ -17,19 +17,27 @@ pub struct RemoteAccessStatus {
 }
 
 async fn current_status(pool: &sqlx::SqlitePool) -> Result<RemoteAccessStatus, String> {
-    let settings = officers::get_remote_access_settings(pool).await.map_err(|e| e.to_string())?;
-    Ok(RemoteAccessStatus { enabled: settings.enabled })
+    let settings = officers::get_remote_access_settings(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(RemoteAccessStatus {
+        enabled: settings.enabled,
+    })
 }
 
 #[tauri::command]
-pub async fn get_remote_access_status(_who: super::api::SignedIn, state: State<'_, Db>) -> Result<RemoteAccessStatus, String> {
+pub async fn get_remote_access_status(
+    _who: super::api::SignedIn,
+    state: State<'_, Db>,
+) -> Result<RemoteAccessStatus, String> {
     current_status(&state.pool).await
 }
 
 /// The one Settings toggle: turns the station's phone page on or off on the
 /// local network.
 #[tauri::command]
-pub async fn set_remote_access_enabled(_who: super::api::AdminSignedIn,
+pub async fn set_remote_access_enabled(
+    _who: super::api::AdminSignedIn,
     app: AppHandle,
     db: State<'_, Db>,
     remote: State<'_, RemoteServer>,
@@ -53,7 +61,9 @@ pub async fn set_remote_access_enabled(_who: super::api::AdminSignedIn,
         handle.stop();
     }
 
-    officers::set_remote_access_enabled(&db.pool, enabled).await.map_err(|e| e.to_string())?;
+    officers::set_remote_access_enabled(&db.pool, enabled)
+        .await
+        .map_err(|e| e.to_string())?;
     current_status(&db.pool).await
 }
 
@@ -77,7 +87,9 @@ pub fn get_local_network_info(_who: super::api::SignedIn) -> LocalNetworkInfo {
 #[tauri::command]
 pub fn get_local_pairing_qr(who: super::api::SignedIn) -> Result<String, String> {
     let info = get_local_network_info(who);
-    let address = info.address.ok_or_else(|| "no local network address found".to_string())?;
+    let address = info
+        .address
+        .ok_or_else(|| "no local network address found".to_string())?;
     let url = format!("http://{address}:{}/", info.port);
     let code = QrCode::new(url.as_bytes()).map_err(|e| e.to_string())?;
     Ok(code.render::<svg::Color>().build())

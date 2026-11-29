@@ -22,7 +22,10 @@ fn admin(actor: &Actor) -> Result<(), ApiError> {
     if actor.is_admin() {
         Ok(())
     } else {
-        Err((StatusCode::FORBIDDEN, "Only an administrator can change who this station exchanges with.".to_string()))
+        Err((
+            StatusCode::FORBIDDEN,
+            "Only an administrator can change who this station exchanges with.".to_string(),
+        ))
     }
 }
 
@@ -41,9 +44,16 @@ struct AnswerInput {
     officer_in_charge: Option<String>,
 }
 
-async fn answer(Extension(actor): Extension<Actor>, Extension(r): Shared, Path(id): Path<String>, Json(input): Json<AnswerInput>) -> Result<Json<Status>, ApiError> {
+async fn answer(
+    Extension(actor): Extension<Actor>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+    Json(input): Json<AnswerInput>,
+) -> Result<Json<Status>, ApiError> {
     admin(&actor)?;
-    r.answer_invitation(&id, input.officer_in_charge.as_deref()).await.map_err(domain_error)?;
+    r.answer_invitation(&id, input.officer_in_charge.as_deref())
+        .await
+        .map_err(domain_error)?;
     let _ = r.sync().await;
     Ok(Json(r.status().await))
 }
@@ -54,19 +64,40 @@ struct DeclineInput {
     reason: String,
 }
 
-async fn decline(Extension(actor): Extension<Actor>, Extension(r): Shared, Path(id): Path<String>, Json(input): Json<DeclineInput>) -> Result<Json<Status>, ApiError> {
+async fn decline(
+    Extension(actor): Extension<Actor>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+    Json(input): Json<DeclineInput>,
+) -> Result<Json<Status>, ApiError> {
     admin(&actor)?;
-    r.decline_invitation(&id, &input.reason).await.map_err(domain_error)?;
+    r.decline_invitation(&id, &input.reason)
+        .await
+        .map_err(domain_error)?;
     Ok(Json(r.status().await))
 }
 
 /// A referral of a case this officer may not open is refused, as for the file route.
-async fn send_referral(State(state): State<AppState>, Extension(actor): Extension<Actor>, Extension(r): Shared, Path(id): Path<String>) -> Result<Json<Value>, ApiError> {
-    let case_id: Option<String> = sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?").bind(&id).fetch_optional(&state.pool).await.map_err(super::internal_error)?;
+async fn send_referral(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let case_id: Option<String> = sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?")
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await
+        .map_err(super::internal_error)?;
     if let Some(case_id) = case_id {
-        let hidden = crate::domain::cases::hidden_case_ids(&state.pool, &actor).await.map_err(super::internal_error)?;
+        let hidden = crate::domain::cases::hidden_case_ids(&state.pool, &actor)
+            .await
+            .map_err(super::internal_error)?;
         if hidden.contains(&case_id) {
-            return Err((StatusCode::FORBIDDEN, "You may not open that case, so you may not send it.".to_string()));
+            return Err((
+                StatusCode::FORBIDDEN,
+                "You may not open that case, so you may not send it.".to_string(),
+            ));
         }
     }
     let package_id = r.send_referral(&id).await.map_err(domain_error)?;
@@ -74,8 +105,15 @@ async fn send_referral(State(state): State<AppState>, Extension(actor): Extensio
     Ok(Json(json!({ "packageId": package_id })))
 }
 
-async fn send_service_report(Extension(r): Shared, Path(minute_id): Path<String>, Json(input): Json<super::exchange::ServiceReportInput>) -> Result<Json<Value>, ApiError> {
-    let package_id = r.send_service_report(&minute_id, input.results, input.reported_by).await.map_err(domain_error)?;
+async fn send_service_report(
+    Extension(r): Shared,
+    Path(minute_id): Path<String>,
+    Json(input): Json<super::exchange::ServiceReportInput>,
+) -> Result<Json<Value>, ApiError> {
+    let package_id = r
+        .send_service_report(&minute_id, input.results, input.reported_by)
+        .await
+        .map_err(domain_error)?;
     let _ = r.sync().await;
     Ok(Json(json!({ "packageId": package_id })))
 }
@@ -85,13 +123,20 @@ struct RetryInput {
     id: Option<String>,
 }
 
-async fn retry(Extension(r): Shared, Json(input): Json<RetryInput>) -> Result<Json<Status>, ApiError> {
+async fn retry(
+    Extension(r): Shared,
+    Json(input): Json<RetryInput>,
+) -> Result<Json<Status>, ApiError> {
     r.retry(input.id.as_deref()).await.map_err(domain_error)?;
     let _ = r.sync().await;
     Ok(Json(r.status().await))
 }
 
-async fn reopen(Extension(actor): Extension<Actor>, Extension(r): Shared, Path(id): Path<String>) -> Result<Json<Status>, ApiError> {
+async fn reopen(
+    Extension(actor): Extension<Actor>,
+    Extension(r): Shared,
+    Path(id): Path<String>,
+) -> Result<Json<Status>, ApiError> {
     admin(&actor)?;
     r.reopen(&id).await.map_err(domain_error)?;
     let _ = r.sync().await;
@@ -107,7 +152,10 @@ pub fn routes(state: AppState, relay: Arc<Relay>) -> Router {
         .route("/api/relay/invitations/{id}/decline", post(decline))
         .route("/api/relay/inbox/{id}/reopen", post(reopen))
         .route("/api/relay/referrals/{id}/send", post(send_referral))
-        .route("/api/relay/minutes/{id}/service-report", post(send_service_report))
+        .route(
+            "/api/relay/minutes/{id}/service-report",
+            post(send_service_report),
+        )
         .layer(Extension(relay))
         .with_state(state)
 }

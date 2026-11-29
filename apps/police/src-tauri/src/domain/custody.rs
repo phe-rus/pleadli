@@ -60,25 +60,51 @@ pub struct CreateCustodyRecordInput {
     pub legal_note: Option<String>,
 }
 
-pub const LEGAL_ACCESS: [&str; 5] = ["own_advocate", "legal_aid", "duty_counsel", "declined", "not_yet_asked"];
+pub const LEGAL_ACCESS: [&str; 5] = [
+    "own_advocate",
+    "legal_aid",
+    "duty_counsel",
+    "declined",
+    "not_yet_asked",
+];
 
 /// Who the person asked for is a record, so it must be one of the known answers, and a named lawyer or body needs a name.
 pub fn check_legal_access(input: &CreateCustodyRecordInput) -> Result<(), String> {
-    let Some(kind) = input.legal_access.as_deref() else { return Ok(()) };
+    let Some(kind) = input.legal_access.as_deref() else {
+        return Ok(());
+    };
     if !LEGAL_ACCESS.contains(&kind) {
         return Err("That is not a way a person in custody can reach a lawyer.".into());
     }
-    let named = input.legal_name.as_deref().map(str::trim).is_some_and(|n| !n.is_empty());
+    let named = input
+        .legal_name
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|n| !n.is_empty());
     if matches!(kind, "own_advocate" | "legal_aid" | "duty_counsel") && !named {
         return Err("Write down who the lawyer or the legal aid body is.".into());
     }
     Ok(())
 }
 
-pub(crate) async fn write_custody_markdown(pool: &SqlitePool, vault_root: &Path, record: &CustodyRecord) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "custody_record", &record.id).await {
-        let title = format!("Custody record: {} {}", record.person_first_name, record.person_last_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("custody_record-{}", record.id), &title, record) {
+pub(crate) async fn write_custody_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &CustodyRecord,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "custody_record", &record.id).await
+    {
+        let title = format!(
+            "Custody record: {} {}",
+            record.person_first_name, record.person_last_name
+        );
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("custody_record-{}", record.id),
+            &title,
+            record,
+        ) {
             log::warn!("failed to write custody record markdown: {e}");
         }
     }
@@ -119,7 +145,9 @@ pub async fn create_record(
     if let Some(case_id) = &input.case_id {
         super::cases::ensure_case_person(pool, case_id, &input.person_id, "suspect").await?;
     }
-    let record = get_record(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_record(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_custody_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -131,7 +159,11 @@ pub async fn update_record(
     input: CreateCustodyRecordInput,
 ) -> Result<CustodyRecord, sqlx::Error> {
     let (previous_status, previous): (String, Option<i64>) =
-        sqlx::query_as("SELECT status, released_at FROM custody_records WHERE id = ?").bind(id).fetch_optional(pool).await?.ok_or(sqlx::Error::RowNotFound)?;
+        sqlx::query_as("SELECT status, released_at FROM custody_records WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or(sqlx::Error::RowNotFound)?;
     // "Released on bond" is the result of granting a bond, not a label an officer picks: without a bond on this
     // record the cells would say someone is on bond that no paper grants.
     if input.status == "released_on_bond" && previous_status != "released_on_bond" {
@@ -141,7 +173,9 @@ pub async fn update_record(
             .fetch_one(pool)
             .await?;
         if bonds == 0 {
-            return Err(sqlx::Error::Protocol("Released on bond is recorded by granting a bond.".into()));
+            return Err(sqlx::Error::Protocol(
+                "Released on bond is recorded by granting a bond.".into(),
+            ));
         }
     }
     // The time someone left the cells is what was recorded, never the moment of a later edit. Only an officer
@@ -149,7 +183,9 @@ pub async fn update_record(
     let released_at = if input.status == "in_custody" {
         None
     } else if previous_status == "in_custody" {
-        input.released_at.or_else(|| Some(chrono::Utc::now().timestamp_millis()))
+        input
+            .released_at
+            .or_else(|| Some(chrono::Utc::now().timestamp_millis()))
     } else {
         input.released_at.or(previous)
     };
@@ -181,12 +217,17 @@ pub async fn update_record(
     if let Some(case_id) = &input.case_id {
         super::cases::ensure_case_person(pool, case_id, &input.person_id, "suspect").await?;
     }
-    let record = get_record(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_record(pool, id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_custody_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn list_records(pool: &SqlitePool, query: &str) -> Result<Vec<CustodyRecord>, sqlx::Error> {
+pub async fn list_records(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -249,7 +290,6 @@ pub async fn list_all(pool: &SqlitePool) -> Result<Vec<CustodyRecord>, sqlx::Err
     .await
 }
 
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustodyAlert {
@@ -287,7 +327,12 @@ pub async fn list_alerts(pool: &SqlitePool) -> Result<Vec<CustodyAlert>, sqlx::E
     Ok(records
         .into_iter()
         .filter_map(|record| {
-            let (deadline, basis) = super::attention::custody_deadline(limits, record.arrested_at, record.cross_jurisdiction_transfer, record.transferred_at);
+            let (deadline, basis) = super::attention::custody_deadline(
+                limits,
+                record.arrested_at,
+                record.cross_jurisdiction_transfer,
+                record.transferred_at,
+            );
             let hours_remaining = super::attention::hours_remaining(deadline, now_ms);
             let is_overdue = hours_remaining < 0.0;
             if !is_overdue && hours_remaining > super::attention::DUE_SOON_HOURS {
@@ -308,7 +353,10 @@ pub async fn list_alerts(pool: &SqlitePool) -> Result<Vec<CustodyAlert>, sqlx::E
         .collect())
 }
 
-pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<CustodyRecord>, sqlx::Error> {
+pub async fn list_for_person(
+    pool: &SqlitePool,
+    person_id: &str,
+) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
             cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
@@ -329,7 +377,10 @@ pub async fn list_for_person(pool: &SqlitePool, person_id: &str) -> Result<Vec<C
     .await
 }
 
-pub async fn list_for_case(pool: &SqlitePool, case_id: &str) -> Result<Vec<CustodyRecord>, sqlx::Error> {
+pub async fn list_for_case(
+    pool: &SqlitePool,
+    case_id: &str,
+) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
             cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
@@ -379,10 +430,13 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
         return Ok(());
     }
 
-    let person_id: Option<String> = sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
-        .fetch_optional(pool)
-        .await?;
-    let Some(person_id) = person_id else { return Ok(()) };
+    let person_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM people ORDER BY created_at LIMIT 1")
+            .fetch_optional(pool)
+            .await?;
+    let Some(person_id) = person_id else {
+        return Ok(());
+    };
 
     let now = chrono::Utc::now().timestamp_millis();
 
@@ -436,11 +490,17 @@ mod legal_access_tests {
 
     #[test]
     fn who_the_person_asked_for_is_a_known_answer_and_a_lawyer_has_a_name() {
-        assert!(check_legal_access(&input(None, None)).is_ok(), "not recorded is allowed");
+        assert!(
+            check_legal_access(&input(None, None)).is_ok(),
+            "not recorded is allowed"
+        );
         assert!(check_legal_access(&input(Some("declined"), None)).is_ok());
         assert!(check_legal_access(&input(Some("not_yet_asked"), None)).is_ok());
         assert!(check_legal_access(&input(Some("own_advocate"), Some("Adv. Nabirye"))).is_ok());
-        assert!(check_legal_access(&input(Some("own_advocate"), None)).is_err(), "a lawyer needs a name");
+        assert!(
+            check_legal_access(&input(Some("own_advocate"), None)).is_err(),
+            "a lawyer needs a name"
+        );
         assert!(check_legal_access(&input(Some("legal_aid"), Some("  "))).is_err());
         assert!(check_legal_access(&input(Some("magic"), Some("x"))).is_err());
     }
@@ -470,10 +530,18 @@ mod release_integrity_tests {
     }
 
     async fn setup() -> (SqlitePool, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("pleadli-release-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-release-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let pool = crate::db::startup(&dir, dir.join("vault")).await.ok().unwrap().pool;
-        sqlx::query("INSERT INTO people (id, first_name, last_name) VALUES ('p', 'Sam', 'Mukasa')").execute(&pool).await.unwrap();
+        let pool = crate::db::startup(&dir, dir.join("vault"))
+            .await
+            .ok()
+            .unwrap()
+            .pool;
+        sqlx::query("INSERT INTO people (id, first_name, last_name) VALUES ('p', 'Sam', 'Mukasa')")
+            .execute(&pool)
+            .await
+            .unwrap();
         (pool, dir)
     }
 
@@ -483,13 +551,45 @@ mod release_integrity_tests {
         let (pool, dir) = setup().await;
         let vault = dir.join("vault");
         // A record entered after the fact, already released, with no time given.
-        let rec = create_record(&pool, &vault, input("released_no_charge", None)).await.unwrap();
-        let edited = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("corrected spelling".into()), ..input("released_no_charge", None) }).await.unwrap();
-        assert_eq!(edited.released_at, rec.released_at, "the edit time must not become the release time");
+        let rec = create_record(&pool, &vault, input("released_no_charge", None))
+            .await
+            .unwrap();
+        let edited = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                notes: Some("corrected spelling".into()),
+                ..input("released_no_charge", None)
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            edited.released_at, rec.released_at,
+            "the edit time must not become the release time"
+        );
         // A time that was recorded survives later edits.
-        let timed = update_record(&pool, &vault, &rec.id, input("released_no_charge", Some(5_000))).await.unwrap();
+        let timed = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            input("released_no_charge", Some(5_000)),
+        )
+        .await
+        .unwrap();
         assert_eq!(timed.released_at, Some(5_000));
-        let again = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("x".into()), ..input("released_no_charge", None) }).await.unwrap();
+        let again = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                notes: Some("x".into()),
+                ..input("released_no_charge", None)
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(again.released_at, Some(5_000));
         pool.close().await;
     }
@@ -499,9 +599,13 @@ mod release_integrity_tests {
     async fn releasing_someone_in_custody_stamps_the_moment() {
         let (pool, dir) = setup().await;
         let vault = dir.join("vault");
-        let rec = create_record(&pool, &vault, input("in_custody", None)).await.unwrap();
+        let rec = create_record(&pool, &vault, input("in_custody", None))
+            .await
+            .unwrap();
         assert_eq!(rec.released_at, None);
-        let out = update_record(&pool, &vault, &rec.id, input("released_no_charge", None)).await.unwrap();
+        let out = update_record(&pool, &vault, &rec.id, input("released_no_charge", None))
+            .await
+            .unwrap();
         assert!(out.released_at.is_some());
         pool.close().await;
     }
@@ -511,9 +615,21 @@ mod release_integrity_tests {
     async fn released_on_bond_needs_a_bond() {
         let (pool, dir) = setup().await;
         let vault = dir.join("vault");
-        let rec = create_record(&pool, &vault, input("in_custody", None)).await.unwrap();
-        assert!(update_record(&pool, &vault, &rec.id, input("released_on_bond", Some(2_000))).await.is_err());
-        assert_eq!(get_record(&pool, &rec.id).await.unwrap().unwrap().status, "in_custody");
+        let rec = create_record(&pool, &vault, input("in_custody", None))
+            .await
+            .unwrap();
+        assert!(update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            input("released_on_bond", Some(2_000))
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            get_record(&pool, &rec.id).await.unwrap().unwrap().status,
+            "in_custody"
+        );
         // Granting the bond is what releases them, with the bond's own time.
         let bond = super::super::bonds::create_bond(
             &pool,
@@ -538,10 +654,26 @@ mod release_integrity_tests {
         .await
         .unwrap();
         let after = get_record(&pool, &rec.id).await.unwrap().unwrap();
-        assert_eq!((after.status.as_str(), after.released_at), ("released_on_bond", Some(3_000)));
+        assert_eq!(
+            (after.status.as_str(), after.released_at),
+            ("released_on_bond", Some(3_000))
+        );
         // Editing that record afterwards keeps the bond's time and status.
-        let edited = update_record(&pool, &vault, &rec.id, CreateCustodyRecordInput { notes: Some("n".into()), ..input("released_on_bond", None) }).await.unwrap();
-        assert_eq!((edited.status.as_str(), edited.released_at), ("released_on_bond", Some(3_000)));
+        let edited = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                notes: Some("n".into()),
+                ..input("released_on_bond", None)
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            (edited.status.as_str(), edited.released_at),
+            ("released_on_bond", Some(3_000))
+        );
         assert_eq!(bond.custody_id.as_deref(), Some(rec.id.as_str()));
         pool.close().await;
     }

@@ -41,10 +41,21 @@ pub struct OfficerCheckIn {
     pub created_at: i64,
 }
 
-pub(crate) async fn write_check_in_markdown(pool: &SqlitePool, vault_root: &Path, record: &OfficerCheckIn) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "officer_check_in", &record.id).await {
+pub(crate) async fn write_check_in_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &OfficerCheckIn,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "officer_check_in", &record.id).await
+    {
         let title = format!("Check-in: {}", record.officer_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("officer_check_in-{}", record.id), &title, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("officer_check_in-{}", record.id),
+            &title,
+            record,
+        ) {
             log::warn!("failed to write check-in markdown: {e}");
         }
     }
@@ -61,15 +72,19 @@ async fn check_in_officer(
     let id = Uuid::new_v4().to_string();
     let now = chrono::Utc::now().timestamp_millis();
 
-    sqlx::query("INSERT INTO officer_check_ins (id, officer_id, method, checked_in_at) VALUES (?, ?, ?, ?)")
-        .bind(&id)
-        .bind(&officer.id)
-        .bind(method)
-        .bind(now)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO officer_check_ins (id, officer_id, method, checked_in_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(&officer.id)
+    .bind(method)
+    .bind(now)
+    .execute(pool)
+    .await?;
 
-    let record = get_check_in(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_check_in(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_check_in_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
@@ -82,7 +97,9 @@ pub async fn check_in_by_badge(
     vault_root: &Path,
     badge_number: &str,
 ) -> Result<OfficerCheckIn, CheckInError> {
-    let officer = officers::get_officer_by_badge(pool, badge_number).await?.ok_or(CheckInError::OfficerNotFound)?;
+    let officer = officers::get_officer_by_badge(pool, badge_number)
+        .await?
+        .ok_or(CheckInError::OfficerNotFound)?;
     Ok(check_in_officer(pool, vault_root, &officer, "badge_entry").await?)
 }
 
@@ -97,7 +114,10 @@ pub async fn check_in_remote(
     check_in_officer(pool, vault_root, officer, "remote_scan").await
 }
 
-pub async fn get_check_in(pool: &SqlitePool, id: &str) -> Result<Option<OfficerCheckIn>, sqlx::Error> {
+pub async fn get_check_in(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<OfficerCheckIn>, sqlx::Error> {
     sqlx::query_as::<_, OfficerCheckIn>(
         "SELECT c.id, c.officer_id, o.name AS officer_name, c.method, c.checked_in_at, c.created_at
          FROM officer_check_ins c
@@ -109,7 +129,10 @@ pub async fn get_check_in(pool: &SqlitePool, id: &str) -> Result<Option<OfficerC
     .await
 }
 
-pub async fn list_check_ins(pool: &SqlitePool, query: &str) -> Result<Vec<OfficerCheckIn>, sqlx::Error> {
+pub async fn list_check_ins(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<OfficerCheckIn>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -172,10 +195,21 @@ pub struct CreateShiftHandoverInput {
     pub handed_over_at: i64,
 }
 
-pub(crate) async fn write_handover_markdown(pool: &SqlitePool, vault_root: &Path, record: &ShiftHandover) {
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "shift_handover", &record.id).await {
+pub(crate) async fn write_handover_markdown(
+    pool: &SqlitePool,
+    vault_root: &Path,
+    record: &ShiftHandover,
+) {
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "shift_handover", &record.id).await
+    {
         let title = format!("Handover to {}", record.incoming_officer_name);
-        if let Err(e) = markdown::write_record(&dir, &format!("shift_handover-{}", record.id), &title, record) {
+        if let Err(e) = markdown::write_record(
+            &dir,
+            &format!("shift_handover-{}", record.id),
+            &title,
+            record,
+        ) {
             log::warn!("failed to write shift handover markdown: {e}");
         }
     }
@@ -201,12 +235,17 @@ pub async fn create_handover(
     .execute(pool)
     .await?;
 
-    let record = get_handover(pool, &id).await?.ok_or(sqlx::Error::RowNotFound)?;
+    let record = get_handover(pool, &id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
     write_handover_markdown(pool, vault_root, &record).await;
     Ok(record)
 }
 
-pub async fn get_handover(pool: &SqlitePool, id: &str) -> Result<Option<ShiftHandover>, sqlx::Error> {
+pub async fn get_handover(
+    pool: &SqlitePool,
+    id: &str,
+) -> Result<Option<ShiftHandover>, sqlx::Error> {
     sqlx::query_as::<_, ShiftHandover>(
         "SELECT
             h.id, h.outgoing_officer_id, out_o.name AS outgoing_officer_name,
@@ -222,7 +261,10 @@ pub async fn get_handover(pool: &SqlitePool, id: &str) -> Result<Option<ShiftHan
     .await
 }
 
-pub async fn list_handovers(pool: &SqlitePool, query: &str) -> Result<Vec<ShiftHandover>, sqlx::Error> {
+pub async fn list_handovers(
+    pool: &SqlitePool,
+    query: &str,
+) -> Result<Vec<ShiftHandover>, sqlx::Error> {
     let trimmed = query.trim();
 
     if trimmed.is_empty() {
@@ -275,13 +317,20 @@ pub async fn list_all_handovers(pool: &SqlitePool) -> Result<Vec<ShiftHandover>,
 
 #[cfg(debug_assertions)]
 pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), sqlx::Error> {
-    let check_in_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officer_check_ins").fetch_one(pool).await?;
-    let handover_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shift_handovers").fetch_one(pool).await?;
+    let check_in_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officer_check_ins")
+        .fetch_one(pool)
+        .await?;
+    let handover_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shift_handovers")
+        .fetch_one(pool)
+        .await?;
     if check_in_count > 0 || handover_count > 0 {
         return Ok(());
     }
 
-    let officer_ids: Vec<String> = sqlx::query_scalar("SELECT id FROM officers ORDER BY name LIMIT 2").fetch_all(pool).await?;
+    let officer_ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM officers ORDER BY name LIMIT 2")
+            .fetch_all(pool)
+            .await?;
     let (Some(first), second) = (officer_ids.first().cloned(), officer_ids.get(1).cloned()) else {
         return Ok(());
     };

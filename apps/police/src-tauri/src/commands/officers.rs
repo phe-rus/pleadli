@@ -16,20 +16,30 @@ use crate::domain::officers::{self, BackupAlert};
 const BACKUP_ALERT_UPDATED_EVENT: &str = "backup-alert:updated";
 
 #[tauri::command]
-pub async fn respond_to_backup_alert(_who: super::api::SignedIn,
+pub async fn respond_to_backup_alert(
+    _who: super::api::SignedIn,
     app: AppHandle,
     state: State<'_, Db>,
     id: String,
     officer_id: String,
 ) -> Result<BackupAlert, String> {
-    let alert = officers::respond_to_backup_alert(&state.pool, &id, &officer_id).await.map_err(|e| e.to_string())?;
+    let alert = officers::respond_to_backup_alert(&state.pool, &id, &officer_id)
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = app.emit(BACKUP_ALERT_UPDATED_EVENT, &alert);
     Ok(alert)
 }
 
 #[tauri::command]
-pub async fn end_backup_alert(_who: super::api::SignedIn, app: AppHandle, state: State<'_, Db>, id: String) -> Result<BackupAlert, String> {
-    let alert = officers::end_backup_alert(&state.pool, &id).await.map_err(|e| e.to_string())?;
+pub async fn end_backup_alert(
+    _who: super::api::SignedIn,
+    app: AppHandle,
+    state: State<'_, Db>,
+    id: String,
+) -> Result<BackupAlert, String> {
+    let alert = officers::end_backup_alert(&state.pool, &id)
+        .await
+        .map_err(|e| e.to_string())?;
     let _ = app.emit(BACKUP_ALERT_UPDATED_EVENT, &alert);
     Ok(alert)
 }

@@ -10,7 +10,11 @@ use sqlx::SqlitePool;
 
 /// Papers that leave the station, and the kind /verify names them by. Station
 /// registers, rosters and diaries stay inside and are not sent.
-const PAPER_KINDS: &[(&str, &str)] = &[("charge_sheet", "charge_sheet"), ("bond", "police_bond"), ("referral", "letter")];
+const PAPER_KINDS: &[(&str, &str)] = &[
+    ("charge_sheet", "charge_sheet"),
+    ("bond", "police_bond"),
+    ("referral", "letter"),
+];
 
 /// A Police backup without these is not a Police backup.
 const REQUIRED_TABLES: &[&str] = &["officers", "installation"];

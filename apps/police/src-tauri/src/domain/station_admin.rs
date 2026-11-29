@@ -66,9 +66,16 @@ pub async fn save_station_profile(
     .execute(pool)
     .await?;
 
-    let record = get_station_profile(pool).await?.ok_or(sqlx::Error::RowNotFound)?;
-    if let Ok(dir) = attachments::resolve_vault_dir(pool, vault_root, "station_profile", "profile").await {
-        let title = record.name.clone().unwrap_or_else(|| "Station Profile".to_string());
+    let record = get_station_profile(pool)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    if let Ok(dir) =
+        attachments::resolve_vault_dir(pool, vault_root, "station_profile", "profile").await
+    {
+        let title = record
+            .name
+            .clone()
+            .unwrap_or_else(|| "Station Profile".to_string());
         if let Err(e) = markdown::write_record(&dir, "station_profile-profile", &title, &record) {
             log::warn!("failed to write station profile markdown: {e}");
         }
@@ -97,11 +104,19 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
     }
 
     // Who works here now lives with the officers (domain/officers.rs).
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officers").fetch_one(pool).await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM officers")
+        .fetch_one(pool)
+        .await?;
     if count == 0 {
-        let people: Vec<(String, String, String)> =
-            sqlx::query_as("SELECT id, first_name, last_name FROM people ORDER BY created_at LIMIT 2").fetch_all(pool).await?;
-        let posts = [("Superintendent of Police", "OC Station"), ("Inspector", "OC CID")];
+        let people: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT id, first_name, last_name FROM people ORDER BY created_at LIMIT 2",
+        )
+        .fetch_all(pool)
+        .await?;
+        let posts = [
+            ("Superintendent of Police", "OC Station"),
+            ("Inspector", "OC CID"),
+        ];
         for (i, (person_id, first, last)) in people.into_iter().enumerate() {
             let (rank, post) = posts.get(i).copied().unwrap_or(("", "General Officer"));
             officers::create_officer(

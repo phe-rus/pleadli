@@ -94,19 +94,29 @@ pub async fn list_stations(pool: &SqlitePool) -> Result<Vec<StationView>, sqlx::
             .bind(&station.id)
             .fetch_one(pool)
             .await?;
-        let report: Option<(String, String, i64)> = sqlx::query_as("SELECT figures, roster, reported_at FROM station_reports WHERE station_id = ?")
-            .bind(&station.id)
-            .fetch_optional(pool)
-            .await?;
+        let report: Option<(String, String, i64)> = sqlx::query_as(
+            "SELECT figures, roster, reported_at FROM station_reports WHERE station_id = ?",
+        )
+        .bind(&station.id)
+        .fetch_optional(pool)
+        .await?;
         let (figures, reported_at, officers) = match report {
             Some((figures, roster, at)) => (
                 serde_json::from_str(&figures).ok(),
                 Some(at),
-                serde_json::from_str::<Vec<Value>>(&roster).map(|r| r.len()).unwrap_or(0),
+                serde_json::from_str::<Vec<Value>>(&roster)
+                    .map(|r| r.len())
+                    .unwrap_or(0),
             ),
             None => (None, None, 0),
         };
-        views.push(StationView { state: state_of(&station, requested, now).to_string(), station, figures, reported_at, officers });
+        views.push(StationView {
+            state: state_of(&station, requested, now).to_string(),
+            station,
+            figures,
+            reported_at,
+            officers,
+        });
     }
     Ok(views)
 }
@@ -120,10 +130,16 @@ pub struct RegisterStationInput {
 }
 
 fn clean(value: &Option<String>) -> Option<String> {
-    value.as_ref().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    value
+        .as_ref()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
-pub async fn register_station(pool: &SqlitePool, input: RegisterStationInput) -> Result<Station, DomainError> {
+pub async fn register_station(
+    pool: &SqlitePool,
+    input: RegisterStationInput,
+) -> Result<Station, DomainError> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err(DomainError::rejected("The station needs a name."));
@@ -131,7 +147,9 @@ pub async fn register_station(pool: &SqlitePool, input: RegisterStationInput) ->
     // Numbers are given by this command in the order stations are registered:
     // ST-0001, ST-0002. Provisional: the force's own station numbering has not
     // been verified.
-    let next: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM command_stations").fetch_one(pool).await?;
+    let next: i64 = sqlx::query_scalar("SELECT COUNT(*) + 1 FROM command_stations")
+        .fetch_one(pool)
+        .await?;
     let id = Uuid::new_v4().to_string();
     sqlx::query("INSERT INTO command_stations (id, station_number, name, region, district) VALUES (?, ?, ?, ?, ?)")
         .bind(&id)
@@ -159,7 +177,10 @@ pub struct ActivationCode {
 }
 
 /// Issues an activation code for a station. Shown once: only its hash is kept.
-pub async fn issue_activation_code(pool: &SqlitePool, station_id: &str) -> Result<ActivationCode, DomainError> {
+pub async fn issue_activation_code(
+    pool: &SqlitePool,
+    station_id: &str,
+) -> Result<ActivationCode, DomainError> {
     let station = get_station(pool, station_id).await?;
     if station.status == "revoked" {
         return Err(DomainError::rejected("This station has been revoked."));
@@ -196,14 +217,27 @@ pub async fn pending_requests(pool: &SqlitePool) -> Result<Vec<PendingRequest>, 
 /// Approves or rejects a request. Approving connects the station with the token
 /// it presented and replaces any earlier connection, which is how a reinstalled
 /// machine reconnects.
-pub async fn decide(pool: &SqlitePool, actor: &Actor, request_id: &str, approve: bool) -> Result<(), DomainError> {
-    let row: Option<(String, String, String)> = sqlx::query_as("SELECT station_id, token_hash, status FROM connection_requests WHERE id = ?")
-        .bind(request_id)
-        .fetch_optional(pool)
-        .await?;
-    let Some((station_id, token_hash, status)) = row else { return Err(DomainError::NotFound("That request no longer exists.".to_string())) };
+pub async fn decide(
+    pool: &SqlitePool,
+    actor: &Actor,
+    request_id: &str,
+    approve: bool,
+) -> Result<(), DomainError> {
+    let row: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT station_id, token_hash, status FROM connection_requests WHERE id = ?",
+    )
+    .bind(request_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((station_id, token_hash, status)) = row else {
+        return Err(DomainError::NotFound(
+            "That request no longer exists.".to_string(),
+        ));
+    };
     if status != "pending" {
-        return Err(DomainError::rejected("That request has already been decided."));
+        return Err(DomainError::rejected(
+            "That request has already been decided.",
+        ));
     }
     let station = get_station(pool, &station_id).await?;
     if station.status == "revoked" {
@@ -254,7 +288,13 @@ pub async fn lookup(pool: &SqlitePool, number: &str) -> Result<Option<StationLoo
     .bind(number.trim())
     .fetch_optional(pool)
     .await?;
-    Ok(station.filter(|s| s.status != "revoked").map(|s| StationLookup { name: s.name, region: s.region, district: s.district }))
+    Ok(station
+        .filter(|s| s.status != "revoked")
+        .map(|s| StationLookup {
+            name: s.name,
+            region: s.region,
+            district: s.district,
+        }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,11 +320,20 @@ pub struct ConnectOutcome {
 /// wrong or expired code, a revoked station.
 pub const NOT_ACCEPTED: &str = "The connection was not accepted.";
 
-pub async fn request_connection(pool: &SqlitePool, input: ConnectInput, requested_from: &str) -> Result<ConnectOutcome, DomainError> {
+pub async fn request_connection(
+    pool: &SqlitePool,
+    input: ConnectInput,
+    requested_from: &str,
+) -> Result<ConnectOutcome, DomainError> {
     let badge = input.requester_badge.trim();
     let name = input.requester_name.trim();
     let token_hash = input.token_hash.trim().to_lowercase();
-    if badge.is_empty() || name.is_empty() || badge.len() > 60 || name.len() > 200 || !is_sha256_hex(&token_hash) {
+    if badge.is_empty()
+        || name.is_empty()
+        || badge.len() > 60
+        || name.len() > 200
+        || !is_sha256_hex(&token_hash)
+    {
         return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string()));
     }
     let station: Option<Station> = sqlx::query_as::<_, Station>(
@@ -293,18 +342,26 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectInput, requeste
     .bind(input.station_number.trim())
     .fetch_optional(pool)
     .await?;
-    let Some(station) = station.filter(|s| s.status != "revoked") else { return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string())) };
+    let Some(station) = station.filter(|s| s.status != "revoked") else {
+        return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string()));
+    };
 
     let now = now_ms();
     let request_id = Uuid::new_v4().to_string();
-    let code = input.activation_code.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    let code = input
+        .activation_code
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty());
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
 
     if let Some(code) = code {
-        let stored: (Option<String>, Option<i64>) = sqlx::query_as("SELECT activation_code_hash, activation_expires_at FROM command_stations WHERE id = ?")
-            .bind(&station.id)
-            .fetch_one(&mut *tx)
-            .await?;
+        let stored: (Option<String>, Option<i64>) = sqlx::query_as(
+            "SELECT activation_code_hash, activation_expires_at FROM command_stations WHERE id = ?",
+        )
+        .bind(&station.id)
+        .fetch_one(&mut *tx)
+        .await?;
         let valid = matches!(stored, (Some(hash), Some(expires)) if expires > now && hash == hash_secret(code));
         if !valid {
             return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string()));
@@ -331,7 +388,11 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectInput, requeste
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        return Ok(ConnectOutcome { request_id, status: "approved".to_string(), station_name: station.name });
+        return Ok(ConnectOutcome {
+            request_id,
+            status: "approved".to_string(),
+            station_name: station.name,
+        });
     }
 
     // Without a code the request waits for an administrator. A newer request
@@ -347,17 +408,27 @@ pub async fn request_connection(pool: &SqlitePool, input: ConnectInput, requeste
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(ConnectOutcome { request_id, status: "pending".to_string(), station_name: station.name })
+    Ok(ConnectOutcome {
+        request_id,
+        status: "pending".to_string(),
+        station_name: station.name,
+    })
 }
 
 /// Where a request stands. The token hash the station made is required, so
 /// only that station learns the answer.
-pub async fn request_status(pool: &SqlitePool, request_id: &str, token_hash: &str) -> Result<String, DomainError> {
-    let status: Option<String> = sqlx::query_scalar("SELECT status FROM connection_requests WHERE id = ? AND token_hash = ?")
-        .bind(request_id)
-        .bind(token_hash.trim().to_lowercase())
-        .fetch_optional(pool)
-        .await?;
+pub async fn request_status(
+    pool: &SqlitePool,
+    request_id: &str,
+    token_hash: &str,
+) -> Result<String, DomainError> {
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM connection_requests WHERE id = ? AND token_hash = ?",
+    )
+    .bind(request_id)
+    .bind(token_hash.trim().to_lowercase())
+    .fetch_optional(pool)
+    .await?;
     status.ok_or_else(|| DomainError::Unauthorized(NOT_ACCEPTED.to_string()))
 }
 
@@ -371,21 +442,36 @@ pub struct ReportInput {
 
 /// Keeps the latest report of the station whose sync token this is. The token
 /// is the only credential; a revoked or unknown token is refused.
-pub async fn receive_report(pool: &SqlitePool, token: &str, report: ReportInput) -> Result<(), DomainError> {
-    let station_id: Option<String> = sqlx::query_scalar("SELECT id FROM command_stations WHERE token_hash = ? AND status = 'active'")
-        .bind(hash_secret(token))
-        .fetch_optional(pool)
-        .await?;
-    let Some(station_id) = station_id else { return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string())) };
+pub async fn receive_report(
+    pool: &SqlitePool,
+    token: &str,
+    report: ReportInput,
+) -> Result<(), DomainError> {
+    let station_id: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM command_stations WHERE token_hash = ? AND status = 'active'",
+    )
+    .bind(hash_secret(token))
+    .fetch_optional(pool)
+    .await?;
+    let Some(station_id) = station_id else {
+        return Err(DomainError::Unauthorized(NOT_ACCEPTED.to_string()));
+    };
     if report.roster.len() > MAX_ROSTER || !report.figures.is_object() {
-        return Err(DomainError::rejected("That report is not in the expected shape."));
+        return Err(DomainError::rejected(
+            "That report is not in the expected shape.",
+        ));
     }
     // A roster row carries only these fields, whatever else was sent.
     let roster: Vec<Value> = report
         .roster
         .iter()
         .map(|officer| {
-            let pick = |key: &str| officer.get(key).and_then(Value::as_str).map(|v| Value::String(v.chars().take(200).collect()));
+            let pick = |key: &str| {
+                officer
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .map(|v| Value::String(v.chars().take(200).collect()))
+            };
             serde_json::json!({
                 "name": pick("name"),
                 "rank": pick("rank"),
@@ -408,13 +494,26 @@ pub async fn receive_report(pool: &SqlitePool, token: &str, report: ReportInput)
     .bind(now)
     .execute(pool)
     .await?;
-    sqlx::query("UPDATE command_stations SET last_report_at = ? WHERE id = ?").bind(now).bind(&station_id).execute(pool).await?;
+    sqlx::query("UPDATE command_stations SET last_report_at = ? WHERE id = ?")
+        .bind(now)
+        .bind(&station_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
-pub async fn station_roster(pool: &SqlitePool, station_id: &str) -> Result<Vec<Value>, sqlx::Error> {
-    let roster: Option<String> = sqlx::query_scalar("SELECT roster FROM station_reports WHERE station_id = ?").bind(station_id).fetch_optional(pool).await?;
-    Ok(roster.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default())
+pub async fn station_roster(
+    pool: &SqlitePool,
+    station_id: &str,
+) -> Result<Vec<Value>, sqlx::Error> {
+    let roster: Option<String> =
+        sqlx::query_scalar("SELECT roster FROM station_reports WHERE station_id = ?")
+            .bind(station_id)
+            .fetch_optional(pool)
+            .await?;
+    Ok(roster
+        .and_then(|r| serde_json::from_str(&r).ok())
+        .unwrap_or_default())
 }
 
 #[derive(Debug, Serialize, Default)]

@@ -61,15 +61,26 @@ fn internal_error(err: sqlx::Error) -> ApiError {
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {
-    headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")
+    headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
 }
 
-async fn require_officer(state: &RemoteState, headers: &HeaderMap) -> Result<officers::Officer, ApiError> {
-    let token = bearer_token(headers).ok_or((StatusCode::UNAUTHORIZED, "missing token".to_string()))?;
+async fn require_officer(
+    state: &RemoteState,
+    headers: &HeaderMap,
+) -> Result<officers::Officer, ApiError> {
+    let token =
+        bearer_token(headers).ok_or((StatusCode::UNAUTHORIZED, "missing token".to_string()))?;
     officers::validate_session(&state.pool, token)
         .await
         .map_err(internal_error)?
-        .ok_or((StatusCode::UNAUTHORIZED, "session expired or invalid".to_string()))
+        .ok_or((
+            StatusCode::UNAUTHORIZED,
+            "session expired or invalid".to_string(),
+        ))
 }
 
 #[derive(Deserialize)]
@@ -93,14 +104,28 @@ async fn login_handler(
     // Five wrong tries on a badge slow it down, the same as at the station.
     let key = format!("remote:{}", body.badge_number.trim());
     if let Some(wait) = crate::domain::auth::slowed(&key) {
-        return Err((StatusCode::TOO_MANY_REQUESTS, format!("Too many wrong attempts. Try again in {} seconds.", wait / 1000 + 1)));
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            format!(
+                "Too many wrong attempts. Try again in {} seconds.",
+                wait / 1000 + 1
+            ),
+        ));
     }
-    let Some(token) = officers::login(&state.pool, &body.badge_number, &body.password, body.code.as_deref())
-        .await
-        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+    let Some(token) = officers::login(
+        &state.pool,
+        &body.badge_number,
+        &body.password,
+        body.code.as_deref(),
+    )
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
     else {
         crate::domain::auth::note_wrong(&key);
-        return Err((StatusCode::UNAUTHORIZED, "invalid badge number, password or code".to_string()));
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "invalid badge number, password or code".to_string(),
+        ));
     };
     crate::domain::auth::clear_wrong(&key);
     Ok(Json(LoginResponse { token }))
@@ -127,8 +152,15 @@ struct SearchParams {
 /// records, never a civilian's own identity. `vehicle` is included: a
 /// plate number identifies a person's situation the same way a national
 /// ID does.
-const CIVILIAN_ENTITY_TYPES: &[&str] =
-    &["person", "case", "custody_record", "bond", "statement", "charge_sheet", "vehicle"];
+const CIVILIAN_ENTITY_TYPES: &[&str] = &[
+    "person",
+    "case",
+    "custody_record",
+    "bond",
+    "statement",
+    "charge_sheet",
+    "vehicle",
+];
 
 async fn search_handler(
     State(state): State<RemoteState>,
@@ -142,7 +174,8 @@ async fn search_handler(
         .into_iter()
         .filter(|r| CIVILIAN_ENTITY_TYPES.contains(&r.entity_type.as_str()))
         .collect::<Vec<_>>();
-    let _ = officers::log_remote_access(&state.pool, &officer.id, "search", Some(&params.query)).await;
+    let _ =
+        officers::log_remote_access(&state.pool, &officer.id, "search", Some(&params.query)).await;
     Ok(Json(results))
 }
 
@@ -151,7 +184,9 @@ async fn custody_alerts_handler(
     headers: HeaderMap,
 ) -> Result<Json<Vec<CustodyAlert>>, ApiError> {
     let officer = require_officer(&state, &headers).await?;
-    let alerts = custody::list_alerts(&state.pool).await.map_err(internal_error)?;
+    let alerts = custody::list_alerts(&state.pool)
+        .await
+        .map_err(internal_error)?;
     let _ = officers::log_remote_access(&state.pool, &officer.id, "custody_alerts", None).await;
     Ok(Json(alerts))
 }
@@ -260,15 +295,17 @@ async fn backup_alert_handler(
 ) -> Result<StatusCode, ApiError> {
     let officer = require_officer(&state, &headers).await?;
 
-    let alert = officers::create_backup_alert(&state.pool, &officer.id, body.latitude, body.longitude)
-        .await
-        .map_err(internal_error)?;
+    let alert =
+        officers::create_backup_alert(&state.pool, &officer.id, body.latitude, body.longitude)
+            .await
+            .map_err(internal_error)?;
 
     let location = match (body.latitude, body.longitude) {
         (Some(lat), Some(lng)) => format!("Location: {lat:.5}, {lng:.5}"),
         _ => "Location not available".to_string(),
     };
-    let _ = officers::log_remote_access(&state.pool, &officer.id, "backup_alert", Some(&location)).await;
+    let _ = officers::log_remote_access(&state.pool, &officer.id, "backup_alert", Some(&location))
+        .await;
 
     if let Some(app) = &state.app {
         // The native notification's sound is a one-shot chime (every
@@ -300,10 +337,15 @@ async fn backup_alert_handler(
 /// Tauri event/notification here — unlike a backup alert this isn't an
 /// emergency; `domain::activity`'s existing poll picks it up for the
 /// desktop within its normal interval.
-async fn check_in_handler(State(state): State<RemoteState>, headers: HeaderMap) -> Result<Json<OfficerCheckIn>, ApiError> {
+async fn check_in_handler(
+    State(state): State<RemoteState>,
+    headers: HeaderMap,
+) -> Result<Json<OfficerCheckIn>, ApiError> {
     let officer = require_officer(&state, &headers).await?;
 
-    let check_in = shift_log::check_in_remote(&state.pool, &state.vault_root, &officer).await.map_err(internal_error)?;
+    let check_in = shift_log::check_in_remote(&state.pool, &state.vault_root, &officer)
+        .await
+        .map_err(internal_error)?;
 
     let _ = officers::log_remote_access(&state.pool, &officer.id, "check_in", None).await;
 
@@ -343,7 +385,9 @@ async fn photo_handler(
         .map_err(internal_error)?
         .ok_or((StatusCode::NOT_FOUND, "attachment not found".to_string()))?;
 
-    let bytes = pleadli_node_core::vault::read(&state.vault_root, &attachment.stored_path, &attachment.id).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let bytes =
+        pleadli_node_core::vault::read(&state.vault_root, &attachment.stored_path, &attachment.id)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, attachment.mime_type)
@@ -380,7 +424,15 @@ pub async fn start(
     port: u16,
     app_handle: AppHandle,
 ) -> std::io::Result<RemoteServerHandle> {
-    start_with_state(RemoteState { pool, vault_root, app: Some(app_handle) }, port).await
+    start_with_state(
+        RemoteState {
+            pool,
+            vault_root,
+            app: Some(app_handle),
+        },
+        port,
+    )
+    .await
 }
 
 async fn start_with_state(state: RemoteState, port: u16) -> std::io::Result<RemoteServerHandle> {
@@ -406,10 +458,14 @@ mod tests {
     use serde_json::{json, Value};
 
     async fn test_pool() -> (SqlitePool, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("pleadli-remote-test-{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("pleadli-remote-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let vault_root = dir.join("vault");
-        let db = crate::db::startup(&dir, vault_root.clone()).await.ok().unwrap();
+        let db = crate::db::startup(&dir, vault_root.clone())
+            .await
+            .ok()
+            .unwrap();
         (db.pool, vault_root)
     }
 
@@ -476,9 +532,16 @@ mod tests {
 
         let port = 47850;
         let pool_for_close = pool.clone();
-        let handle = start_with_state(RemoteState { pool, vault_root, app: None }, port)
-            .await
-            .expect("start remote server");
+        let handle = start_with_state(
+            RemoteState {
+                pool,
+                vault_root,
+                app: None,
+            },
+            port,
+        )
+        .await
+        .expect("start remote server");
         let client = reqwest::Client::new();
         let base = format!("http://127.0.0.1:{port}");
 
@@ -488,14 +551,28 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED, "wrong password must be rejected");
+        assert_eq!(
+            wrong.status(),
+            StatusCode::UNAUTHORIZED,
+            "wrong password must be rejected"
+        );
 
         // Repeated wrong tries on one badge are slowed down.
         let mut last = StatusCode::UNAUTHORIZED;
         for _ in 0..8 {
-            last = client.post(format!("{base}/login")).json(&json!({ "badgeNumber": "GUESSED-1", "password": "nope" })).send().await.unwrap().status();
+            last = client
+                .post(format!("{base}/login"))
+                .json(&json!({ "badgeNumber": "GUESSED-1", "password": "nope" }))
+                .send()
+                .await
+                .unwrap()
+                .status();
         }
-        assert_eq!(last, StatusCode::TOO_MANY_REQUESTS, "guessing must be slowed");
+        assert_eq!(
+            last,
+            StatusCode::TOO_MANY_REQUESTS,
+            "guessing must be slowed"
+        );
 
         let login = client
             .post(format!("{base}/login"))
@@ -504,11 +581,22 @@ mod tests {
             .await
             .unwrap();
         assert!(login.status().is_success(), "correct login must succeed");
-        let token = login.json::<Value>().await.unwrap()["token"].as_str().unwrap().to_string();
+        let token = login.json::<Value>().await.unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
         assert!(!token.is_empty());
 
-        let unauthed_search = client.get(format!("{base}/search?query=test")).send().await.unwrap();
-        assert_eq!(unauthed_search.status(), StatusCode::UNAUTHORIZED, "search must require a token");
+        let unauthed_search = client
+            .get(format!("{base}/search?query=test"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            unauthed_search.status(),
+            StatusCode::UNAUTHORIZED,
+            "search must require a token"
+        );
 
         let search = client
             .get(format!("{base}/search?query=zzzqx"))
@@ -533,10 +621,18 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert!(alerts.status().is_success(), "authed custody-alerts must succeed");
+        assert!(
+            alerts.status().is_success(),
+            "authed custody-alerts must succeed"
+        );
         let _: Vec<Value> = alerts.json().await.unwrap();
 
-        let logout = client.post(format!("{base}/logout")).bearer_auth(&token).send().await.unwrap();
+        let logout = client
+            .post(format!("{base}/logout"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
         assert_eq!(logout.status(), StatusCode::NO_CONTENT);
 
         let after_logout = client
@@ -545,7 +641,11 @@ mod tests {
             .send()
             .await
             .unwrap();
-        assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED, "token must be dead after logout");
+        assert_eq!(
+            after_logout.status(),
+            StatusCode::UNAUTHORIZED,
+            "token must be dead after logout"
+        );
 
         handle.stop();
         pool_for_close.close().await;

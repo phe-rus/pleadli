@@ -43,10 +43,21 @@ pub struct NewFolder {
     parent: String,
     name: String,
 }
-pub async fn create_folder(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<NewFolder>) -> Result<Json<Entry>, ApiError> {
+pub async fn create_folder(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<NewFolder>,
+) -> Result<Json<Entry>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let e = library_fs::create_folder(&ctx.root, &i.parent, &i.name).map_err(bad)?;
-    let _ = audit::log_event(&state.pool, &actor, "make library folder", Some(("library", &e.path)), None).await;
+    let _ = audit::log_event(
+        &state.pool,
+        &actor,
+        "make library folder",
+        Some(("library", &e.path)),
+        None,
+    )
+    .await;
     Ok(Json(e))
 }
 
@@ -59,22 +70,56 @@ pub struct Item {
     #[serde(default)]
     destination: String,
 }
-pub async fn rename(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<Item>) -> Result<Json<Entry>, ApiError> {
+pub async fn rename(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<Item>,
+) -> Result<Json<Entry>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let e = library_fs::rename(&ctx.root, &i.path, &i.name).map_err(bad)?;
-    let _ = audit::log_event(&state.pool, &actor, "rename library item", Some(("library", &e.path)), Some(&i.path)).await;
+    let _ = audit::log_event(
+        &state.pool,
+        &actor,
+        "rename library item",
+        Some(("library", &e.path)),
+        Some(&i.path),
+    )
+    .await;
     Ok(Json(e))
 }
-pub async fn move_to(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<Item>) -> Result<Json<Entry>, ApiError> {
+pub async fn move_to(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<Item>,
+) -> Result<Json<Entry>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let e = library_fs::move_to(&ctx.root, &i.path, &i.destination).map_err(bad)?;
-    let _ = audit::log_event(&state.pool, &actor, "move library item", Some(("library", &e.path)), Some(&i.path)).await;
+    let _ = audit::log_event(
+        &state.pool,
+        &actor,
+        "move library item",
+        Some(("library", &e.path)),
+        Some(&i.path),
+    )
+    .await;
     Ok(Json(e))
 }
-pub async fn delete(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<Item>) -> Result<Json<()>, ApiError> {
+pub async fn delete(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<Item>,
+) -> Result<Json<()>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     library_fs::delete(&ctx.root, &i.path).map_err(bad)?;
-    audit::log_event(&state.pool, &actor, "delete library item", Some(("library", &i.path)), Some("to the bin")).await.map_err(|e| bad(e.to_string()))?;
+    audit::log_event(
+        &state.pool,
+        &actor,
+        "delete library item",
+        Some(("library", &i.path)),
+        Some("to the bin"),
+    )
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     Ok(Json(()))
 }
 
@@ -90,10 +135,22 @@ pub struct ReviewItem {
     choice: library_fs::Review,
 }
 /// An officer settles a paper that was changed outside the app.
-pub async fn review(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<ReviewItem>) -> Result<Json<()>, ApiError> {
+pub async fn review(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<ReviewItem>,
+) -> Result<Json<()>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     library_fs::review(&ctx.root, &i.path, i.choice).map_err(bad)?;
-    audit::log_event(&state.pool, &actor, "settle outside change", Some(("library", &i.path)), Some(&format!("{:?}", i.choice))).await.map_err(|e| bad(e.to_string()))?;
+    audit::log_event(
+        &state.pool,
+        &actor,
+        "settle outside change",
+        Some(("library", &i.path)),
+        Some(&format!("{:?}", i.choice)),
+    )
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     Ok(Json(()))
 }
 
@@ -101,22 +158,57 @@ pub async fn review(Extension(actor): Extension<Actor>, axum::extract::State(sta
 pub struct BinItem {
     id: String,
 }
-pub async fn restore(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<BinItem>) -> Result<Json<Entry>, ApiError> {
+pub async fn restore(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<BinItem>,
+) -> Result<Json<Entry>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let e = library_fs::bin_restore(&ctx.root, &i.id).map_err(bad)?;
-    audit::log_event(&state.pool, &actor, "restore library item", Some(("library", &e.path)), None).await.map_err(|e| bad(e.to_string()))?;
+    audit::log_event(
+        &state.pool,
+        &actor,
+        "restore library item",
+        Some(("library", &e.path)),
+        None,
+    )
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     Ok(Json(e))
 }
-pub async fn purge(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<BinItem>) -> Result<Json<()>, ApiError> {
+pub async fn purge(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<BinItem>,
+) -> Result<Json<()>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     library_fs::bin_purge(&ctx.root, &i.id).map_err(bad)?;
-    audit::log_event(&state.pool, &actor, "permanently delete library item", Some(("library", &i.id)), None).await.map_err(|e| bad(e.to_string()))?;
+    audit::log_event(
+        &state.pool,
+        &actor,
+        "permanently delete library item",
+        Some(("library", &i.id)),
+        None,
+    )
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     Ok(Json(()))
 }
-pub async fn empty_bin(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>) -> Result<Json<usize>, ApiError> {
+pub async fn empty_bin(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> Result<Json<usize>, ApiError> {
     let ctx = records_dir::context().map_err(bad)?;
     let n = library_fs::bin_empty(&ctx.root).map_err(bad)?;
-    audit::log_event(&state.pool, &actor, "empty library bin", None, Some(&format!("{n} items"))).await.map_err(|e| bad(e.to_string()))?;
+    audit::log_event(
+        &state.pool,
+        &actor,
+        "empty library bin",
+        None,
+        Some(&format!("{n} items")),
+    )
+    .await
+    .map_err(|e| bad(e.to_string()))?;
     Ok(Json(n))
 }
 
@@ -128,13 +220,38 @@ pub struct NewFile {
     /// The file's bytes as base64, with or without a `data:...;base64,` prefix.
     data_base64: String,
 }
-pub async fn add_file(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<NewFile>) -> Result<Json<Entry>, ApiError> {
+pub async fn add_file(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<NewFile>,
+) -> Result<Json<Entry>, ApiError> {
     use base64::Engine;
     let ctx = records_dir::context().map_err(bad)?;
-    let raw = i.data_base64.split_once(',').map(|(_, b)| b).unwrap_or(&i.data_base64);
-    let bytes = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| bad("That file could not be read."))?;
-    let e = library_fs::add_file(&ctx.root, &ctx.data_dir, APP, &i.folder, &i.file_name, &bytes).map_err(bad)?;
-    let _ = audit::log_event(&state.pool, &actor, "add file to library", Some(("library", &e.path)), None).await;
+    let raw = i
+        .data_base64
+        .split_once(',')
+        .map(|(_, b)| b)
+        .unwrap_or(&i.data_base64);
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw)
+        .map_err(|_| bad("That file could not be read."))?;
+    let e = library_fs::add_file(
+        &ctx.root,
+        &ctx.data_dir,
+        APP,
+        &i.folder,
+        &i.file_name,
+        &bytes,
+    )
+    .map_err(bad)?;
+    let _ = audit::log_event(
+        &state.pool,
+        &actor,
+        "add file to library",
+        Some(("library", &e.path)),
+        None,
+    )
+    .await;
     Ok(Json(e))
 }
 
@@ -150,7 +267,11 @@ pub async fn file(Query(q): Query<PathQuery>) -> Result<Json<FileBytes>, ApiErro
     use base64::Engine;
     let ctx = records_dir::context().map_err(bad)?;
     let (name, bytes) = library_fs::read(&ctx.root, &ctx.data_dir, APP, &q.path).map_err(bad)?;
-    Ok(Json(FileBytes { mime: library_fs::mime_of(&name), name, data_base64: base64::engine::general_purpose::STANDARD.encode(bytes) }))
+    Ok(Json(FileBytes {
+        mime: library_fs::mime_of(&name),
+        name,
+        data_base64: base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
 }
 
 #[derive(Deserialize)]
@@ -176,7 +297,13 @@ async fn case_of(pool: &sqlx::SqlitePool, entity_type: &str, entity_id: &str) ->
         "bond" => "SELECT case_id FROM bonds WHERE id = ?",
         _ => return None,
     };
-    sqlx::query_scalar::<_, Option<String>>(sql).bind(entity_id).fetch_optional(pool).await.ok().flatten().flatten()
+    sqlx::query_scalar::<_, Option<String>>(sql)
+        .bind(entity_id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
 }
 
 #[derive(Serialize)]
@@ -187,7 +314,11 @@ pub struct Filed {
 
 /// A Word or PDF copy of a paper, filed in the folder of the case it belongs to, so the case folder holds the
 /// paperwork that was issued, not only what was dropped in by hand. Papers with no case are not filed.
-pub async fn file_paper_copy(Extension(actor): Extension<Actor>, axum::extract::State(state): axum::extract::State<AppState>, Json(i): Json<PaperCopy>) -> Result<Json<Filed>, ApiError> {
+pub async fn file_paper_copy(
+    Extension(actor): Extension<Actor>,
+    axum::extract::State(state): axum::extract::State<AppState>,
+    Json(i): Json<PaperCopy>,
+) -> Result<Json<Filed>, ApiError> {
     use base64::Engine;
     let Some(case_id) = case_of(&state.pool, &i.entity_type, &i.entity_id).await else {
         return Ok(Json(Filed { folder: None }));
@@ -197,13 +328,28 @@ pub async fn file_paper_copy(Extension(actor): Extension<Actor>, axum::extract::
     let cases = ctx.root.join("cases");
     let folder = std::fs::read_dir(&cases)
         .ok()
-        .and_then(|rd| rd.flatten().find(|e| e.path().is_dir() && e.file_name().to_string_lossy().ends_with(&tag)))
+        .and_then(|rd| {
+            rd.flatten()
+                .find(|e| e.path().is_dir() && e.file_name().to_string_lossy().ends_with(&tag))
+        })
         .map(|e| format!("cases/{}", e.file_name().to_string_lossy()));
     let Some(folder) = folder else {
         return Ok(Json(Filed { folder: None }));
     };
-    let bytes = base64::engine::general_purpose::STANDARD.decode(&i.data_base64).map_err(|_| bad("That file could not be read."))?;
-    let e = library_fs::add_file(&ctx.root, &ctx.data_dir, APP, &folder, &i.file_name, &bytes).map_err(bad)?;
-    let _ = audit::log_event(&state.pool, &actor, "file paper copy in case", Some(("library", &e.path)), None).await;
-    Ok(Json(Filed { folder: Some(folder) }))
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&i.data_base64)
+        .map_err(|_| bad("That file could not be read."))?;
+    let e = library_fs::add_file(&ctx.root, &ctx.data_dir, APP, &folder, &i.file_name, &bytes)
+        .map_err(bad)?;
+    let _ = audit::log_event(
+        &state.pool,
+        &actor,
+        "file paper copy in case",
+        Some(("library", &e.path)),
+        None,
+    )
+    .await;
+    Ok(Json(Filed {
+        folder: Some(folder),
+    }))
 }

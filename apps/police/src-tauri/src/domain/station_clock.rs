@@ -29,9 +29,20 @@ pub async fn status(pool: &SqlitePool) -> Result<ZoneStatus, sqlx::Error> {
 }
 
 /// Sets the zone from now on. The history row records who, when and why (append-only by database trigger, so edits and deletes through the application are refused; there is no hash chain, so it is not tamper-evident to someone with the database key).
-pub async fn set(pool: &SqlitePool, zone_id: &str, actor: &str, reason: Option<&str>) -> Result<(), String> {
-    let country = super::rules::station_country(pool).await.map_err(|e| e.to_string())?;
-    timezone::change(pool, &country, zone_id, actor, reason, |_| Box::pin(async { Ok(()) })).await.map(|_| ())
+pub async fn set(
+    pool: &SqlitePool,
+    zone_id: &str,
+    actor: &str,
+    reason: Option<&str>,
+) -> Result<(), String> {
+    let country = super::rules::station_country(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    timezone::change(pool, &country, zone_id, actor, reason, |_| {
+        Box::pin(async { Ok(()) })
+    })
+    .await
+    .map(|_| ())
 }
 
 #[cfg(test)]
@@ -41,7 +52,11 @@ mod tests {
     async fn pool() -> SqlitePool {
         let dir = std::env::temp_dir().join(format!("pleadli-zone-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        crate::db::startup(&dir, dir.join("vault")).await.ok().unwrap().pool
+        crate::db::startup(&dir, dir.join("vault"))
+            .await
+            .ok()
+            .unwrap()
+            .pool
     }
 
     #[tokio::test]
@@ -51,7 +66,14 @@ mod tests {
         let s = status(&pool).await.unwrap();
         assert_eq!(s.zone_id, None);
         assert_eq!(s.choices, vec!["Africa/Kinshasa", "Africa/Lubumbashi"]);
-        set(&pool, "Africa/Lubumbashi", "Chief", Some("station is in Haut-Katanga")).await.unwrap();
+        set(
+            &pool,
+            "Africa/Lubumbashi",
+            "Chief",
+            Some("station is in Haut-Katanga"),
+        )
+        .await
+        .unwrap();
         let s = status(&pool).await.unwrap();
         assert_eq!(s.zone_id.as_deref(), Some("Africa/Lubumbashi"));
         assert_eq!(s.history.len(), 1);
