@@ -112,7 +112,8 @@
     "saved_to_downloads": "Imehifadhiwa kwenye Vipakuliwa: {name}",
     "unsaved_title": "Toka bila kuhifadhi?",
     "keep_editing": "Endelea kuhariri",
-    "discard": "Tupa"
+    "discard": "Tupa",
+    "cancel": "Ghairi"
   },
   "pickers": {
     "case_placeholder": "Tafuta kesi…",
@@ -198,7 +199,8 @@
     "medical": "Rekodi za kitabibu",
     "exchange": "Mawasiliano na DPP",
     "library": "Maktaba",
-    "investigation": "Uchunguzi"
+    "investigation": "Uchunguzi",
+    "property": "Mali"
   },
   "nav_sections": {
     "front_desk": "Mapokezi",
@@ -421,7 +423,9 @@
       "released_on_bond": "Ameachiliwa kwa dhamana",
       "produced_in_court": "Amefikishwa mahakamani",
       "referred_to_dpp": "Amepelekwa kwa DPP",
-      "remanded": "Amepelekwa rumande na mahakama"
+      "remanded": "Amepelekwa rumande na mahakama",
+      "transferred": "Amehamishiwa kituo kingine",
+      "handed_over": "Amekabidhiwa mamlaka nyingine"
     },
     "limit_title": "Kikomo cha mahabusu cha saa {hours}",
     "past_limit": "{name} amepita kikomo cha kikatiba cha mahabusu.",
@@ -477,7 +481,43 @@
       "name_needed": "Andika wakili au chombo cha msaada wa kisheria ni nani.",
       "shown": "Wakili: {what}"
     },
-    "bond_status_hint": "Kumwachilia mtu kwa dhamana, mpe dhamana. Hilo hurekodi kuachiliwa na dhamana pamoja."
+    "bond_status_hint": "Kumwachilia mtu kwa dhamana, mpe dhamana. Hilo hurekodi kuachiliwa na dhamana pamoja.",
+    "arrived_at": "Alipofika kituoni",
+    "admitted_at": "Alipowekwa mahabusu",
+    "stages_hint": "Saa ya kukamatwa ndiyo huanza kuhesabu muda. Kufika na kuwekwa mahabusu huandikwa yanapojulikana; hakuna kinachobadilisha muda huo.",
+    "absence": {
+      "title": "Kutolewa mahabusu",
+      "none": "Hajatolewa mahabusu.",
+      "take_out": "Mtoe mahabusu",
+      "record": "Andika",
+      "failed": "Haikuweza kuandikwa",
+      "left": "Alitoka mahabusu",
+      "place": "Anakopelekwa (si lazima)",
+      "escort": "Alisindikizwa na (si lazima)",
+      "escorted": "alisindikizwa na {name}",
+      "still_out": "hajarudi bado",
+      "back": "Amerudi mahabusu",
+      "limit_note": "Kutolewa nje hakusimamishi muda. Unahesabiwa tangu kukamatwa.",
+      "reason": {
+        "court": "Mahakamani",
+        "hospital": "Hospitali",
+        "identification": "Gwaride la utambuzi",
+        "scene": "Eneo la tukio",
+        "interview": "Mahojiano mahali pengine",
+        "other": "Nyingine"
+      }
+    },
+    "correction": {
+      "title": "Saa zilizobadilishwa baada ya kuandikwa",
+      "line": "{field}: {from} ilibadilishwa kuwa {to} na {who}, {when}",
+      "field": {
+        "arrested_at": "Kukamatwa",
+        "arrived_at": "Kufika kituoni",
+        "admitted_at": "Kuwekwa mahabusu",
+        "transferred_at": "Kuhamishwa",
+        "released_at": "Kutoka mahabusu"
+      }
+    }
   },
   "command_link": {
     "title": "Kamandi",
@@ -703,7 +743,9 @@
     "pin_placeholder": "Tarakimu sita",
     "pin_hint": "Tarakimu sita. Hivi ndivyo askari anavyoingia kwenye kompyuta hii.",
     "pin_needed": "Mpe askari PIN ili aweze kuingia kwenye kompyuta hii.",
-    "pin_six": "PIN ina tarakimu 6 kamili."
+    "pin_six": "PIN ina tarakimu 6 kamili.",
+    "in_charge": "Anaongoza kituo",
+    "in_charge_hint": "Mkuu wa Kituo, au anayekaimu nafasi yake. Ndiye anayeweza kuhamisha kesi kati ya maafisa na kusoma kesi zenye ulinzi maalum. Kusimamia mfumo hakumpi uwezo huu."
   },
   "backup": {
     "responding": "{name} anaitikia.",
@@ -1046,7 +1088,7 @@
     "spoken_use": "Tumia maneno haya kama taarifa",
     "spoken_no_words": "Hakuna maneno bado.",
     "spoken_unavailable": "Kuandika maneno mtu anapozungumza kunahitaji upakuaji wa mara moja. Bado unaweza kurekodi na kuandika maelezo.",
-    "spoken_kept": "Rekodi itafungwa pamoja na taarifa hii utakapohifadhi.",
+    "spoken_kept": "Rekodi itahifadhiwa pamoja na taarifa hii utakapohifadhi.",
     "spoken_audio_failed": "Taarifa imehifadhiwa lakini rekodi yake haikuweza kuhifadhiwa.",
     "spoken_audio_name": "Taarifa iliyorekodiwa",
     "spoken_download": "Pakua (takriban MB 150)",
@@ -1070,13 +1112,19 @@
   "assets": {
     "category": {
       "armory": "Ghala la silaha",
-      "impounded": "Imekamatwa"
+      "impounded": "Imekamatwa",
+      "detainee_property": "Mali ya mtu aliye mahabusu",
+      "found": "Mali iliyopatikana",
+      "lost": "Taarifa ya mali iliyopotea"
     },
     "status": {
       "in_store": "Iko stoo",
       "issued": "Imetolewa",
       "released": "Imeachiliwa",
-      "disposed": "Imeteketezwa"
+      "disposed": "Imeteketezwa",
+      "open": "Imeripotiwa, haijapatikana",
+      "recovered": "Imepatikana",
+      "closed": "Imefungwa"
     },
     "updated": "Kitu kimesasishwa",
     "added": "Kitu kimeongezwa",
@@ -1087,7 +1135,8 @@
     "held_by": "Inashikiliwa na",
     "held_by_placeholder": "Afisa au kitengo kinachoishikilia sasa",
     "submit": "Ongeza kitu",
-    "edit": "Hariri kitu"
+    "edit": "Hariri kitu",
+    "kind": "Aina"
   },
   "diary": {
     "category": {
@@ -1621,7 +1670,9 @@
     "view": "Onyesha",
     "in_the_cells": "Mahabusu sasa",
     "all_records": "Kumbukumbu zote",
-    "earlier": "Rekodi za awali"
+    "earlier": "Rekodi za awali",
+    "arrived": "Alifika kituoni",
+    "admitted": "Aliwekwa mahabusu"
   },
   "library": {
     "filed": "Imehifadhiwa na Pleadli",
@@ -1677,7 +1728,7 @@
     "selected": "{count} zimechaguliwa",
     "only_window": "Maktaba hufunguka kwenye dirisha la Pleadli Police.",
     "failed": "Haikufanya kazi",
-    "about": "Folda na faili zako mwenyewe, zimefungwa salama kituoni. Buruta chochote, kitafute, na ukichukue tena.",
+    "about": "Folda na faili zako mwenyewe, zimehifadhiwa salama kituoni. Buruta chochote, kitafute, na ukichukue tena.",
     "folders": "Folda",
     "kept_by_pleadli": "Zilizohifadhiwa na Pleadli",
     "places": "Maeneo",
@@ -1716,7 +1767,7 @@
     "folder": "Folda",
     "file": "Faili",
     "title": "Faili",
-    "lead": "Kila faili iliyoambatishwa popote kwenye programu, ikihifadhiwa kwa usalama kwenye kifaa hiki na kuonyeshwa hapa chini ya rekodi inayohusika: nyaraka, taarifa na karatasi za mahabusu za kesi huwa pamoja chini ya kesi.",
+    "lead": "Kila faili iliyoambatishwa popote kwenye programu, ikihifadhiwa kwa usalama kwenye kompyuta hii na kuonyeshwa hapa chini ya rekodi inayohusika: nyaraka, taarifa na karatasi za mahabusu za kesi huwa pamoja chini ya kesi.",
     "up": "Panda ngazi moja",
     "vault": "Rekodi za kituo",
     "table": "Yaliyomo kwenye folda",
@@ -1801,10 +1852,10 @@
     "remote_local": "Imewashwa kwa mtandao wa ndani wa kituo hiki. Hakuna kinachoweza kufikiwa kutoka mtandaoni.",
     "remote_off": "Imezimwa. Hakuna kitu nje ya programu hii ya kompyuta kinachoweza kufikia data ya kituo.",
     "local_network": "Mtandao wa ndani wa kituo hiki",
-    "reachable_at": "Inapatikana kwenye {address} katika mtandao huu. Ni QR ile ile ambayo afisa huchanganua kuingia zamu.",
+    "reachable_at": "Simu ya afisa inaweza kufikia kituo hiki kwenye {address} katika mtandao huu. Anachanganua msimbo wa QR kuingia.",
     "no_address": "Hakuna anwani ya mtandao wa ndani iliyopatikana.",
-    "hide_qr": "Ficha QR ya kuunganisha",
-    "show_qr": "Onyesha QR ya kuunganisha",
+    "hide_qr": "Ficha msimbo wa QR",
+    "show_qr": "Onyesha msimbo wa QR",
     "remote_logged": "Vitendo {count} vya mbali vimerekodiwa.",
     "view_logs": "Tazama kumbukumbu",
     "about_lead": "Pleadli Police ni programu ya kompyuta inayofanya kazi bila mtandao kwa shughuli za kituo, uzingatiaji wa muda wa mahabusu, na kazi za kesi.",
@@ -1932,7 +1983,14 @@
     "issued_out": "Zimetolewa",
     "gone": "Zimeachiliwa au kuondolewa",
     "empty": "Hakuna kilichoingizwa bado.",
-    "search_here": "Tafuta kwa kitu, namba au anayeshikilia"
+    "search_here": "Tafuta kwa kitu, namba au anayeshikilia",
+    "whose": "Mali ya nani",
+    "reported_by": "Aliyeripoti",
+    "movements": "Mienendo",
+    "recorded_by": "ameandika {name}",
+    "property_paper": "Rekodi ya mali",
+    "property_add": "Andika mali",
+    "property_desc": "Mali iliyokamatwa, mali ya mtu aliye mahabusu, mali iliyopatikana au taarifa ya mali iliyopotea."
   },
   "vehicles_page": {
     "add_desc": "Rekodi namba ya gari, na mmiliki wake ikiwa anajulikana.",
@@ -2263,7 +2321,7 @@
     },
     "papers": {
       "title": "Nyaraka zinazoweza kuthibitishwa",
-      "about": "Hati za mashtaka, dhamana za polisi na barua zinazotoka kituoni hujulikana na pleadli.com/verify kwa namba na alama yake. Maneno yake hayatoki kwenye kompyuta hii.",
+      "about": "Hati za mashtaka, dhamana za polisi na barua zinazotoka kituoni zinaweza kuthibitishwa kwenye pleadli.com/verify kwa namba iliyochapishwa juu yake. Maneno yake hayatoki kwenye kompyuta hii.",
       "office": "Imetolewa na",
       "office_hint": "Ofisi inayotajwa mtu anapothibitisha hati.",
       "sent": "Zinajulikana na pleadli.com",
@@ -2420,7 +2478,7 @@
     "referral_subject": "Rufaa {reference}",
     "by_postbox": "Kwa sanduku la posta",
     "by_file": "Imehifadhiwa kama faili",
-    "referral_body": "Kesi hii ilitumwa kwa {office} kama kifurushi kilichofungwa. Ofisi hiyo pekee ndiyo inaweza kukifungua."
+    "referral_body": "Kesi hii ilitumwa kwa siri kwa {office}. Ofisi hiyo pekee ndiyo inaweza kuifungua."
   },
   "tour": {
     "title": "Ziara fupi",
@@ -2519,7 +2577,7 @@
   },
   "exchange": {
     "title": "Mawasiliano na DPP",
-    "intro": "Tuma kesi kwa ofisi ya DPP kama faili iliyofungwa, na usome inachotuma. Yote hufanya kazi bila intaneti: beba faili kwa mkono au iweke kwenye sanduku la posta.",
+    "intro": "Tuma kesi kwa ofisi ya DPP na usome inachotuma. Hufanya kazi bila intaneti: beba faili kwa mkono au iweke kwenye sanduku la posta.",
     "identity_title": "Kituo hiki",
     "identity_hint": "Wape kituo utambulisho mara moja, kama ofisi ya DPP inavyokijua. Hauwezi kubadilishwa baadaye, kwa sababu ofisi huthibitisha alama yake.",
     "station_name": "Jina la kituo",
@@ -2538,7 +2596,7 @@
     "status_declined": "Imekataliwa",
     "status_revoked": "Imeisha",
     "send_title": "Tuma rufaa",
-    "send_hint": "Hifadhi faili iliyofungwa na uibebe hadi ofisini, au itume kwa sanduku la posta.",
+    "send_hint": "Hifadhi faili na uibebe hadi ofisini, au itume kwa sanduku la posta.",
     "send_blocked": "Hakuna ofisi iliyothibitisha kituo hiki bado, kwa hivyo hakuna kinachoweza kutumwa.",
     "send_ended": "{office} imesitisha muunganisho wake na kituo hiki, kwa hivyo hakuna kinachoweza kutumwa kwake. Iombe ofisi ikualike kituo hiki tena.",
     "ended_reason": "Sababu iliyotolewa na ofisi: {reason}",
@@ -2752,5 +2810,36 @@
     "title": "Maktaba",
     "restore_found": "{institution} imepatikana kwenye folda hii: rekodi {records}. Irejeshe kwenye kompyuta hii.",
     "more": "Zaidi"
+  },
+  "station": {
+    "supervision": "Usimamizi"
+  },
+  "supervision": {
+    "stage": {
+      "investigating": "Inachunguzwa",
+      "with_dpp": "Iko kwa DPP",
+      "returned": "Imerudishwa na DPP",
+      "not_accepted": "Haijakubaliwa na DPP",
+      "declined": "DPP amekataa kushtaki",
+      "sanctioned": "Imeidhinishwa"
+    },
+    "one_outstanding": "Kitu 1 kinasubiri",
+    "n_outstanding": "Vitu {count} vinasubiri",
+    "held_on_it": "{count} wako mahabusu kwa kesi hii",
+    "last_moved": "iliandikwa mwisho {when}",
+    "nothing_recorded": "hakuna kilichoandikwa",
+    "assign_failed": "Kesi haikuweza kukabidhiwa",
+    "not_in_charge": "Ukurasa huu ni wa afisa anayeongoza kituo. Msimamizi anaweza kuandika ni nani katika ukurasa wa maafisa.",
+    "nothing_open": "Hakuna uchunguzi unaoendelea.",
+    "unassigned": "Kesi zisizo na mhusika ({count})",
+    "give_to": "Mkabidhi",
+    "hand_over": "Kabidhi",
+    "held_without_handler": "{count} wako mahabusu kwa kesi isiyo na mhusika, au bila kesi.",
+    "on_duty": "zamu",
+    "in_charge": "mkuu wa kituo",
+    "no_cases": "Hana kesi.",
+    "holding_nothing": "Hawana kesi: {names}",
+    "last_handover": "Makabidhiano ya zamu ya mwisho",
+    "handover_line": "{from} kwa {to}"
   }
 }

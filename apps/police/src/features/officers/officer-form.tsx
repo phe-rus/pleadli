@@ -8,6 +8,8 @@ import { DrawerFooter } from '@pleadli/ui/drawer'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@pleadli/ui/field'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Switch } from '@pleadli/ui/switch'
+import { useQueryClient } from '@tanstack/react-query'
+import { setOfficerInCharge } from './data'
 import { useCreateOfficer, useUpdateOfficer } from './queries'
 import { officerPostSuggestions, officerRoles, type Officer } from './schema'
 
@@ -24,6 +26,7 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
   const usesPin = useInstallation().data?.authMode === 'pin'
   const createOfficer = useCreateOfficer()
   const updateOfficer = useUpdateOfficer()
+  const queryClient = useQueryClient()
 
   const form = useAppForm({
     defaultValues: {
@@ -32,6 +35,7 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
       post: officer?.post ?? '',
       badgeNumber: officer?.badgeNumber ?? '',
       role: officer?.role ?? 'officer',
+      inCharge: officer?.inCharge ?? false,
       active: officer?.active ?? true,
       personId: officer?.personId ?? (null as string | null),
       notes: officer?.notes ?? '',
@@ -54,6 +58,8 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
               personId: value.personId,
               password: value.password,
             })
+        if (value.inCharge !== (officer?.inCharge ?? false)) await setOfficerInCharge(result.id, value.inCharge)
+        if (value.inCharge !== (officer?.inCharge ?? false)) void queryClient.invalidateQueries({ queryKey: ['officers'] })
         t.success(officer ? m["officers.updated"]() : m["officers.added"]())
         onSuccess?.(result)
       } catch (error) {
@@ -89,6 +95,16 @@ export function OfficerForm({ officer, onSuccess, onDirtyChange }: OfficerFormPr
           <form.AppField name="badgeNumber">{(f) => <f.input label={m["officers.badge_number"]()} placeholder={m["common.optional"]()} />}</form.AppField>
           <form.AppField name="role">{(f) => <f.select label={m["common.role"]()} options={[...officerRoles]} />}</form.AppField>
         </div>
+
+        <form.AppField name="inCharge">
+          {(f) => (
+            <Field>
+              <FieldLabel>{m["officers.in_charge"]()}</FieldLabel>
+              <Switch checked={f.state.value} onCheckedChange={f.handleChange} />
+              <FieldDescription>{m["officers.in_charge_hint"]()}</FieldDescription>
+            </Field>
+          )}
+        </form.AppField>
 
         <form.AppField name="personId">
           {(f) => (

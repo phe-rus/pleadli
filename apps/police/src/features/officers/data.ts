@@ -77,3 +77,10 @@ export async function endBackupAlert(id: string) {
     : await api(`/backup-alerts/${encodeURIComponent(id)}/end`, { method: 'POST' })
   return backupAlertSchema.parse(alert)
 }
+
+/** The station records who commands it (the Officer in Charge, or whoever acts for them). An administrator records
+ * this; it is an appointment, not a setting of the application. */
+export async function setOfficerInCharge(id: string, inCharge: boolean) {
+  const officer = await api(`/officers/${encodeURIComponent(id)}/in-charge`, { method: 'PUT', body: JSON.stringify({ inCharge }) })
+  return officerSchema.parse(officer)
+}

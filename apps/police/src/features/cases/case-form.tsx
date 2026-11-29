@@ -146,7 +146,7 @@ export function CaseForm({ case: existingCase, start, onSuccess, onDirtyChange }
                 <div className="mt-2 flex flex-col gap-1">
                   <FieldLabel>{m["cases.access_label"]()}</FieldLabel>
                   <FieldDescription>{m["cases.access_hint"]()}</FieldDescription>
-                  {(officers ?? []).filter((o) => o.active && o.role !== 'admin' && o.id !== existingCase?.restrictedBy).map((o) => (
+                  {(officers ?? []).filter((o) => o.active && !o.inCharge && o.id !== existingCase?.restrictedBy).map((o) => (
                     <label key={o.id} className="flex items-center gap-2">
                       <input
                         type="checkbox"

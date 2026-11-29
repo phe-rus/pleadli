@@ -13,6 +13,8 @@ export const custodyStatuses = [
   { value: 'produced_in_court', get label() { return m["custody.status.produced_in_court"]() } },
   { value: 'remanded', get label() { return m["custody.status.remanded"]() } },
   { value: 'referred_to_dpp', get label() { return m["custody.status.referred_to_dpp"]() } },
+  { value: 'transferred', get label() { return m["custody.status.transferred"]() } },
+  { value: 'handed_over', get label() { return m["custody.status.handed_over"]() } },
 ] as const
 
 export function custodyStatusLabel(status: string) {
@@ -29,6 +31,8 @@ export const custodyRecordSchema = z.object({
   caseId: z.string().nullable(),
   caseReference: z.string().nullable(),
   arrestedAt: z.number(),
+  arrivedAt: z.number().nullable().default(null),
+  admittedAt: z.number().nullable().default(null),
   location: z.string().nullable(),
   crossJurisdictionTransfer: z.boolean(),
   transferredAt: z.number().nullable(),
@@ -49,6 +53,8 @@ export const createCustodyRecordSchema = z.object({
   incidentId: z.string().nullable(),
   caseId: z.string().nullable(),
   arrestedAt: z.number(),
+  arrivedAt: z.number().nullable().optional(),
+  admittedAt: z.number().nullable().optional(),
   location: z.string(),
   crossJurisdictionTransfer: z.boolean(),
   transferredAt: z.number().nullable(),

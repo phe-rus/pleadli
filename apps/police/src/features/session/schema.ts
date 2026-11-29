@@ -26,6 +26,7 @@ export const actorSchema = z.object({
   rank: z.string().nullable(),
   badgeNumber: z.string().nullable(),
   role: z.string(),
+  inCharge: z.boolean().default(false),
 })
 
 export type Actor = z.infer<typeof actorSchema>

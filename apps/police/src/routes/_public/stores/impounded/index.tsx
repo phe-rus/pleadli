@@ -11,5 +11,5 @@ export const Route = createFileRoute('/_public/stores/impounded/')({
 })
 
 function RouteComponent() {
-  return <StationAssetsPage category="impounded" />
+  return <StationAssetsPage category="property" />
 }

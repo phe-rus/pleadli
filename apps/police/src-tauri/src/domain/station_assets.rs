@@ -3,6 +3,7 @@ use sqlx::{FromRow, SqlitePool};
 use std::path::Path;
 use uuid::Uuid;
 
+use super::sessions::Actor;
 use super::{attachments, markdown};
 
 /// Armory Register and Impounded Assets share this one table (a `category`
@@ -62,6 +63,7 @@ pub async fn create_asset(
     pool: &SqlitePool,
     vault_root: &Path,
     input: CreateStationAssetInput,
+    by: Option<&Actor>,
 ) -> Result<StationAsset, sqlx::Error> {
     let id = Uuid::new_v4().to_string();
 
@@ -79,6 +81,16 @@ pub async fn create_asset(
     .bind(&input.notes)
     .execute(pool)
     .await?;
+    note_movement(
+        pool,
+        &id,
+        None,
+        &input.status,
+        input.holder_name.as_deref(),
+        by,
+        None,
+    )
+    .await?;
 
     let record = get_asset(pool, &id)
         .await?
@@ -92,7 +104,13 @@ pub async fn update_asset(
     vault_root: &Path,
     id: &str,
     input: CreateStationAssetInput,
+    by: Option<&Actor>,
 ) -> Result<StationAsset, sqlx::Error> {
+    let before: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT status, holder_name FROM station_assets WHERE id = ?")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
     sqlx::query(
         "UPDATE station_assets
          SET category = ?, description = ?, item_identifier = ?, status = ?, holder_name = ?, person_id = ?, notes = ?
@@ -108,10 +126,70 @@ pub async fn update_asset(
     .bind(id)
     .execute(pool)
     .await?;
+    if let Some((status, holder)) = before {
+        let holder_now = input
+            .holder_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|h| !h.is_empty());
+        if status != input.status
+            || holder.as_deref().map(str::trim).filter(|h| !h.is_empty()) != holder_now
+        {
+            note_movement(pool, id, Some(&status), &input.status, holder_now, by, None).await?;
+        }
+    }
 
     let record = get_asset(pool, id).await?.ok_or(sqlx::Error::RowNotFound)?;
     write_asset_markdown(pool, vault_root, &record).await;
     Ok(record)
+}
+
+/// One change of state or of holder: arms issued or returned, property released or disposed of. Append-only.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetMovement {
+    pub id: String,
+    pub asset_id: String,
+    pub moved_at: i64,
+    pub from_status: Option<String>,
+    pub to_status: String,
+    pub holder_name: Option<String>,
+    pub by_name: Option<String>,
+    pub note: Option<String>,
+}
+
+async fn note_movement(
+    pool: &SqlitePool,
+    asset_id: &str,
+    from: Option<&str>,
+    to: &str,
+    holder: Option<&str>,
+    by: Option<&Actor>,
+    note: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO station_asset_movements (id, asset_id, moved_at, from_status, to_status, holder_name, by_officer_id, by_name, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(Uuid::new_v4().to_string())
+        .bind(asset_id)
+        .bind(chrono::Utc::now().timestamp_millis())
+        .bind(from)
+        .bind(to)
+        .bind(holder)
+        .bind(by.map(|a| a.officer_id.as_str()))
+        .bind(by.map(|a| a.name.as_str()))
+        .bind(note)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn list_movements(
+    pool: &SqlitePool,
+    asset_id: &str,
+) -> Result<Vec<AssetMovement>, sqlx::Error> {
+    sqlx::query_as("SELECT id, asset_id, moved_at, from_status, to_status, holder_name, by_name, note FROM station_asset_movements WHERE asset_id = ? ORDER BY moved_at DESC, rowid DESC")
+        .bind(asset_id)
+        .fetch_all(pool)
+        .await
 }
 
 pub async fn list_assets(pool: &SqlitePool, query: &str) -> Result<Vec<StationAsset>, sqlx::Error> {
@@ -241,6 +319,7 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
                 person_id,
                 notes: None,
             },
+            None,
         )
         .await?;
     }

@@ -39,6 +39,7 @@ pub mod station_admin;
 pub mod station_assets;
 pub mod station_clock;
 pub mod station_diary;
+pub mod supervision;
 pub mod time;
 pub mod totp;
 pub mod units;

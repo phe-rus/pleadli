@@ -1269,6 +1269,7 @@ mod signature_tests {
             rank: None,
             badge_number: None,
             role: role.to_string(),
+            in_charge: false,
         }
     }
 

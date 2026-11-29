@@ -112,7 +112,8 @@
     "saved_to_downloads": "Enregistré dans Téléchargements : {name}",
     "unsaved_title": "Quitter sans enregistrer ?",
     "keep_editing": "Continuer",
-    "discard": "Abandonner"
+    "discard": "Abandonner",
+    "cancel": "Annuler"
   },
   "pickers": {
     "case_placeholder": "Rechercher une affaire…",
@@ -198,7 +199,8 @@
     "medical": "Dossiers médicaux",
     "exchange": "Échange avec le parquet",
     "library": "Bibliothèque",
-    "investigation": "Enquête"
+    "investigation": "Enquête",
+    "property": "Biens"
   },
   "nav_sections": {
     "front_desk": "Accueil",
@@ -421,7 +423,9 @@
       "released_on_bond": "Libéré sous caution",
       "produced_in_court": "Présenté au tribunal",
       "referred_to_dpp": "Transmis au parquet",
-      "remanded": "Placé en détention par un tribunal"
+      "remanded": "Placé en détention par un tribunal",
+      "transferred": "Transféré vers un autre poste",
+      "handed_over": "Remis à une autre autorité"
     },
     "limit_title": "Délai constitutionnel de garde à vue de {hours} heures",
     "past_limit": "{name} a dépassé le délai constitutionnel de garde à vue.",
@@ -477,7 +481,43 @@
       "name_needed": "Indiquez qui est l'avocat ou l'organisme d'aide juridique.",
       "shown": "Avocat : {what}"
     },
-    "bond_status_hint": "Pour libérer quelqu'un sous caution, accordez-lui une caution. Cela enregistre la libération et la caution ensemble."
+    "bond_status_hint": "Pour libérer quelqu'un sous caution, accordez-lui une caution. Cela enregistre la libération et la caution ensemble.",
+    "arrived_at": "Arrivée au poste",
+    "admitted_at": "Entrée en cellule",
+    "stages_hint": "L'heure de l'arrestation fait courir le délai. L'arrivée et l'entrée en cellule sont notées quand elles sont connues; ni l'une ni l'autre ne change le délai.",
+    "absence": {
+      "title": "Sorties de cellule",
+      "none": "Aucune sortie de cellule.",
+      "take_out": "Sortir de cellule",
+      "record": "Enregistrer",
+      "failed": "Enregistrement impossible",
+      "left": "Sortie de cellule",
+      "place": "Destination (facultatif)",
+      "escort": "Escorté par (facultatif)",
+      "escorted": "escorté par {name}",
+      "still_out": "pas encore revenu",
+      "back": "De retour en cellule",
+      "limit_note": "Une sortie n'arrête pas le délai. Il court depuis l'arrestation.",
+      "reason": {
+        "court": "Tribunal",
+        "hospital": "Hôpital",
+        "identification": "Séance d'identification",
+        "scene": "Lieu de l'infraction",
+        "interview": "Audition ailleurs",
+        "other": "Autre"
+      }
+    },
+    "correction": {
+      "title": "Heures modifiées après leur enregistrement",
+      "line": "{field} : {from} remplacée par {to} par {who}, {when}",
+      "field": {
+        "arrested_at": "Arrestation",
+        "arrived_at": "Arrivée au poste",
+        "admitted_at": "Entrée en cellule",
+        "transferred_at": "Transfert",
+        "released_at": "Sortie de cellule"
+      }
+    }
   },
   "command_link": {
     "title": "Commandement",
@@ -703,7 +743,9 @@
     "pin_placeholder": "Six chiffres",
     "pin_hint": "Six chiffres. C'est ainsi que l'agent se connecte à ce poste.",
     "pin_needed": "Donnez un code PIN à l'agent pour qu'il puisse se connecter à ce poste.",
-    "pin_six": "Le code PIN compte exactement 6 chiffres."
+    "pin_six": "Le code PIN compte exactement 6 chiffres.",
+    "in_charge": "Commande le poste",
+    "in_charge_hint": "L'officier responsable, ou celui qui le remplace. Il peut confier les dossiers d'un agent à un autre et lire les dossiers à accès restreint. L'administration technique ne donne pas ce pouvoir."
   },
   "backup": {
     "responding": "{name} répond.",
@@ -1046,7 +1088,7 @@
     "spoken_use": "Utiliser ces mots comme déclaration",
     "spoken_no_words": "Aucun mot pour le moment.",
     "spoken_unavailable": "Écrire les mots au fil de la parole demande un téléchargement unique. Vous pouvez quand même enregistrer et saisir la déposition.",
-    "spoken_kept": "L'enregistrement sera scellé avec cette déclaration à l'enregistrement.",
+    "spoken_kept": "L'enregistrement est conservé avec cette déclaration à l'enregistrement.",
     "spoken_audio_failed": "La déclaration a été enregistrée mais son enregistrement audio n'a pas pu être conservé.",
     "spoken_audio_name": "Déclaration enregistrée",
     "spoken_download": "Télécharger (environ 150 Mo)",
@@ -1070,13 +1112,19 @@
   "assets": {
     "category": {
       "armory": "Armurerie",
-      "impounded": "Saisi"
+      "impounded": "Saisi",
+      "detainee_property": "Biens d'une personne gardée à vue",
+      "found": "Objet trouvé",
+      "lost": "Déclaration de perte"
     },
     "status": {
       "in_store": "En magasin",
       "issued": "Délivré",
       "released": "Restitué",
-      "disposed": "Éliminé"
+      "disposed": "Éliminé",
+      "open": "Déclaré, non retrouvé",
+      "recovered": "Retrouvé",
+      "closed": "Clos"
     },
     "updated": "Article mis à jour",
     "added": "Article ajouté",
@@ -1087,7 +1135,8 @@
     "held_by": "Détenu par",
     "held_by_placeholder": "Agent ou unité qui le détient actuellement",
     "submit": "Ajouter l'article",
-    "edit": "Modifier l'article"
+    "edit": "Modifier l'article",
+    "kind": "Nature"
   },
   "diary": {
     "category": {
@@ -1621,7 +1670,9 @@
     "view": "Afficher",
     "in_the_cells": "Dans les cellules",
     "all_records": "Tous les dossiers",
-    "earlier": "Dossiers antérieurs"
+    "earlier": "Dossiers antérieurs",
+    "arrived": "Arrivée au poste",
+    "admitted": "Entrée en cellule"
   },
   "library": {
     "filed": "Gardé par Pleadli",
@@ -1677,7 +1728,7 @@
     "selected": "{count} sélectionnés",
     "only_window": "La bibliothèque s'ouvre dans la fenêtre Pleadli Police.",
     "failed": "Cela n'a pas fonctionné",
-    "about": "Vos propres dossiers et fichiers, gardés scellés sur ce poste. Glissez-y ce que vous voulez, cherchez-le, reprenez-le.",
+    "about": "Vos propres dossiers et fichiers, gardés en sécurité sur ce poste. Glissez-y ce que vous voulez, cherchez-le, reprenez-le.",
     "folders": "Dossiers",
     "kept_by_pleadli": "Classés par Pleadli",
     "places": "Emplacements",
@@ -1716,7 +1767,7 @@
     "folder": "Dossier",
     "file": "Fichier",
     "title": "Fichiers",
-    "lead": "Tous les fichiers joints dans l'application, conservés scellés sur cet appareil et présentés ici sous l'enregistrement auquel ils appartiennent : les documents, déclarations et pièces de garde à vue d'une affaire sont réunis sous l'affaire.",
+    "lead": "Tous les fichiers joints dans l'application, conservés en sécurité sur cet ordinateur et présentés ici sous l'enregistrement auquel ils appartiennent : les documents, déclarations et pièces de garde à vue d'une affaire sont réunis sous l'affaire.",
     "up": "Niveau supérieur",
     "vault": "Dossiers du poste",
     "table": "Contenu du dossier",
@@ -1737,7 +1788,7 @@
     "papers": "Pièces",
     "files": "Tous les fichiers",
     "station_folder": "Dossier du poste",
-    "station_folder_about": "Les enregistrements du poste sous forme de fichiers sur cet ordinateur, tenus à jour avec la base de données.",
+    "station_folder_about": "Les enregistrements du poste sous forme de fichiers sur cet ordinateur.",
     "search_papers": "Rechercher des documents par titre, référence ou code",
     "search_files": "Rechercher des fichiers par nom",
     "no_papers": "Aucune pièce pour l'instant. Une déclaration, une pièce à conviction, un acte d'accusation, un renvoi ou un formulaire médical apparaît ici dès sa création.",
@@ -1801,10 +1852,10 @@
     "remote_local": "Activé pour le réseau local de ce poste. Rien n'est joignable depuis internet.",
     "remote_off": "Désactivé. Rien en dehors de cette application de bureau ne peut atteindre les données du poste.",
     "local_network": "Réseau local de ce poste",
-    "reachable_at": "Joignable à {address} sur ce réseau. Même QR qu'un agent scanne pour pointer.",
+    "reachable_at": "Le téléphone d'un agent joint ce poste à {address} sur ce réseau. Il scanne le code QR pour se connecter.",
     "no_address": "Aucune adresse de réseau local trouvée.",
-    "hide_qr": "Masquer le QR d'appairage",
-    "show_qr": "Afficher le QR d'appairage",
+    "hide_qr": "Masquer le code QR",
+    "show_qr": "Afficher le code QR",
     "remote_logged": "{count} actions à distance consignées.",
     "view_logs": "Voir les journaux",
     "about_lead": "Pleadli Police est une application de bureau hors ligne pour les opérations du poste, la conformité de la garde à vue et le travail sur les affaires.",
@@ -1932,7 +1983,14 @@
     "issued_out": "Délivrés",
     "gone": "Restitués ou éliminés",
     "empty": "Rien n'a encore été inscrit.",
-    "search_here": "Rechercher par article, numéro de série ou détenteur"
+    "search_here": "Rechercher par article, numéro de série ou détenteur",
+    "whose": "Bien de",
+    "reported_by": "Déclaré par",
+    "movements": "Mouvements",
+    "recorded_by": "noté par {name}",
+    "property_paper": "Fiche de bien",
+    "property_add": "Enregistrer un bien",
+    "property_desc": "Bien saisi, biens d'une personne gardée à vue, objet trouvé ou déclaration de perte."
   },
   "vehicles_page": {
     "add_desc": "Enregistrer un numéro d'immatriculation, et son propriétaire s'il est connu.",
@@ -2263,7 +2321,7 @@
     },
     "papers": {
       "title": "Documents vérifiables",
-      "about": "Les procès-verbaux d'inculpation, cautions de police et lettres qui quittent le poste sont connus de pleadli.com/verify par leur code et leur empreinte. Leur contenu ne quitte jamais cet ordinateur.",
+      "about": "Les procès-verbaux d'inculpation, cautions de police et lettres qui quittent le poste peuvent être vérifiés sur pleadli.com/verify avec le code imprimé dessus. Leur contenu ne quitte jamais cet ordinateur.",
       "office": "Délivré par",
       "office_hint": "Le bureau nommé quand quelqu'un vérifie un document.",
       "sent": "Connus de pleadli.com",
@@ -2420,7 +2478,7 @@
     "referral_subject": "Transmission {reference}",
     "by_postbox": "Par boîte aux lettres",
     "by_file": "Enregistré comme fichier",
-    "referral_body": "Cette affaire a été envoyée à {office} sous forme de colis scellé. Seul ce bureau peut l'ouvrir."
+    "referral_body": "Cette affaire a été envoyée de façon privée à {office}. Seul ce bureau peut l'ouvrir."
   },
   "tour": {
     "title": "Une visite rapide",
@@ -2519,7 +2577,7 @@
   },
   "exchange": {
     "title": "Échange avec le parquet",
-    "intro": "Envoyez une affaire au bureau du parquet sous forme de fichier scellé, et lisez ce qu'il renvoie. Tout ici fonctionne sans internet : portez le fichier à la main ou remettez-le à la boîte aux lettres.",
+    "intro": "Envoyez une affaire au bureau du parquet et lisez ce qu'il renvoie. Cela fonctionne sans internet : portez le fichier à la main ou remettez-le à la boîte aux lettres.",
     "identity_title": "Ce poste",
     "identity_hint": "Donnez une fois son identité au poste, telle que le bureau du parquet la connaît. Elle ne peut plus être modifiée ensuite, car le bureau confirme son empreinte.",
     "station_name": "Nom du poste",
@@ -2538,7 +2596,7 @@
     "status_declined": "Refusé",
     "status_revoked": "Terminé",
     "send_title": "Envoyer une transmission",
-    "send_hint": "Enregistrez le fichier scellé et portez-le au bureau, ou envoyez-le par boîte aux lettres.",
+    "send_hint": "Enregistrez le fichier et portez-le au bureau, ou envoyez-le par boîte aux lettres.",
     "send_blocked": "Aucun bureau n'a encore confirmé ce poste, rien ne peut donc être envoyé.",
     "send_ended": "{office} a mis fin à sa connexion avec ce poste, rien ne peut donc lui être envoyé. Demandez au bureau d'inviter de nouveau ce poste.",
     "ended_reason": "Motif donné par le bureau : {reason}",
@@ -2707,7 +2765,7 @@
   },
   "signature": {
     "title": "Ma signature",
-    "about": "Conservée chiffrée sur cet ordinateur. Les pièces que vous signez l'utilisent, vous ne signez jamais deux fois.",
+    "about": "Conservée en sécurité sur cet ordinateur. Les pièces que vous signez l'utilisent, vous ne signez jamais deux fois.",
     "add": "Ajouter une signature",
     "change": "Changer",
     "remove": "Retirer",
@@ -2752,5 +2810,36 @@
     "title": "Bibliothèque",
     "restore_found": "{institution} a été trouvé dans ce dossier : {records} dossiers. Restaurez-le sur cet ordinateur.",
     "more": "Plus"
+  },
+  "station": {
+    "supervision": "Supervision"
+  },
+  "supervision": {
+    "stage": {
+      "investigating": "En enquête",
+      "with_dpp": "Chez le procureur",
+      "returned": "Renvoyé par le procureur",
+      "not_accepted": "Non accepté par le procureur",
+      "declined": "Poursuite refusée",
+      "sanctioned": "Autorisé"
+    },
+    "one_outstanding": "1 point en attente",
+    "n_outstanding": "{count} points en attente",
+    "held_on_it": "{count} gardé(s) à vue",
+    "last_moved": "dernière inscription {when}",
+    "nothing_recorded": "rien d'inscrit",
+    "assign_failed": "Impossible de confier le dossier",
+    "not_in_charge": "Cette page est réservée à l'officier qui commande le poste. Un administrateur peut indiquer qui il est dans la page des agents.",
+    "nothing_open": "Aucune enquête en cours.",
+    "unassigned": "Dossiers sans responsable ({count})",
+    "give_to": "Confier à",
+    "hand_over": "Transmettre",
+    "held_without_handler": "{count} en cellule sur un dossier sans responsable, ou sans dossier.",
+    "on_duty": "de service",
+    "in_charge": "responsable du poste",
+    "no_cases": "Aucun dossier.",
+    "holding_nothing": "Sans dossier : {names}",
+    "last_handover": "Dernière passation de service",
+    "handover_line": "{from} à {to}"
   }
 }

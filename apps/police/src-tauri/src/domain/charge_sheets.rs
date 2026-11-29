@@ -315,3 +315,79 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
 
     Ok(())
 }
+
+/// What a charge sheet cannot be without, the same four particulars a prosecution charge sheet needs (the
+/// accused, the offence, the provision it is laid under, the particulars). Nothing else is required of it: the
+/// officer, the station and the time have defaults, and a missing one never stops a charge being recorded.
+pub fn check_essentials(input: &CreateChargeSheetInput) -> Result<(), String> {
+    let filled = |s: &str| s.chars().any(|c| c.is_alphanumeric());
+    if input
+        .accused_person_id
+        .as_deref()
+        .is_none_or(|p| p.trim().is_empty())
+    {
+        return Err("A charge sheet names the person charged. Choose the accused.".into());
+    }
+    if !filled(&input.offence) {
+        return Err("A charge sheet states the offence.".into());
+    }
+    if !filled(&input.statutory_section) {
+        return Err("A charge sheet gives the section the offence is charged under.".into());
+    }
+    if !filled(&input.particulars) {
+        return Err("A charge sheet gives the particulars of the offence.".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod essentials_tests {
+    use super::*;
+
+    fn input(
+        accused: Option<&str>,
+        offence: &str,
+        section: &str,
+        particulars: &str,
+    ) -> CreateChargeSheetInput {
+        CreateChargeSheetInput {
+            case_id: "c".into(),
+            accused_person_id: accused.map(str::to_string),
+            offence: offence.into(),
+            statutory_section: section.into(),
+            particulars: particulars.into(),
+            charged_at: 0,
+            officer_id: None,
+            officer_name: None,
+            station_name: None,
+        }
+    }
+
+    #[test]
+    fn a_charge_sheet_needs_the_accused_the_offence_the_provision_and_the_particulars_and_nothing_more(
+    ) {
+        assert!(check_essentials(&input(
+            Some("p"),
+            "Theft",
+            "s. 254 Penal Code Act",
+            "Stole a motorcycle on 3 May."
+        ))
+        .is_ok());
+        assert!(
+            check_essentials(&input(None, "Theft", "s. 254", "x")).is_err(),
+            "no accused"
+        );
+        assert!(
+            check_essentials(&input(Some("p"), "  ", "s. 254", "x")).is_err(),
+            "no offence"
+        );
+        assert!(
+            check_essentials(&input(Some("p"), "Theft", "...", "x")).is_err(),
+            "dots are not a provision"
+        );
+        assert!(
+            check_essentials(&input(Some("p"), "Theft", "s. 254", "")).is_err(),
+            "no particulars"
+        );
+    }
+}

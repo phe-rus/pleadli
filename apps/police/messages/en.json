@@ -112,7 +112,8 @@
     "saved_to_downloads": "Saved to Downloads: {name}",
     "unsaved_title": "Leave without saving?",
     "keep_editing": "Keep editing",
-    "discard": "Discard"
+    "discard": "Discard",
+    "cancel": "Cancel"
   },
   "pickers": {
     "case_placeholder": "Search for a case…",
@@ -198,7 +199,8 @@
     "medical": "Medical records",
     "exchange": "DPP exchange",
     "library": "Library",
-    "investigation": "Investigation"
+    "investigation": "Investigation",
+    "property": "Property"
   },
   "nav_sections": {
     "front_desk": "Front desk",
@@ -421,7 +423,9 @@
       "released_on_bond": "Released on bond",
       "produced_in_court": "Produced in court",
       "referred_to_dpp": "Referred to DPP",
-      "remanded": "Remanded by a court"
+      "remanded": "Remanded by a court",
+      "transferred": "Transferred to another station",
+      "handed_over": "Handed to another authority"
     },
     "limit_title": "{hours}-hour custody limit",
     "past_limit": "{name} is past the constitutional custody limit.",
@@ -477,7 +481,43 @@
       "name_needed": "Write down who the lawyer or the legal aid body is.",
       "shown": "Lawyer: {what}"
     },
-    "bond_status_hint": "To release someone on bond, grant them a bond. That records the release and the bond together."
+    "bond_status_hint": "To release someone on bond, grant them a bond. That records the release and the bond together.",
+    "arrived_at": "Arrived at the station",
+    "admitted_at": "Admitted to the cells",
+    "stages_hint": "The time of the arrest starts the limit. Arrival and admission are recorded when they are known; neither changes the limit.",
+    "absence": {
+      "title": "Taken out of the cells",
+      "none": "Not taken out of the cells.",
+      "take_out": "Take out of the cells",
+      "record": "Record",
+      "failed": "Could not record that",
+      "left": "Left the cells",
+      "place": "Where to (optional)",
+      "escort": "Escorted by (optional)",
+      "escorted": "escorted by {name}",
+      "still_out": "not back yet",
+      "back": "Back in the cells",
+      "limit_note": "Being taken out does not stop the limit. It is counted from the arrest.",
+      "reason": {
+        "court": "Court",
+        "hospital": "Hospital",
+        "identification": "Identification parade",
+        "scene": "Scene of the offence",
+        "interview": "Interview elsewhere",
+        "other": "Other"
+      }
+    },
+    "correction": {
+      "title": "Times changed after they were recorded",
+      "line": "{field}: {from} changed to {to} by {who}, {when}",
+      "field": {
+        "arrested_at": "Arrest",
+        "arrived_at": "Arrival at the station",
+        "admitted_at": "Admission to the cells",
+        "transferred_at": "Transfer",
+        "released_at": "Left the cells"
+      }
+    }
   },
   "command_link": {
     "title": "Command",
@@ -703,7 +743,9 @@
     "pin_placeholder": "Six digits",
     "pin_hint": "Six digits. This is how the officer signs in at this desk.",
     "pin_needed": "Give the officer a PIN so they can sign in at this desk.",
-    "pin_six": "The PIN is exactly 6 digits."
+    "pin_six": "The PIN is exactly 6 digits.",
+    "in_charge": "Commands the station",
+    "in_charge_hint": "The Officer in Charge, or whoever is acting for them. This is who can hand cases between officers and read restricted cases. Running the installation does not give it."
   },
   "backup": {
     "responding": "{name} is responding.",
@@ -1046,7 +1088,7 @@
     "spoken_use": "Use these words as the statement",
     "spoken_no_words": "No words yet.",
     "spoken_unavailable": "Writing words as someone speaks needs a one-time download. You can still record and type the statement.",
-    "spoken_kept": "The recording will be sealed with this statement when you save it.",
+    "spoken_kept": "The recording is kept with this statement when you save it.",
     "spoken_audio_failed": "The statement was saved but its recording could not be kept.",
     "spoken_audio_name": "Recorded statement",
     "spoken_download": "Download (about 150 MB)",
@@ -1070,13 +1112,19 @@
   "assets": {
     "category": {
       "armory": "Armory",
-      "impounded": "Impounded"
+      "impounded": "Impounded",
+      "detainee_property": "Property of a person in custody",
+      "found": "Found property",
+      "lost": "Lost property report"
     },
     "status": {
       "in_store": "In store",
       "issued": "Issued",
       "released": "Released",
-      "disposed": "Disposed"
+      "disposed": "Disposed",
+      "open": "Reported, not found",
+      "recovered": "Recovered",
+      "closed": "Closed"
     },
     "updated": "Item updated",
     "added": "Item added",
@@ -1087,7 +1135,8 @@
     "held_by": "Held by",
     "held_by_placeholder": "Officer or unit currently holding it",
     "submit": "Add item",
-    "edit": "Edit item"
+    "edit": "Edit item",
+    "kind": "Kind"
   },
   "diary": {
     "category": {
@@ -1621,7 +1670,9 @@
     "view": "Show",
     "in_the_cells": "In the cells",
     "all_records": "All records",
-    "earlier": "Earlier records"
+    "earlier": "Earlier records",
+    "arrived": "Arrived at the station",
+    "admitted": "Admitted to the cells"
   },
   "library": {
     "filed": "Kept by Pleadli",
@@ -1677,7 +1728,7 @@
     "selected": "{count} selected",
     "only_window": "The library opens in the Pleadli Police window.",
     "failed": "That did not work",
-    "about": "Your own folders and files, kept sealed on this station. Drag in anything, search it, and take it back out.",
+    "about": "Your own folders and files, kept safely on this station. Drag in anything, search it, and take it back out.",
     "folders": "Folders",
     "kept_by_pleadli": "Kept by Pleadli",
     "places": "Places",
@@ -1716,7 +1767,7 @@
     "folder": "Folder",
     "file": "File",
     "title": "Files",
-    "lead": "Every file attached anywhere in the app, kept sealed on this device and shown here under the record it belongs to: a case's documents, statements and custody papers sit together under the case.",
+    "lead": "Every file attached anywhere in the app, kept safely on this computer and shown here under the record it belongs to: a case's documents, statements and custody papers sit together under the case.",
     "up": "Up one level",
     "vault": "Station records",
     "table": "Folder contents",
@@ -1737,7 +1788,7 @@
     "papers": "Papers",
     "files": "All files",
     "station_folder": "Station folder",
-    "station_folder_about": "The station's records as files on this computer, kept in step with the database.",
+    "station_folder_about": "The station's records as files on this computer.",
     "search_papers": "Search papers by title, reference or code",
     "search_files": "Search files by name",
     "no_papers": "No paper yet. A statement, exhibit, charge sheet, referral or medical form appears here as soon as it is made.",
@@ -1801,10 +1852,10 @@
     "remote_local": "On for this station's local network. Nothing is reachable from the internet.",
     "remote_off": "Off. Nothing outside this desktop app can reach station data.",
     "local_network": "This station's local network",
-    "reachable_at": "Reachable at {address} on this network. Same QR an officer scans to check in.",
+    "reachable_at": "An officer's phone can reach this station at {address} on this network. They scan the QR code to sign in.",
     "no_address": "No local network address found.",
-    "hide_qr": "Hide pairing QR",
-    "show_qr": "Show pairing QR",
+    "hide_qr": "Hide QR code",
+    "show_qr": "Show QR code",
     "remote_logged": "{count} remote actions logged.",
     "view_logs": "View logs",
     "about_lead": "Pleadli Police is an offline-first desktop app for station operations, custody compliance, and case work.",
@@ -1932,7 +1983,14 @@
     "issued_out": "Issued out",
     "gone": "Released or disposed",
     "empty": "Nothing has been entered yet.",
-    "search_here": "Search by item, serial number or holder"
+    "search_here": "Search by item, serial number or holder",
+    "whose": "Whose property",
+    "reported_by": "Reported by",
+    "movements": "Movements",
+    "recorded_by": "recorded by {name}",
+    "property_paper": "Property record",
+    "property_add": "Record property",
+    "property_desc": "Impounded property, the property of a person in custody, found property, or a report of lost property."
   },
   "vehicles_page": {
     "add_desc": "Record a plate number, and its owner if known.",
@@ -2263,7 +2321,7 @@
     },
     "papers": {
       "title": "Papers that can be checked",
-      "about": "Charge sheets, police bonds and letters that leave the station are known to pleadli.com/verify by their code and fingerprint. Their wording never leaves this computer.",
+      "about": "Charge sheets, police bonds and letters that leave the station can be checked on pleadli.com/verify with the code printed on them. Their wording never leaves this computer.",
       "office": "Issued by",
       "office_hint": "The office named when someone checks a paper.",
       "sent": "Known to pleadli.com",
@@ -2420,7 +2478,7 @@
     "referral_subject": "Referral {reference}",
     "by_postbox": "By postbox",
     "by_file": "Saved as a file",
-    "referral_body": "This case was sent to {office} as a sealed package. Only that office can open it."
+    "referral_body": "This case was sent privately to {office}. Only that office can open it."
   },
   "tour": {
     "title": "A quick tour",
@@ -2519,7 +2577,7 @@
   },
   "exchange": {
     "title": "DPP exchange",
-    "intro": "Send a case to the DPP office as a sealed file, and read what it sends back. Everything here works with no internet: carry the file by hand or hand it to the postbox.",
+    "intro": "Send a case to the DPP office and read what it sends back. This works with no internet: carry the file by hand or hand it to the postbox.",
     "identity_title": "This station",
     "identity_hint": "Give the station its identity once, as the DPP office knows it. It cannot be changed afterwards, because the office confirms its fingerprint.",
     "station_name": "Station name",
@@ -2538,7 +2596,7 @@
     "status_declined": "Declined",
     "status_revoked": "Ended",
     "send_title": "Send a referral",
-    "send_hint": "Save the sealed file and carry it to the office, or send it by postbox.",
+    "send_hint": "Save the file and carry it to the office, or send it by postbox.",
     "send_blocked": "No office has confirmed this station yet, so nothing can be sent.",
     "send_ended": "{office} has ended its connection with this station, so nothing can be sent to it. Ask the office to invite this station again.",
     "ended_reason": "Reason given by the office: {reason}",
@@ -2707,7 +2765,7 @@
   },
   "signature": {
     "title": "My signature",
-    "about": "Kept sealed on this computer. Papers you sign use it, so you never sign twice.",
+    "about": "Kept safely on this computer. Papers you sign use it, so you never sign twice.",
     "add": "Add signature",
     "change": "Change",
     "remove": "Remove",
@@ -2752,5 +2810,36 @@
     "title": "Library",
     "restore_found": "{institution} was found in this folder: {records} records. Restore it on this computer.",
     "more": "More"
+  },
+  "station": {
+    "supervision": "Supervision"
+  },
+  "supervision": {
+    "stage": {
+      "investigating": "Being investigated",
+      "with_dpp": "With the DPP",
+      "returned": "Returned by the DPP",
+      "not_accepted": "Not accepted by the DPP",
+      "declined": "DPP declined to charge",
+      "sanctioned": "Sanctioned"
+    },
+    "one_outstanding": "1 thing waiting",
+    "n_outstanding": "{count} things waiting",
+    "held_on_it": "{count} held on it",
+    "last_moved": "last recorded {when}",
+    "nothing_recorded": "nothing recorded yet",
+    "assign_failed": "Could not give the case",
+    "not_in_charge": "This page is for the officer commanding the station. An administrator can record who that is on the officers page.",
+    "nothing_open": "No open investigations.",
+    "unassigned": "Cases nobody holds ({count})",
+    "give_to": "Give to",
+    "hand_over": "Hand over",
+    "held_without_handler": "{count} in the cells on a case nobody holds, or on no case.",
+    "on_duty": "on duty",
+    "in_charge": "in charge",
+    "no_cases": "No cases held.",
+    "holding_nothing": "Holding no cases: {names}",
+    "last_handover": "Last shift handover",
+    "handover_line": "{from} to {to}"
   }
 }

@@ -47,6 +47,8 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
       incidentId: record?.incidentId ?? (null as string | null),
       caseId: record?.caseId ?? caseId ?? (null as string | null),
       arrestedAt: record ? toDatetimeLocal(record.arrestedAt) : toDatetimeLocal(Date.now()),
+      arrivedAt: record?.arrivedAt ? toDatetimeLocal(record.arrivedAt) : '',
+      admittedAt: record?.admittedAt ? toDatetimeLocal(record.admittedAt) : '',
       location: record?.location ?? '',
       crossJurisdictionTransfer: record?.crossJurisdictionTransfer ?? false,
       transferredAt: record?.transferredAt ? toDatetimeLocal(record.transferredAt) : '',
@@ -61,6 +63,8 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
         const parsed = createCustodyRecordSchema.safeParse({
           ...value,
           arrestedAt: new Date(value.arrestedAt).getTime(),
+          arrivedAt: value.arrivedAt ? new Date(value.arrivedAt).getTime() : null,
+          admittedAt: value.admittedAt ? new Date(value.admittedAt).getTime() : null,
           transferredAt: value.transferredAt ? new Date(value.transferredAt).getTime() : null,
           releasedAt: value.releasedAt ? new Date(value.releasedAt).getTime() : null,
         })
@@ -73,6 +77,8 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
         const input = {
           ...value,
           arrestedAt: new Date(value.arrestedAt).getTime(),
+          arrivedAt: value.arrivedAt ? new Date(value.arrivedAt).getTime() : null,
+          admittedAt: value.admittedAt ? new Date(value.admittedAt).getTime() : null,
           transferredAt: value.transferredAt ? new Date(value.transferredAt).getTime() : null,
           releasedAt: value.releasedAt ? new Date(value.releasedAt).getTime() : null,
           legalName: value.legalAccess ? value.legalName.trim() : '',
@@ -132,6 +138,26 @@ export function CustodyRecordForm({ record, onSuccess, onDirtyChange, caseId, pe
             {(f) => <f.input label={m["custody.location"]()} placeholder={m["custody.location_placeholder"]()} />}
           </form.AppField>
         </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <form.AppField name="arrivedAt">
+            {(f) => (
+              <Field>
+                <FieldLabel>{m["custody.arrived_at"]()}</FieldLabel>
+                <Input type="datetime-local" value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />
+              </Field>
+            )}
+          </form.AppField>
+          <form.AppField name="admittedAt">
+            {(f) => (
+              <Field>
+                <FieldLabel>{m["custody.admitted_at"]()}</FieldLabel>
+                <Input type="datetime-local" value={f.state.value} onChange={(e) => f.handleChange(e.target.value)} />
+              </Field>
+            )}
+          </form.AppField>
+        </div>
+        <FieldDescription>{m["custody.stages_hint"]()}</FieldDescription>
 
         <form.Subscribe selector={(state) => [state.values.arrestedAt, state.values.crossJurisdictionTransfer, state.values.transferredAt] as const}>
           {([arrestedAt, crossJurisdictionTransfer, transferredAt]) => {

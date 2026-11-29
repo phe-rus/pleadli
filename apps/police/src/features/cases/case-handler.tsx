@@ -24,7 +24,7 @@ export function CaseHandlerLine({ caseId }: { caseId: string }) {
     onError: (e: Error) => t.error(e.message),
   })
   if (isLoading || !me) return null
-  const mayChange = !handler || handler.officerId === me.officerId || me.role === 'admin'
+  const mayChange = !handler || handler.officerId === me.officerId || me.inCharge
   const others = officers.filter((o) => o.active && o.id !== handler?.officerId)
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">

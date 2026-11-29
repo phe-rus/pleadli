@@ -49,6 +49,7 @@ function OfficerPaper({ officer }: { officer: Officer }) {
         ...(officer.badgeNumber ? [{ label: m["officers.badge_number"](), value: officer.badgeNumber, copy: officer.badgeNumber }] : []),
         ...(officer.post ? [{ label: m["officers.post"](), value: officer.post }] : []),
         { label: m["officers_page.in_this_app"](), value: officerRoleLabel(officer.role) },
+        ...(officer.inCharge ? [{ label: m["officers.in_charge"](), value: m["supervision.in_charge"]() }] : []),
       ]}
       events={[{ at: officer.createdAt, label: m["officers_page.joined_books"]() }]}
       edit={admin ? (done) => <OfficerForm key={officer.id} officer={officer} onSuccess={done} /> : undefined}

@@ -30,6 +30,7 @@ export const officerSchema = z.object({
   post: z.string().nullable(),
   role: z.string(),
   active: z.boolean(),
+  inCharge: z.boolean(),
   personId: z.string().nullable(),
   notes: z.string().nullable(),
   hasSignIn: z.boolean(),

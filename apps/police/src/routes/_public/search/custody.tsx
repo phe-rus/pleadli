@@ -12,6 +12,7 @@ import {
   useCustodyRecords,
   type CustodyRecord,
 } from '@/features/custody'
+import { CustodyMovements } from '@/features/custody/absences'
 import { RecordList } from '@/features/paper/record-list'
 import { bondsOptions } from '@/features/bonds'
 import { CellsTabs } from '@/features/cells-desk'
@@ -78,6 +79,8 @@ function CustodyPaper({ record }: { record: CustodyRecord }) {
       ]}
       events={[
         { at: record.arrestedAt, label: m["custody_page.arrested"]() },
+        ...(record.arrivedAt ? [{ at: record.arrivedAt, label: m["custody_page.arrived"]() }] : []),
+        ...(record.admittedAt ? [{ at: record.admittedAt, label: m["custody_page.admitted"]() }] : []),
         ...(record.transferredAt ? [{ at: record.transferredAt, label: m["custody_page.transferred"]() }] : []),
         ...(record.releasedAt ? [{ at: record.releasedAt, label: custodyStatusLabel(record.status) }] : []),
       ]}
@@ -87,6 +90,8 @@ function CustodyPaper({ record }: { record: CustodyRecord }) {
       <section className="mb-5 flex flex-col gap-0.5">
         <PaperField label={m["custody_page.arrested"]()}>{format(record.arrestedAt, 'PPPPp')}</PaperField>
         {record.location && <PaperField label={m["custody_page.where"]()}>{record.location}</PaperField>}
+        {record.arrivedAt && <PaperField label={m["custody_page.arrived"]()}>{format(record.arrivedAt, 'PPPPp')}</PaperField>}
+        {record.admittedAt && <PaperField label={m["custody_page.admitted"]()}>{format(record.admittedAt, 'PPPPp')}</PaperField>}
         {record.caseReference && <PaperField label={m["nav.cases"]()}>{record.caseReference}</PaperField>}
         {record.crossJurisdictionTransfer && <PaperField label={m["custody_page.transferred"]()}>{record.transferredAt ? format(record.transferredAt, 'PPp') : m["custody_page.not_yet"]()}</PaperField>}
         {inCells && <PaperField label={m["custody_page.limit"]()}>{`${format(limit.deadline, 'PPPPp')} (${custodyBasisLabel(limit.basis)})`}</PaperField>}
@@ -94,6 +99,7 @@ function CustodyPaper({ record }: { record: CustodyRecord }) {
         <PaperField label={m["custody.legal.label"]()}>{record.legalAccess ? legalAccessLabel(record.legalAccess) + (record.legalName ? `, ${record.legalName}` : "") : m["custody.legal.none"]()}</PaperField>
         {record.releasedAt && <PaperField label={m["custody_page.left_cells"]()}>{format(record.releasedAt, 'PPp')}</PaperField>}
       </section>
+      <CustodyMovements record={record} />
       {inCells && (
         <p>
           <strong>{limit.isOverdue ? m["custody.past_by"]({ time: remaining(limit.hoursRemaining) }) : m["custody.left"]({ time: remaining(limit.hoursRemaining) })}</strong>

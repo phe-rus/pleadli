@@ -1584,7 +1584,14 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
         sections.extend(table(
             "Custody",
             &[
-                "Person", "Arrested", "Held at", "Status", "Released", "Lawyer",
+                "Person",
+                "Arrested",
+                "Arrived at station",
+                "Admitted to cells",
+                "Held at",
+                "Status",
+                "Released",
+                "Lawyer",
             ],
             workspace
                 .custody_records
@@ -1597,6 +1604,8 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
                             c.person_other_names.as_deref(),
                         ),
                         format_timestamp(c.arrested_at),
+                        when(c.arrived_at),
+                        when(c.admitted_at),
                         c.location.clone().unwrap_or_else(dash),
                         c.status.replace('_', " "),
                         when(c.released_at),
@@ -1678,6 +1687,13 @@ async fn build_case_document(pool: &SqlitePool, id: &str) -> Result<Option<Doc>,
                 })
                 .collect(),
         ));
+    }
+
+    // A line with nothing to say is left off the paper rather than printed as a placeholder.
+    for section in &mut sections {
+        section
+            .fields
+            .retain(|(_, value)| !value.trim().is_empty() && value != "\u{b7}");
     }
 
     Ok(Some(Doc {

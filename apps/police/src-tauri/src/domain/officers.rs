@@ -51,6 +51,9 @@ pub struct Officer {
     pub post: Option<String>,
     pub role: String,
     pub active: bool,
+    /// Appointed by the station to command it (Officer in Charge or acting). Not the administrator role.
+    #[serde(default)]
+    pub in_charge: bool,
     /// An officer's own Person record, where their phone, address and
     /// national ID live rather than being copied here. Nullable.
     pub person_id: Option<String>,
@@ -62,7 +65,7 @@ pub struct Officer {
 }
 
 const OFFICER_COLUMNS: &str =
-    "id, badge_number, name, rank, post, role, active, person_id, notes, password_hash IS NOT NULL AS has_sign_in, created_at";
+    "id, badge_number, name, rank, post, role, active, in_charge, person_id, notes, password_hash IS NOT NULL AS has_sign_in, created_at";
 
 /// Not `Debug`: the password must never reach a log line.
 #[derive(Deserialize)]
@@ -243,6 +246,75 @@ pub async fn update_officer(
     get_officer(pool, id)
         .await?
         .ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
+}
+
+/// The station records who commands it. Only an administrator records this (the route is administrator-only);
+/// it is an appointment, so it is audited like any other write, and an inactive officer cannot hold it.
+pub async fn set_in_charge(
+    pool: &SqlitePool,
+    id: &str,
+    in_charge: bool,
+    by_officer_id: &str,
+) -> Result<Officer, OfficerError> {
+    let others: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM officers WHERE active = 1 AND id <> ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
+    if appoints_self_with_others_present(by_officer_id, id, in_charge, others) {
+        return Err(OfficerError::Invalid(
+            "An administrator cannot appoint themselves to command a station that has other officers. Another officer, or the station's own records, must say who commands.".to_string(),
+        ));
+    }
+    let officer = get_officer(pool, id)
+        .await?
+        .ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))?;
+    if in_charge && !officer.active {
+        return Err(OfficerError::Invalid(
+            "An officer who has left cannot command the station.".to_string(),
+        ));
+    }
+    sqlx::query("UPDATE officers SET in_charge = ? WHERE id = ?")
+        .bind(in_charge)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    get_officer(pool, id)
+        .await?
+        .ok_or_else(|| OfficerError::Db(sqlx::Error::RowNotFound))
+}
+
+/// Recording an appointment is administration, and must not become a way for the administrator to take command.
+/// A one-person station (nobody else active) may appoint its only officer.
+fn appoints_self_with_others_present(
+    by: &str,
+    target: &str,
+    in_charge: bool,
+    other_active: i64,
+) -> bool {
+    in_charge && by == target && other_active > 0
+}
+
+#[cfg(test)]
+mod appointment_tests {
+    use super::appoints_self_with_others_present as refused;
+
+    #[test]
+    fn an_administrator_cannot_appoint_themselves_unless_alone() {
+        assert!(refused("a", "a", true, 3));
+        assert!(
+            !refused("a", "a", true, 0),
+            "a one-person station appoints its only officer"
+        );
+        assert!(
+            !refused("a", "b", true, 3),
+            "appointing someone else is the administrator's job"
+        );
+        assert!(
+            !refused("a", "a", false, 3),
+            "removing yourself is always allowed"
+        );
+    }
 }
 
 /// Records that name an officer (statements, bonds, charge sheets, referrals).
@@ -443,7 +515,7 @@ pub async fn validate_session(
 ) -> Result<Option<Officer>, sqlx::Error> {
     let now = chrono::Utc::now().timestamp_millis();
     sqlx::query_as::<_, Officer>(
-        "SELECT o.id, o.badge_number, o.name, o.rank, o.post, o.role, o.active, o.person_id, o.notes,
+        "SELECT o.id, o.badge_number, o.name, o.rank, o.post, o.role, o.active, o.in_charge, o.person_id, o.notes,
                 o.password_hash IS NOT NULL AS has_sign_in, o.created_at
          FROM officers o
          JOIN remote_sessions s ON s.officer_id = o.id

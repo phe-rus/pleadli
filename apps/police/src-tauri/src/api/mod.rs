@@ -853,9 +853,10 @@ async fn list_duty_assignments_handler(
 
 async fn create_station_asset_handler(
     State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
     Json(input): Json<CreateStationAssetInput>,
 ) -> Result<Json<StationAsset>, ApiError> {
-    station_assets::create_asset(&state.pool, &state.vault_root, input)
+    station_assets::create_asset(&state.pool, &state.vault_root, input, Some(&actor))
         .await
         .map(Json)
         .map_err(internal_error)
@@ -863,10 +864,21 @@ async fn create_station_asset_handler(
 
 async fn update_station_asset_handler(
     State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
     Json(input): Json<CreateStationAssetInput>,
 ) -> Result<Json<StationAsset>, ApiError> {
-    station_assets::update_asset(&state.pool, &state.vault_root, &id, input)
+    station_assets::update_asset(&state.pool, &state.vault_root, &id, input, Some(&actor))
+        .await
+        .map(Json)
+        .map_err(internal_error)
+}
+
+async fn list_station_asset_movements_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<station_assets::AssetMovement>>, ApiError> {
+    station_assets::list_movements(&state.pool, &id)
         .await
         .map(Json)
         .map_err(internal_error)
@@ -978,6 +990,8 @@ async fn create_charge_sheet_handler(
     State(state): State<AppState>,
     Json(input): Json<CreateChargeSheetInput>,
 ) -> Result<Json<ChargeSheet>, ApiError> {
+    charge_sheets::check_essentials(&input)
+        .map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))?;
     charge_sheets::create_charge_sheet(&state.pool, &state.vault_root, input)
         .await
         .map(Json)
@@ -989,6 +1003,8 @@ async fn update_charge_sheet_handler(
     Path(id): Path<String>,
     Json(input): Json<CreateChargeSheetInput>,
 ) -> Result<Json<ChargeSheet>, ApiError> {
+    charge_sheets::check_essentials(&input)
+        .map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))?;
     charge_sheets::update_charge_sheet(&state.pool, &state.vault_root, &id, input)
         .await
         .map(Json)
@@ -1122,6 +1138,26 @@ async fn update_case_handler(
 
 /// What the station has to do next, from the one reading in `domain::attention`. Restricted cases the officer may
 /// not open still count in their folder and say nothing else.
+async fn supervision_handler(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+) -> Result<Json<crate::domain::supervision::Supervision>, ApiError> {
+    // Supervising is the command of the station's work: another officer sees their own cases on their own pages.
+    if !actor.commands() {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "Only the officer commanding the station can supervise the station's work.".to_string(),
+        ));
+    }
+    let hidden = cases::hidden_case_ids(&state.pool, &actor)
+        .await
+        .map_err(internal_error)?;
+    crate::domain::supervision::compute(&state.pool, &hidden)
+        .await
+        .map(Json)
+        .map_err(internal_error)
+}
+
 async fn attention_handler(
     State(state): State<AppState>,
     Extension(actor): Extension<Actor>,
@@ -1599,12 +1635,62 @@ async fn create_custody_record_handler(
 
 async fn update_custody_record_handler(
     State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
     Path(id): Path<String>,
     Json(input): Json<CreateCustodyRecordInput>,
 ) -> Result<Json<CustodyRecord>, ApiError> {
     custody::check_legal_access(&input)
         .map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))?;
-    custody::update_record(&state.pool, &state.vault_root, &id, input)
+    custody::update_record(&state.pool, &state.vault_root, &id, input, Some(&actor))
+        .await
+        .map(Json)
+        .map_err(internal_error)
+}
+
+/// Where this person has been taken out of the cells, and the corrections made to the times on the record.
+async fn list_custody_absences_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<custody::Absence>>, ApiError> {
+    custody::list_absences(&state.pool, &id)
+        .await
+        .map(Json)
+        .map_err(internal_error)
+}
+
+async fn add_custody_absence_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(input): Json<custody::AbsenceInput>,
+) -> Result<Json<custody::Absence>, ApiError> {
+    custody::add_absence(&state.pool, &id, input)
+        .await
+        .map(Json)
+        .map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReturnedInput {
+    returned_at: i64,
+}
+
+async fn end_custody_absence_handler(
+    State(state): State<AppState>,
+    Path(absence_id): Path<String>,
+    Json(input): Json<ReturnedInput>,
+) -> Result<Json<custody::Absence>, ApiError> {
+    custody::end_absence(&state.pool, &absence_id, input.returned_at)
+        .await
+        .map(Json)
+        .map_err(|reason| (StatusCode::UNPROCESSABLE_ENTITY, reason))
+}
+
+async fn list_custody_corrections_handler(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<custody::TimeCorrection>>, ApiError> {
+    custody::list_corrections(&state.pool, &id)
         .await
         .map(Json)
         .map_err(internal_error)
@@ -2127,6 +2213,24 @@ async fn update_officer_handler(
         .map_err(officer_error)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InChargeInput {
+    in_charge: bool,
+}
+
+async fn set_officer_in_charge_handler(
+    State(state): State<AppState>,
+    Extension(actor): Extension<Actor>,
+    Path(id): Path<String>,
+    Json(input): Json<InChargeInput>,
+) -> Result<Json<Officer>, ApiError> {
+    officers::set_in_charge(&state.pool, &id, input.in_charge, &actor.officer_id)
+        .await
+        .map(Json)
+        .map_err(officer_error)
+}
+
 async fn list_officers_handler(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<Officer>>, ApiError> {
@@ -2401,6 +2505,10 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
         )
         .route("/station-assets/{id}", put(update_station_asset_handler))
         .route(
+            "/station-assets/{id}/movements",
+            get(list_station_asset_movements_handler),
+        )
+        .route(
             "/vehicles",
             post(create_vehicle_handler).get(list_vehicles_handler),
         )
@@ -2414,6 +2522,7 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
             get(get_case_handler).put(set_case_handler),
         )
         .route("/case-handlers", get(list_case_handlers))
+        .route("/supervision", get(supervision_handler))
         .route("/cases/{id}/access", get(get_case_access_handler))
         .route("/cases/{id}/workspace", get(get_case_workspace_handler))
         .route(
@@ -2436,6 +2545,18 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
             post(create_custody_record_handler).get(list_custody_records_handler),
         )
         .route("/custody/{id}", put(update_custody_record_handler))
+        .route(
+            "/custody/{id}/absences",
+            get(list_custody_absences_handler).post(add_custody_absence_handler),
+        )
+        .route(
+            "/custody/absences/{id}/return",
+            put(end_custody_absence_handler),
+        )
+        .route(
+            "/custody/{id}/corrections",
+            get(list_custody_corrections_handler),
+        )
         .route(
             "/medical",
             post(create_medical_handler).get(list_medical_handler),
@@ -2536,6 +2657,10 @@ fn routes(pool: SqlitePool, vault_root: PathBuf) -> Router {
             post(create_officer_handler).get(list_officers_handler),
         )
         .route("/officers/{id}", put(update_officer_handler))
+        .route(
+            "/officers/{id}/in-charge",
+            put(set_officer_in_charge_handler),
+        )
         .route("/remote-access/log", get(list_remote_access_log_handler))
         .route("/backup-alerts", get(list_backup_alerts_handler))
         .route(
@@ -2715,6 +2840,7 @@ mod tests {
                     rank: None,
                     badge_number: None,
                     role: "admin".into(),
+                    in_charge: true,
                 });
                 next.run(request).await
             },

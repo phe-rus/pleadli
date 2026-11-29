@@ -601,6 +601,8 @@ async fn import_one(
                 incident_id: None,
                 case_id: get_owned(row, "caseId"),
                 arrested_at: require_timestamp(row, "arrestedAt", "Arrested at")?,
+                arrived_at: get_timestamp(row, "arrivedAt")?,
+                admitted_at: get_timestamp(row, "admittedAt")?,
                 location: get_owned(row, "location"),
                 cross_jurisdiction_transfer: get_bool(row, "crossJurisdictionTransfer"),
                 transferred_at: get_timestamp(row, "transferredAt")?,
@@ -730,7 +732,7 @@ async fn import_one(
                 person_id: get_owned(row, "personId"),
                 notes: get_owned(row, "notes"),
             };
-            station_assets::create_asset(pool, vault_root, input)
+            station_assets::create_asset(pool, vault_root, input, None)
                 .await
                 .map(|_| ())
                 .map_err(|e| e.to_string())

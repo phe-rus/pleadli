@@ -3,6 +3,7 @@ use sqlx::{FromRow, SqlitePool};
 use std::path::Path;
 use uuid::Uuid;
 
+use super::sessions::Actor;
 use super::{attachments, markdown};
 
 /// Every field here is grounded in
@@ -23,7 +24,11 @@ pub struct CustodyRecord {
     pub incident_id: Option<String>,
     pub case_id: Option<String>,
     pub case_reference: Option<String>,
+    /// When the person was arrested: the start of the legal limit. Never the time of entry into this software.
     pub arrested_at: i64,
+    /// When they reached this station, and when they were admitted to the cells, where those are known.
+    pub arrived_at: Option<i64>,
+    pub admitted_at: Option<i64>,
     pub location: Option<String>,
     pub cross_jurisdiction_transfer: bool,
     pub transferred_at: Option<i64>,
@@ -44,6 +49,10 @@ pub struct CreateCustodyRecordInput {
     pub incident_id: Option<String>,
     pub case_id: Option<String>,
     pub arrested_at: i64,
+    #[serde(default)]
+    pub arrived_at: Option<i64>,
+    #[serde(default)]
+    pub admitted_at: Option<i64>,
     pub location: Option<String>,
     pub cross_jurisdiction_transfer: bool,
     pub transferred_at: Option<i64>,
@@ -119,16 +128,18 @@ pub async fn create_record(
 
     sqlx::query(
         "INSERT INTO custody_records
-            (id, person_id, incident_id, case_id, arrested_at, location,
+            (id, person_id, incident_id, case_id, arrested_at, arrived_at, admitted_at, location,
              cross_jurisdiction_transfer, transferred_at, status, released_at, notes,
              legal_access, legal_name, legal_requested_at, legal_note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(&input.person_id)
     .bind(&input.incident_id)
     .bind(&input.case_id)
     .bind(input.arrested_at)
+    .bind(input.arrived_at)
+    .bind(input.admitted_at)
     .bind(&input.location)
     .bind(input.cross_jurisdiction_transfer)
     .bind(input.transferred_at)
@@ -152,18 +163,87 @@ pub async fn create_record(
     Ok(record)
 }
 
+/// The form carries times to the minute, so saving an unrelated edit sends back a time a few seconds away from
+/// the one that was recorded. A time in the same minute as the stored one is the same event and the stored one
+/// stays: re-saving a record must never move when something happened. Anything else is a real correction.
+fn settle_time(stored: Option<i64>, sent: Option<i64>) -> (Option<i64>, bool) {
+    match (stored, sent) {
+        (Some(s), Some(n)) if s.div_euclid(60_000) == n.div_euclid(60_000) => (Some(s), false),
+        (s, n) if s == n => (s, false),
+        (_, n) => (n, true),
+    }
+}
+
+/// A time that was on the record and now reads differently is kept in `custody_time_corrections`, with who changed it.
+async fn note_correction(
+    pool: &SqlitePool,
+    custody_id: &str,
+    field: &str,
+    old: Option<i64>,
+    new: Option<i64>,
+    by: Option<&Actor>,
+) -> Result<(), sqlx::Error> {
+    if old.is_none() {
+        // First time it is written: nothing earlier was said, so nothing is being corrected.
+        return Ok(());
+    }
+    sqlx::query("INSERT INTO custody_time_corrections (custody_id, field, old_value, new_value, by_officer_id, by_name, at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(custody_id)
+        .bind(field)
+        .bind(old)
+        .bind(new)
+        .bind(by.map(|a| a.officer_id.as_str()))
+        .bind(by.map(|a| a.name.as_str()))
+        .bind(chrono::Utc::now().timestamp_millis())
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TimeCorrection {
+    pub id: i64,
+    pub custody_id: String,
+    pub field: String,
+    pub old_value: Option<i64>,
+    pub new_value: Option<i64>,
+    pub by_name: Option<String>,
+    pub at: i64,
+}
+
+pub async fn list_corrections(
+    pool: &SqlitePool,
+    custody_id: &str,
+) -> Result<Vec<TimeCorrection>, sqlx::Error> {
+    sqlx::query_as("SELECT id, custody_id, field, old_value, new_value, by_name, at FROM custody_time_corrections WHERE custody_id = ? ORDER BY at, id")
+        .bind(custody_id)
+        .fetch_all(pool)
+        .await
+}
+
 pub async fn update_record(
     pool: &SqlitePool,
     vault_root: &Path,
     id: &str,
     input: CreateCustodyRecordInput,
+    by: Option<&Actor>,
 ) -> Result<CustodyRecord, sqlx::Error> {
-    let (previous_status, previous): (String, Option<i64>) =
-        sqlx::query_as("SELECT status, released_at FROM custody_records WHERE id = ?")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?
-            .ok_or(sqlx::Error::RowNotFound)?;
+    type Stored = (
+        String,
+        Option<i64>,
+        i64,
+        Option<i64>,
+        Option<i64>,
+        Option<i64>,
+    );
+    let (previous_status, previous, arrested_stored, arrived_stored, admitted_stored, transferred_stored): Stored = sqlx::query_as(
+        "SELECT status, released_at, arrested_at, arrived_at, admitted_at, transferred_at FROM custody_records WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(sqlx::Error::RowNotFound)?;
     // "Released on bond" is the result of granting a bond, not a label an officer picks: without a bond on this
     // record the cells would say someone is on bond that no paper grants.
     if input.status == "released_on_bond" && previous_status != "released_on_bond" {
@@ -180,7 +260,7 @@ pub async fn update_record(
     }
     // The time someone left the cells is what was recorded, never the moment of a later edit. Only an officer
     // releasing someone who is still in custody, and giving no time, is stamped now. Back in custody clears it.
-    let released_at = if input.status == "in_custody" {
+    let released_wanted = if input.status == "in_custody" {
         None
     } else if previous_status == "in_custody" {
         input
@@ -189,9 +269,21 @@ pub async fn update_record(
     } else {
         input.released_at.or(previous)
     };
+    let (released_at, released_changed) = if previous_status == "in_custody" {
+        (released_wanted, false)
+    } else {
+        settle_time(previous, released_wanted)
+    };
+    let (arrested_at, arrested_changed) =
+        settle_time(Some(arrested_stored), Some(input.arrested_at));
+    let arrested_at = arrested_at.unwrap_or(input.arrested_at);
+    let (arrived_at, arrived_changed) = settle_time(arrived_stored, input.arrived_at);
+    let (admitted_at, admitted_changed) = settle_time(admitted_stored, input.admitted_at);
+    let (transferred_at, transferred_changed) =
+        settle_time(transferred_stored, input.transferred_at);
     sqlx::query(
         "UPDATE custody_records
-         SET person_id = ?, incident_id = ?, case_id = ?, arrested_at = ?, location = ?,
+         SET person_id = ?, incident_id = ?, case_id = ?, arrested_at = ?, arrived_at = ?, admitted_at = ?, location = ?,
              cross_jurisdiction_transfer = ?, transferred_at = ?, status = ?, released_at = ?, notes = ?,
              legal_access = ?, legal_name = ?, legal_requested_at = ?, legal_note = ?
          WHERE id = ?",
@@ -199,10 +291,12 @@ pub async fn update_record(
     .bind(&input.person_id)
     .bind(&input.incident_id)
     .bind(&input.case_id)
-    .bind(input.arrested_at)
+    .bind(arrested_at)
+    .bind(arrived_at)
+    .bind(admitted_at)
     .bind(&input.location)
     .bind(input.cross_jurisdiction_transfer)
-    .bind(input.transferred_at)
+    .bind(transferred_at)
     .bind(&input.status)
     .bind(released_at)
     .bind(&input.notes)
@@ -213,6 +307,37 @@ pub async fn update_record(
     .bind(id)
     .execute(pool)
     .await?;
+    if arrested_changed {
+        note_correction(
+            pool,
+            id,
+            "arrested_at",
+            Some(arrested_stored),
+            Some(arrested_at),
+            by,
+        )
+        .await?;
+    }
+    if arrived_changed {
+        note_correction(pool, id, "arrived_at", arrived_stored, arrived_at, by).await?;
+    }
+    if admitted_changed {
+        note_correction(pool, id, "admitted_at", admitted_stored, admitted_at, by).await?;
+    }
+    if transferred_changed {
+        note_correction(
+            pool,
+            id,
+            "transferred_at",
+            transferred_stored,
+            transferred_at,
+            by,
+        )
+        .await?;
+    }
+    if released_changed {
+        note_correction(pool, id, "released_at", previous, released_at, by).await?;
+    }
 
     if let Some(case_id) = &input.case_id {
         super::cases::ensure_case_person(pool, case_id, &input.person_id, "suspect").await?;
@@ -224,6 +349,119 @@ pub async fn update_record(
     Ok(record)
 }
 
+/// Where a person in custody has been taken and brought back from. It never pauses the limit: the person is
+/// still in custody while away, and the limit is counted from the arrest.
+#[derive(Debug, Clone, Serialize, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Absence {
+    pub id: String,
+    pub custody_id: String,
+    pub left_at: i64,
+    pub returned_at: Option<i64>,
+    pub reason: String,
+    pub place: Option<String>,
+    pub escorted_by: Option<String>,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AbsenceInput {
+    pub left_at: i64,
+    pub returned_at: Option<i64>,
+    pub reason: String,
+    pub place: Option<String>,
+    pub escorted_by: Option<String>,
+    pub note: Option<String>,
+}
+
+pub const ABSENCE_REASONS: [&str; 6] = [
+    "court",
+    "hospital",
+    "identification",
+    "scene",
+    "interview",
+    "other",
+];
+
+fn blank(v: &Option<String>) -> Option<String> {
+    v.as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+pub async fn list_absences(
+    pool: &SqlitePool,
+    custody_id: &str,
+) -> Result<Vec<Absence>, sqlx::Error> {
+    sqlx::query_as("SELECT id, custody_id, left_at, returned_at, reason, place, escorted_by, note FROM custody_absences WHERE custody_id = ? ORDER BY left_at DESC")
+        .bind(custody_id)
+        .fetch_all(pool)
+        .await
+}
+
+pub async fn add_absence(
+    pool: &SqlitePool,
+    custody_id: &str,
+    input: AbsenceInput,
+) -> Result<Absence, String> {
+    if !ABSENCE_REASONS.contains(&input.reason.as_str()) {
+        return Err("Say where the person was taken: court, hospital, identification, the scene, an interview or another place.".into());
+    }
+    if input.returned_at.is_some_and(|r| r < input.left_at) {
+        return Err("The person cannot come back before they left.".into());
+    }
+    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM custody_records WHERE id = ?")
+        .bind(custody_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    if exists.is_none() {
+        return Err("There is no such custody record.".into());
+    }
+    let id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO custody_absences (id, custody_id, left_at, returned_at, reason, place, escorted_by, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(&id)
+        .bind(custody_id)
+        .bind(input.left_at)
+        .bind(input.returned_at)
+        .bind(&input.reason)
+        .bind(blank(&input.place))
+        .bind(blank(&input.escorted_by))
+        .bind(blank(&input.note))
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query_as("SELECT id, custody_id, left_at, returned_at, reason, place, escorted_by, note FROM custody_absences WHERE id = ?").bind(&id).fetch_one(pool).await.map_err(|e| e.to_string())
+}
+
+/// The person is back in the cells.
+pub async fn end_absence(
+    pool: &SqlitePool,
+    absence_id: &str,
+    returned_at: i64,
+) -> Result<Absence, String> {
+    let left: Option<i64> = sqlx::query_scalar("SELECT left_at FROM custody_absences WHERE id = ?")
+        .bind(absence_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(left) = left else {
+        return Err("There is no such record of leaving the cells.".into());
+    };
+    if returned_at < left {
+        return Err("The person cannot come back before they left.".into());
+    }
+    sqlx::query("UPDATE custody_absences SET returned_at = ? WHERE id = ? AND returned_at IS NULL")
+        .bind(returned_at)
+        .bind(absence_id)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query_as("SELECT id, custody_id, left_at, returned_at, reason, place, escorted_by, note FROM custody_absences WHERE id = ?").bind(absence_id).fetch_one(pool).await.map_err(|e| e.to_string())
+}
+
 pub async fn list_records(
     pool: &SqlitePool,
     query: &str,
@@ -233,7 +471,7 @@ pub async fn list_records(
     if trimmed.is_empty() {
         return sqlx::query_as::<_, CustodyRecord>(
             "SELECT
-                cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+                cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
                 cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
                 cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
                 p.first_name AS person_first_name,
@@ -252,7 +490,7 @@ pub async fn list_records(
     let like = format!("%{trimmed}%");
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -274,7 +512,7 @@ pub async fn list_records(
 pub async fn list_all(pool: &SqlitePool) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -307,7 +545,7 @@ pub struct CustodyAlert {
 pub async fn list_alerts(pool: &SqlitePool) -> Result<Vec<CustodyAlert>, sqlx::Error> {
     let records = sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -359,7 +597,7 @@ pub async fn list_for_person(
 ) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -383,7 +621,7 @@ pub async fn list_for_case(
 ) -> Result<Vec<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -404,7 +642,7 @@ pub async fn list_for_case(
 pub async fn get_record(pool: &SqlitePool, id: &str) -> Result<Option<CustodyRecord>, sqlx::Error> {
     sqlx::query_as::<_, CustodyRecord>(
         "SELECT
-            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.location,
+            cr.id, cr.person_id, cr.incident_id, cr.case_id, cr.arrested_at, cr.arrived_at, cr.admitted_at, cr.location,
             cr.cross_jurisdiction_transfer, cr.transferred_at, cr.status, cr.released_at,
             cr.notes, cr.legal_access, cr.legal_name, cr.legal_requested_at, cr.legal_note, cr.created_at,
             p.first_name AS person_first_name,
@@ -448,6 +686,8 @@ pub async fn seed_if_empty(pool: &SqlitePool, vault_root: &Path) -> Result<(), s
             incident_id: None,
             case_id: None,
             arrested_at: now - 40 * 60 * 60 * 1000, // 40h ago — nearing the 48h mark
+            arrived_at: None,
+            admitted_at: None,
             location: Some("Central Police Station".to_string()),
             cross_jurisdiction_transfer: false,
             transferred_at: None,
@@ -475,6 +715,8 @@ mod legal_access_tests {
             incident_id: None,
             case_id: None,
             arrested_at: 0,
+            arrived_at: None,
+            admitted_at: None,
             location: None,
             cross_jurisdiction_transfer: false,
             transferred_at: None,
@@ -516,6 +758,8 @@ mod release_integrity_tests {
             incident_id: None,
             case_id: None,
             arrested_at: 1_000,
+            arrived_at: None,
+            admitted_at: None,
             location: Some("Cell 1".into()),
             cross_jurisdiction_transfer: false,
             transferred_at: None,
@@ -562,6 +806,7 @@ mod release_integrity_tests {
                 notes: Some("corrected spelling".into()),
                 ..input("released_no_charge", None)
             },
+            None,
         )
         .await
         .unwrap();
@@ -575,6 +820,7 @@ mod release_integrity_tests {
             &vault,
             &rec.id,
             input("released_no_charge", Some(5_000)),
+            None,
         )
         .await
         .unwrap();
@@ -587,6 +833,7 @@ mod release_integrity_tests {
                 notes: Some("x".into()),
                 ..input("released_no_charge", None)
             },
+            None,
         )
         .await
         .unwrap();
@@ -603,9 +850,15 @@ mod release_integrity_tests {
             .await
             .unwrap();
         assert_eq!(rec.released_at, None);
-        let out = update_record(&pool, &vault, &rec.id, input("released_no_charge", None))
-            .await
-            .unwrap();
+        let out = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            input("released_no_charge", None),
+            None,
+        )
+        .await
+        .unwrap();
         assert!(out.released_at.is_some());
         pool.close().await;
     }
@@ -622,7 +875,8 @@ mod release_integrity_tests {
             &pool,
             &vault,
             &rec.id,
-            input("released_on_bond", Some(2_000))
+            input("released_on_bond", Some(2_000)),
+            None
         )
         .await
         .is_err());
@@ -667,6 +921,7 @@ mod release_integrity_tests {
                 notes: Some("n".into()),
                 ..input("released_on_bond", None)
             },
+            None,
         )
         .await
         .unwrap();
@@ -675,6 +930,164 @@ mod release_integrity_tests {
             ("released_on_bond", Some(3_000))
         );
         assert_eq!(bond.custody_id.as_deref(), Some(rec.id.as_str()));
+        pool.close().await;
+    }
+
+    /// The form carries times to the minute: saving an unrelated edit must not move the arrest by the seconds the
+    /// form dropped, because the arrest starts the legal limit. A real change is a correction and is kept.
+    #[tokio::test]
+    async fn re_saving_never_moves_the_arrest_and_a_real_change_is_kept() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        let exact = 1_700_000_000_000 + 37_123; // 37 seconds past the minute
+        let rec = create_record(
+            &pool,
+            &vault,
+            CreateCustodyRecordInput {
+                arrested_at: exact,
+                ..input("in_custody", None)
+            },
+        )
+        .await
+        .unwrap();
+        // The form sends the same minute back, seconds dropped.
+        let minute = exact - exact % 60_000;
+        let saved = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                arrested_at: minute,
+                notes: Some("n".into()),
+                ..input("in_custody", None)
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            saved.arrested_at, exact,
+            "the recorded arrest stays exactly as written"
+        );
+        assert!(
+            list_corrections(&pool, &rec.id).await.unwrap().is_empty(),
+            "no change, no correction"
+        );
+        // An officer who really changes it leaves a trace of what it was.
+        let moved = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                arrested_at: exact - 3 * 3_600_000,
+                ..input("in_custody", None)
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(moved.arrested_at, exact - 3 * 3_600_000);
+        let corrections = list_corrections(&pool, &rec.id).await.unwrap();
+        assert_eq!(corrections.len(), 1);
+        assert_eq!(
+            (
+                corrections[0].field.as_str(),
+                corrections[0].old_value,
+                corrections[0].new_value
+            ),
+            ("arrested_at", Some(exact), Some(exact - 3 * 3_600_000))
+        );
+        // The corrections are never edited.
+        assert!(
+            sqlx::query("UPDATE custody_time_corrections SET new_value = 0")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+        pool.close().await;
+    }
+
+    /// Arrival and admission are their own times; entering them for the first time corrects nothing.
+    #[tokio::test]
+    async fn arrival_and_admission_are_separate_from_the_arrest() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        let rec = create_record(
+            &pool,
+            &vault,
+            CreateCustodyRecordInput {
+                arrested_at: 1_000_000,
+                ..input("in_custody", None)
+            },
+        )
+        .await
+        .unwrap();
+        let later = update_record(
+            &pool,
+            &vault,
+            &rec.id,
+            CreateCustodyRecordInput {
+                arrested_at: 1_000_000,
+                arrived_at: Some(1_000_000 + 3_600_000),
+                admitted_at: Some(1_000_000 + 4_000_000),
+                ..input("in_custody", None)
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(later.arrested_at, 1_000_000);
+        assert_eq!(later.arrived_at, Some(1_000_000 + 3_600_000));
+        assert_eq!(later.admitted_at, Some(1_000_000 + 4_000_000));
+        assert!(list_corrections(&pool, &rec.id).await.unwrap().is_empty());
+        pool.close().await;
+    }
+
+    /// A person taken to court or hospital is still in custody, and the limit does not pause.
+    #[tokio::test]
+    async fn an_absence_does_not_release_or_stop_the_clock() {
+        let (pool, dir) = setup().await;
+        let vault = dir.join("vault");
+        let rec = create_record(&pool, &vault, input("in_custody", None))
+            .await
+            .unwrap();
+        let out = add_absence(
+            &pool,
+            &rec.id,
+            AbsenceInput {
+                left_at: 10_000,
+                returned_at: None,
+                reason: "hospital".into(),
+                place: Some("Jinja Hospital".into()),
+                escorted_by: None,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(add_absence(
+            &pool,
+            &rec.id,
+            AbsenceInput {
+                left_at: 1,
+                returned_at: None,
+                reason: "holiday".into(),
+                place: None,
+                escorted_by: None,
+                note: None
+            }
+        )
+        .await
+        .is_err());
+        assert!(
+            end_absence(&pool, &out.id, 5_000).await.is_err(),
+            "cannot be back before leaving"
+        );
+        let back = end_absence(&pool, &out.id, 20_000).await.unwrap();
+        assert_eq!(back.returned_at, Some(20_000));
+        let unchanged = get_record(&pool, &rec.id).await.unwrap().unwrap();
+        assert_eq!(unchanged.status, "in_custody");
+        assert_eq!(unchanged.arrested_at, rec.arrested_at);
         pool.close().await;
     }
 }

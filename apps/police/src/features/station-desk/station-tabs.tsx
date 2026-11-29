@@ -1,8 +1,8 @@
 import * as m from '@/paraglide/messages'
 import { PlaceTabs } from '@/components/place-tabs'
-import { useInstallation } from '@/features/session'
+import { useInstallation, useMe } from '@/features/session'
 
-export type StationTab = 'officers' | 'roster' | 'armory' | 'impounded' | 'statistics' | 'exchange'
+export type StationTab = 'supervision' | 'officers' | 'roster' | 'armory' | 'impounded' | 'statistics' | 'exchange'
 
 /** Whether this installation is a station. A Command shares some of these pages (Officers) but has its own sidebar and no station tabs. */
 function useIsStation() {
@@ -17,16 +17,18 @@ export function useStationTitle(own: string) {
 /** The station's own business: its officers, roster, stores, figures and the line to the DPP. One place, six tabs. */
 export function StationTabs({ active }: { active: StationTab }) {
   const station = useIsStation()
+  const commands = useMe().data?.inCharge === true
   if (!station) return null
   return (
     <PlaceTabs
       label={m["nav_sections.station"]()}
       active={active}
       tabs={[
+        ...(commands ? [{ id: 'supervision' as const, to: '/station/supervision', label: m["station.supervision"]() }] : []),
         { id: 'officers', to: '/station/officers', label: m["common.officers"]() },
         { id: 'roster', to: '/roster', label: m["nav.duty_roster"]() },
         { id: 'armory', to: '/stores/armory', label: m["nav.armory"]() },
-        { id: 'impounded', to: '/stores/impounded', label: m["nav.impounded_assets"]() },
+        { id: 'impounded', to: '/stores/impounded', label: m["nav.property"]() },
         { id: 'statistics', to: '/reports', label: m["nav.statistics"]() },
         { id: 'exchange', to: '/exchange', label: m["nav.exchange"]() },
       ]}

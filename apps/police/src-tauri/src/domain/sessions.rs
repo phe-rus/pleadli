@@ -20,11 +20,19 @@ pub struct Actor {
     pub rank: Option<String>,
     pub badge_number: Option<String>,
     pub role: String,
+    /// Whether the station has appointed this officer to command it. Separate from `role`: administering the
+    /// installation is technical and carries no authority over cases.
+    pub in_charge: bool,
 }
 
 impl Actor {
     pub fn is_admin(&self) -> bool {
         self.role == "admin"
+    }
+
+    /// Command of the station: the Officer in Charge, or whoever the station records as acting for them.
+    pub fn commands(&self) -> bool {
+        self.in_charge
     }
 }
 
@@ -90,7 +98,7 @@ pub async fn resolve(pool: &SqlitePool, token: &str) -> Result<Option<Actor>, sq
     }
 
     sqlx::query_as::<_, Actor>(
-        "SELECT o.id AS officer_id, o.name, o.rank, o.badge_number, o.role
+        "SELECT o.id AS officer_id, o.name, o.rank, o.badge_number, o.role, o.in_charge
            FROM app_sessions s JOIN officers o ON o.id = s.officer_id WHERE s.id = ?",
     )
     .bind(&session_id)
@@ -116,4 +124,30 @@ pub async fn end_all_for(pool: &SqlitePool, officer_id: &str) -> Result<(), sqlx
         .execute(pool)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod authority_tests {
+    use super::*;
+
+    fn actor(role: &str, in_charge: bool) -> Actor {
+        Actor {
+            officer_id: "o".into(),
+            name: "n".into(),
+            rank: None,
+            badge_number: None,
+            role: role.into(),
+            in_charge,
+        }
+    }
+
+    /// Running the installation and commanding the station are different things.
+    #[test]
+    fn an_administrator_does_not_command_the_station_and_the_officer_in_charge_need_not_administer()
+    {
+        assert!(!actor("admin", false).commands());
+        assert!(actor("admin", false).is_admin());
+        assert!(actor("officer", true).commands());
+        assert!(!actor("officer", true).is_admin());
+    }
 }

@@ -491,13 +491,14 @@ pub fn apply_access(mut case: Case, hidden: &[String]) -> Case {
     case
 }
 
-/** The restricted cases this officer may not see: administrators see all, and so do the officer who
- * restricted a case and anyone on its access list. Lists of papers leave out whatever belongs to these. */
+/** The restricted cases this officer may not see: the officer commanding the station sees all, and so do the officer who
+ * restricted a case and anyone on its access list. A technical administrator does not: running the installation
+ * is not a reason to read a restricted investigation. Lists of papers leave out whatever belongs to these. */
 pub async fn hidden_case_ids(
     pool: &SqlitePool,
     actor: &super::sessions::Actor,
 ) -> Result<Vec<String>, sqlx::Error> {
-    if actor.role == "admin" {
+    if actor.commands() {
         return Ok(vec![]);
     }
     sqlx::query_scalar(
@@ -740,13 +741,13 @@ pub async fn handlers(pool: &SqlitePool) -> Result<Vec<CaseHandler>, sqlx::Error
     .await
 }
 
-/// Who may change the handler: anyone when nobody has the case, otherwise the officer handling it or an administrator.
+/// Who may change the handler: anyone when nobody has the case, otherwise the officer handling it or the officer commanding the station.
 pub async fn may_assign(
     pool: &SqlitePool,
     case_id: &str,
     actor: &super::sessions::Actor,
 ) -> Result<bool, sqlx::Error> {
-    Ok(actor.role == "admin"
+    Ok(actor.commands()
         || match handler_of(pool, case_id).await? {
             None => true,
             Some(h) => h.officer_id == actor.officer_id,
