@@ -14,7 +14,7 @@ import { ApiError } from '@/lib/api'
 import { t } from '@pleadli/ui/goey-toaster'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import * as z from 'zod'
 import type { FileSummary } from '@/features/prosecution-files'
 import type { IncomingSummary } from './schema'
@@ -71,8 +71,8 @@ function ReceiveFile({ file }: { file: FileSummary }) {
     queryFn: async () => z.string().nullable().parse(await api('GET', '/api/registry/next-number')),
     enabled: needsNumber,
   })
-  const [number, setNumber] = useState('')
-  useEffect(() => setNumber(suggestion ?? ''), [suggestion, file.id])
+  const [entered, setNumber] = useState<string | null>(null)
+  const number = entered ?? suggestion ?? ''
   const receive = useMutation({
     mutationFn: () => api('POST', `/api/prosecution-files/${encodeURIComponent(file.id)}/receive`, { body: { odppNumber: needsNumber ? number : null } }),
     onSuccess: async () => {
@@ -87,7 +87,7 @@ function ReceiveFile({ file }: { file: FileSummary }) {
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        receive.mutate()
+        if (!receive.isPending) receive.mutate()
       }}
     >
       {needsNumber && (
@@ -203,7 +203,7 @@ export function InboxPreview({ item }: { item: Item }) {
       )}
 
       {f ? (
-        !f.odppRegistrationNumber || !f.assignedTo ? (
+        f.stage === 'receive' ? (
           <ReceiveFile file={f} />
         ) : (
           <Link to="/files/$fileId" params={{ fileId: f.id }} className="rounded-[10px] bg-primary px-4 py-2.5 text-center font-semibold text-primary-foreground no-underline">

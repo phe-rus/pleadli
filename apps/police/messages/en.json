@@ -2599,6 +2599,8 @@
     "status_declined": "Declined",
     "status_revoked": "Ended",
     "send_title": "Send a referral",
+    "choose_office": "Choose the receiving DPP office",
+    "package_saved": "Package saved. Carry it to the selected office.",
     "send_hint": "Save the file and carry it to the office, or send it by postbox.",
     "send_blocked": "No office has confirmed this station yet, so nothing can be sent.",
     "send_ended": "{office} has ended its connection with this station, so nothing can be sent to it. Ask the office to invite this station again.",

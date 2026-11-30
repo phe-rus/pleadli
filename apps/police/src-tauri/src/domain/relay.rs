@@ -440,10 +440,15 @@ impl Relay {
     /// Seals a referral for the confirmed office and queues it. Nothing is
     /// claimed as sent until the relay has it, and a failure stays visible.
     pub async fn send_referral(&self, referral_id: &str) -> Result<String, DomainError> {
+        self.send_referral_to(referral_id, None).await
+    }
+
+    pub async fn send_referral_to(&self, referral_id: &str, selected: Option<&str>) -> Result<String, DomainError> {
         if self.orchestra.relay_access().await.is_none() {
             return Err(DomainError::Invalid(NO_LICENCE.into()));
         }
-        let connection: Option<(String, Option<String>)> = sqlx::query_as("SELECT id, office_address FROM dpp_connections WHERE status = 'trusted' ORDER BY trusted_at DESC LIMIT 1").fetch_optional(&self.pool).await?;
+        let connection_id = exchange::select_referral_connection(&self.pool, selected).await?;
+        let connection: Option<(String, Option<String>)> = sqlx::query_as("SELECT id, office_address FROM dpp_connections WHERE id = ? AND status = 'trusted'").bind(&connection_id).fetch_optional(&self.pool).await?;
         let Some((connection_id, Some(to))) = connection else {
             // The newest connection was ended by the office: say so, with its reason, instead of asking to pair again blindly.
             let ended: Option<(String, Option<String>)> = sqlx::query_as("SELECT office_name, reason FROM dpp_connections WHERE status = 'revoked' ORDER BY created_at DESC LIMIT 1").fetch_optional(&self.pool).await?;

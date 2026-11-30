@@ -25,7 +25,7 @@ const post = (path: string, body: unknown = {}) => api(path, { method: 'POST', b
 export const getRelay = (): Promise<RelayStatus> => api('/relay')
 export const checkRelay = (): Promise<RelayStatus> => post('/relay/check')
 export const retryRelay = (id?: string): Promise<RelayStatus> => post('/relay/retry', { id: id ?? null })
-export const sendByPostbox = (referralId: string): Promise<{ packageId: string }> => post(`/relay/referrals/${encodeURIComponent(referralId)}/send`)
+export const sendByPostbox = (referralId: string, connectionId?: string): Promise<{ packageId: string }> => post(`/relay/referrals/${encodeURIComponent(referralId)}/send`, { connectionId })
 export const answerInvitation = (id: string, officerInCharge: string): Promise<RelayStatus> => post(`/relay/invitations/${encodeURIComponent(id)}/answer`, { officerInCharge })
 export const declineInvitation = (id: string, reason: string): Promise<RelayStatus> => post(`/relay/invitations/${encodeURIComponent(id)}/decline`, { reason })
 export const reopenReceived = (id: string): Promise<RelayStatus> => post(`/relay/inbox/${encodeURIComponent(id)}/reopen`)

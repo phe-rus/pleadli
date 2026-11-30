@@ -804,15 +804,23 @@ pub async fn export_referral(
     referral_id: &str,
     route: &str,
 ) -> Result<(Vec<u8>, String), DomainError> {
-    let connection: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM dpp_connections WHERE status = 'trusted' ORDER BY trusted_at DESC LIMIT 1",
-    )
-    .fetch_optional(pool)
-    .await?;
-    let connection_id = connection.ok_or_else(|| {
-        bad("No DPP office has confirmed this station yet. Connect to an office first.")
-    })?;
+    let connection_id = select_referral_connection(pool, None).await?;
     export_referral_to(pool, vault_root, referral_id, route, &connection_id).await
+}
+
+pub async fn select_referral_connection(pool: &SqlitePool, selected: Option<&str>) -> Result<String, DomainError> {
+    if let Some(id) = selected {
+        let trusted: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM dpp_connections WHERE id = ? AND status = 'trusted')")
+            .bind(id).fetch_one(pool).await?;
+        if trusted { return Ok(id.to_string()); }
+        return Err(bad("The selected DPP office is not trusted."));
+    }
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM dpp_connections WHERE status = 'trusted' LIMIT 2").fetch_all(pool).await?;
+    match ids.as_slice() {
+        [id] => Ok(id.clone()),
+        [] => Err(bad("No DPP office has confirmed this station yet. Connect to an office first.")),
+        _ => Err(bad("Choose the receiving DPP office before sending this referral.")),
+    }
 }
 
 /// Seal for the exact connection selected by the carrier, never a second latest-office lookup.

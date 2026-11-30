@@ -1,4 +1,5 @@
 import * as m from '@/paraglide/messages'
+import { ReferralDispatch } from './referral-dispatch'
 import { useEnclosures } from '@/features/paper/use-enclosures'
 import { RecordPaper } from '@/features/paper/record-paper'
 import { format } from '@/lib/date'
@@ -15,6 +16,8 @@ const destinationWithKind = (r: Referral) => (r.destinationName ? `${r.destinati
 export function ReferralPaper({ referral }: { referral: Referral }) {
   const { lines: enclosed } = useEnclosures(referral.caseId, { withCharges: true })
   return (
+    <>
+      {referral.destinationType === 'dpp' && <ReferralDispatch key={referral.id} referral={referral} />}
     <RecordPaper
       entityType="referral"
       entityId={referral.id}
@@ -51,6 +54,7 @@ export function ReferralPaper({ referral }: { referral: Referral }) {
         <SignatureLine name={referral.officerName} caption={m["referrals.referring_officer"]()} />
       </section>
     </RecordPaper>
+    </>
   )
 }
 

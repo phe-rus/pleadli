@@ -89,12 +89,17 @@ async fn decline(
     Ok(Json(r.status().await))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SendReferralInput { connection_id: Option<String> }
+
 /// A referral of a case this officer may not open is refused, as for the file route.
 async fn send_referral(
     State(state): State<AppState>,
     Extension(actor): Extension<Actor>,
     Extension(r): Shared,
     Path(id): Path<String>,
+    Json(input): Json<SendReferralInput>,
 ) -> Result<Json<Value>, ApiError> {
     let case_id: Option<String> = sqlx::query_scalar("SELECT case_id FROM referrals WHERE id = ?")
         .bind(&id)
@@ -112,7 +117,7 @@ async fn send_referral(
             ));
         }
     }
-    let package_id = r.send_referral(&id).await.map_err(domain_error)?;
+    let package_id = r.send_referral_to(&id, input.connection_id.as_deref()).await.map_err(domain_error)?;
     let _ = r.sync().await;
     Ok(Json(json!({ "packageId": package_id })))
 }

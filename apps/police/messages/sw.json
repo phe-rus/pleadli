@@ -2599,6 +2599,8 @@
     "status_declined": "Imekataliwa",
     "status_revoked": "Imeisha",
     "send_title": "Tuma rufaa",
+    "choose_office": "Chagua ofisi ya DPP inayopokea",
+    "package_saved": "Kifurushi kimehifadhiwa. Kipeleke kwa ofisi iliyochaguliwa.",
     "send_hint": "Hifadhi faili na uibebe hadi ofisini, au itume kwa sanduku la posta.",
     "send_blocked": "Hakuna ofisi iliyothibitisha kituo hiki bado, kwa hivyo hakuna kinachoweza kutumwa.",
     "send_ended": "{office} imesitisha muunganisho wake na kituo hiki, kwa hivyo hakuna kinachoweza kutumwa kwake. Iombe ofisi ikualike kituo hiki tena.",

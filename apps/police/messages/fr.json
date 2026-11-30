@@ -2599,6 +2599,8 @@
     "status_declined": "Refusé",
     "status_revoked": "Terminé",
     "send_title": "Envoyer une transmission",
+    "choose_office": "Choisir le parquet destinataire",
+    "package_saved": "Dossier enregistré. Remettez-le au parquet choisi.",
     "send_hint": "Enregistrez le fichier et portez-le au bureau, ou envoyez-le par boîte aux lettres.",
     "send_blocked": "Aucun bureau n'a encore confirmé ce poste, rien ne peut donc être envoyé.",
     "send_ended": "{office} a mis fin à sa connexion avec ce poste, rien ne peut donc lui être envoyé. Demandez au bureau d'inviter de nouveau ce poste.",

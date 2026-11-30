@@ -1,3 +1,4 @@
+import { useCapabilities } from '@/features/capabilities'
 import { ChoiceSelect } from '@/components/choice-select'
 import { formatDate } from '@/lib/dates'
 import { referenceLabel } from '@/lib/jurisdiction'
@@ -9,7 +10,7 @@ import { Input } from '@pleadli/ui/input'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Textarea } from '@pleadli/ui/textarea'
 import { CountedTabs, RecordHeader } from '@pleadli/shell'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { acceptIncoming, rejectIncoming } from './data'
@@ -29,6 +30,8 @@ function size(bytes: number) {
 export function IncomingReview({ id }: { id: string }) {
   const { data: p } = useIncomingDetail(id)
   const navigate = useNavigate()
+  const caps = useCapabilities()
+  const qc = useQueryClient()
   const { payload } = p
   const decided = p.status !== 'received'
   const [title, setTitle] = useState('')
@@ -42,7 +45,8 @@ export function IncomingReview({ id }: { id: string }) {
 
   const accept = useMutation({
     mutationFn: () => acceptIncoming(id, { title, odppRegistrationNumber: registration, personMatches: matches }),
-    onSuccess: (r) => {
+    onSuccess: async (r) => {
+      await qc.invalidateQueries()
       t.success(r.attachmentsFailed > 0 ? m["interchange.review.opened_failed"]({ count: r.attachmentsFailed }) : m["interchange.review.opened"]())
       void navigate({ to: '/files/$fileId', params: { fileId: r.fileId } })
     },
@@ -50,7 +54,8 @@ export function IncomingReview({ id }: { id: string }) {
   })
   const reject = useMutation({
     mutationFn: () => rejectIncoming(id, reason),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await qc.invalidateQueries()
       t.success(m["interchange.review.rejected_toast"]())
       void navigate({ to: '/incoming' })
     },
@@ -76,7 +81,7 @@ export function IncomingReview({ id }: { id: string }) {
                   <strong>{person.lastName}, {person.firstName}</strong>
                   {person.nationalId && <span className="text-muted-foreground">{m["interchange.review.nin"]({ nin: person.nationalId })}</span>}
                 </div>
-                {match && !decided && (
+                {match && !decided && caps.registerFiles && (
                   <label className="flex flex-wrap items-center gap-2">
                     <Tag tone="open">{m["interchange.review.already_here"]()}</Tag>
                     <span>{m["interchange.review.same_nin"]({ name: match.existingName })}</span>
@@ -203,7 +208,8 @@ export function IncomingReview({ id }: { id: string }) {
       )}
 
 
-      {!decided && (
+      {!decided && !caps.registerFiles && <p className="text-muted-foreground">{m['inbox.registry_only']()}</p>}
+      {!decided && caps.registerFiles && (
         <section className="page-section rounded-lg border bg-card p-4">
           <h2>{m["interchange.review.decide"]()}</h2>
           <p>{(payload.resubmissionOf ? m["interchange.review.creates_material"] : m["interchange.review.creates_file"])({ people: payload.people.length, statements: payload.statements.length, exhibits: payload.exhibits.length, charges: payload.charges.length, files: p.files.length })}</p>
@@ -216,14 +222,14 @@ export function IncomingReview({ id }: { id: string }) {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={accept.isPending || p.connectionState !== 'trusted' || (Boolean(payload.resubmissionOf) && p.resubmissionTarget?.status !== 'returned_for_investigation')} onClick={() => accept.mutate()}>
+            <Button disabled={accept.isPending || reject.isPending || p.connectionState !== 'trusted' || (Boolean(payload.resubmissionOf) && p.resubmissionTarget?.status !== 'returned_for_investigation')} onClick={() => accept.mutate()}>
               {m["interchange.review.accept"]()}
             </Button>
           </div>
           <div className="flex flex-col gap-2 border-t pt-4">
             <strong>{m["interchange.review.or_reject"]()}</strong>
             <Textarea aria-label={m["interchange.review.reject_reason"]()} placeholder={m["interchange.review.reject_placeholder"]()} value={reason} onChange={(e) => setReason(e.target.value)} />
-            <Button variant="outline" className="w-fit" disabled={reject.isPending || !reason.trim()} onClick={() => reject.mutate()}>{m["interchange.review.reject"]()}</Button>
+            <Button variant="outline" className="w-fit" disabled={accept.isPending || reject.isPending || !reason.trim()} onClick={() => reject.mutate()}>{m["interchange.review.reject"]()}</Button>
           </div>
         </section>
       )}

@@ -140,9 +140,11 @@ pub async fn list_incoming(State(state): State<AppState>) -> Result<Json<Vec<Inc
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RouteInput {
     #[serde(default)]
     route: String,
+    connection_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -209,9 +211,8 @@ pub async fn export_referral(
     } else {
         "file"
     };
-    let (bytes, name) = exchange::export_referral(&state.pool, &state.vault_root, &id, route)
-        .await
-        .map_err(domain_error)?;
+    let connection = exchange::select_referral_connection(&state.pool, input.connection_id.as_deref()).await.map_err(domain_error)?;
+    let (bytes, name) = exchange::export_referral_to(&state.pool, &state.vault_root, &id, route, &connection).await.map_err(domain_error)?;
     Ok(Json(Sealed {
         file: B64.encode(bytes),
         name,

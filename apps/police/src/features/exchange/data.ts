@@ -14,7 +14,7 @@ export const listConnections = (): Promise<Connection[]> => api('/exchange/conne
 export const listIncoming = (): Promise<Incoming[]> => api('/exchange/incoming')
 export const acceptInvite = (file: string, officerInCharge: string): Promise<{ connection: Connection } & Sealed> => post('/exchange/accept-invite', { file, officerInCharge })
 export const importPackage = (file: string): Promise<{ kind: string; message: string }> => post('/exchange/import', { file })
-export const exportReferral = (id: string, route: 'file' | 'postbox'): Promise<Sealed> => post(`/exchange/referrals/${encodeURIComponent(id)}/export`, { route })
+export const exportReferral = (id: string, route: 'file' | 'postbox', connectionId?: string): Promise<Sealed> => post(`/exchange/referrals/${encodeURIComponent(id)}/export`, { route, connectionId })
 
 const toBase64 = (bytes: Uint8Array) => {
   let s = ''

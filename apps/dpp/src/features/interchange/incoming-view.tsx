@@ -133,11 +133,11 @@ export function IncomingView() {
   ]
   const caps = useCapabilities()
   const q = query.trim().toLowerCase()
-  const visible = items.filter((i) => (tab === 'all' || i.tab === tab) && (!q || `${i.title} ${i.sub}`.toLowerCase().includes(q)))
+  const visible = items.filter((i) => (tab === 'all' || i.tab === tab) && (!q || `${i.title} ${i.sub} ${i.from} ${i.ref} ${i.accused} ${i.offence}`.toLowerCase().includes(q)))
   const today = visible.filter((i) => i.urgent)
   const rest = visible.filter((i) => !i.urgent).sort((a, b) => a.at - b.at)
   const counts: Record<InboxTab, number> = { all: items.length, police: items.filter((i) => i.tab === 'police').length, returned: items.filter((i) => i.tab === 'returned').length, court: items.filter((i) => i.tab === 'court').length, complaint: items.filter((i) => i.tab === 'complaint').length }
-  const selected = items.find((i) => i.key === picked) ?? today[0] ?? rest[0] ?? null
+  const selected = visible.find((i) => i.key === picked) ?? today[0] ?? rest[0] ?? null
 
 
   return (
@@ -220,7 +220,7 @@ export function IncomingView() {
             </div>
           )}
         </section>
-        {selected && <InboxPreview item={selected} />}
+        {selected && <InboxPreview key={selected.key} item={selected} />}
       </div>
 
       {/* Only when there is something to send: an empty outbox says nothing. */}
