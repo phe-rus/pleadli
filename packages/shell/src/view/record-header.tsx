@@ -34,7 +34,7 @@ function Row({ fact, copyLabel, copiedLabel }: { fact: RecordFact; copyLabel: st
         {fact.copy && (
           <button
             type="button"
-            className="cursor-pointer rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary"
+            className="shrink-0 cursor-pointer whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary"
             onClick={() => {
               const text = fact.copy ?? ''
               void navigator.clipboard
@@ -64,7 +64,7 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {crumb && <nav aria-label="breadcrumb" className="text-[0.8125rem] text-muted-foreground">{crumb}</nav>}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="m-0 tracking-tight">{title}</h1>
+          <h1 className="m-0 min-w-0 wrap-anywhere tracking-tight">{title}</h1>
           {tag}
         </div>
         {subtitle && <p className="m-0 text-muted-foreground">{subtitle}</p>}
@@ -80,7 +80,7 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
           </div>
         )}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   )
 }

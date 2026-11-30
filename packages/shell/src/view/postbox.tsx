@@ -79,8 +79,8 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
         <p className="text-xs text-muted-foreground">{labels.intro}</p>
       </header>
       {header}
-      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4">
-        <div role="tablist" aria-label={labels.title} className="flex gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-4">
+        <div role="tablist" aria-label={labels.title} className="flex shrink-0 gap-5">
           {boxes.map((b) => {
             const n = unread(b.id)
             const active = box === b.id
@@ -102,8 +102,8 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
             )
           })}
         </div>
-        <div className="flex items-center gap-3">
-          <p className="hidden text-xs text-muted-foreground lg:block">{labels.status}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-3 py-1">
+          <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground lg:block" title={labels.status}>{labels.status}</p>
           {actions}
         </div>
       </div>

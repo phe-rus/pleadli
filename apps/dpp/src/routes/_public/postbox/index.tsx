@@ -57,9 +57,15 @@ function RouteComponent() {
         body: (
           <div className="flex flex-col gap-3">
             <p>{m['postbox.referral_body']({ station: i.stationName ?? '' })}</p>
-            <Link to="/incoming" className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
-              {m['postbox.open_incoming']()}
-            </Link>
+            {i.prosecutionFileId ? (
+              <Link to="/files/$fileId" params={{ fileId: i.prosecutionFileId }} className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
+                {m['interchange.open_file']()}
+              </Link>
+            ) : (
+              <Link to="/incoming" className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
+                {m['postbox.open_incoming']()}
+              </Link>
+            )}
           </div>
         ),
         state: i.resubmission ? m['postbox.resubmission']() : undefined,
@@ -112,7 +118,7 @@ function RouteComponent() {
   return (
     <PostboxView
       header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />}
-      labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }}
+      labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.name ?? relay.address ?? '' }) : (relay.whyNot ?? labels.status) }}
       messages={all.map((message) => message.box === 'inbox' ? { ...message, unread: !reading.readIds.has(message.id) } : message)}
       onRead={reading.markRead}
       actions={

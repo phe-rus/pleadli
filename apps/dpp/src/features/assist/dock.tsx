@@ -17,6 +17,7 @@ import { assistContext } from './context'
 import { useAssistSettings } from './queries'
 import { documentOptions } from '@/features/documents/queries'
 import { useQuery } from '@tanstack/react-query'
+import { useCapabilities } from '@/features/capabilities'
 
 // ---------------------------------------------------------------- where the prosecutor is
 
@@ -236,6 +237,8 @@ export function AssistHeader() {
 export function AssistSidePanel() {
   const { fileId, place } = usePlace()
   const { data: settings } = useAssistSettings()
+  const caps = useCapabilities()
+  if (!caps.reviewFiles) return <p className="p-3 text-muted-foreground">{m["assist.review_access_required"]()}</p>
   return (
     <div className="flex h-full flex-col gap-3 p-3">
       {settings?.ready && (

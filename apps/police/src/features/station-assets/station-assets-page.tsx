@@ -98,7 +98,7 @@ export function StationAssetsPage({ category }: { category: Category }) {
     <article className="page">
       <header className="page-header">
         <div>
-          <h1>{m["nav_sections.station"]()}</h1>
+          <h1>{category === 'armory' ? m["nav.armory"]() : m["nav.property"]()}</h1>
           <p>{m["stores.in_store_count"]({ count: inStore, total: assets.length })}</p>
         </div>
         <div className="page-actions">

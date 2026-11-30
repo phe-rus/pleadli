@@ -279,9 +279,9 @@ pub async fn receive(
                 "Choose the instrument the person arrived under.",
             ));
         }
-        if input.decision == "accept" && !input.instrument.authenticated {
+        if !input.instrument.authenticated {
             return Err(DomainError::rejected(
-                "The instrument has not been authenticated. Verify the seal or signature, or accept with the document pending.",
+                "Verify the admission instrument and the person's identity before admission. Pending paperwork does not replace custody authority.",
             ));
         }
         if let Some(cash) = &input.cash {

@@ -616,6 +616,41 @@ fn reception_body(property: Value) -> Value {
 }
 
 #[tokio::test]
+async fn reception_requires_authenticated_authority_for_every_acceptance_path() {
+    let h = harness().await;
+    let oic = bootstrap(&h).await;
+    let records = account(&h, &oic, "REC-AUTH", "records").await;
+    for decision in ["accept", "accept_pending", "accept_rectify"] {
+        let mut body = reception_body(json!([]));
+        body["decision"] = json!(decision);
+        body["instrument"]["authenticated"] = json!(false);
+        body["instrument"]["verificationNote"] = json!("Document absent; seek the court instrument.");
+        body["pendingDocumentType"] = json!("commitment");
+        let (status, result) = send(
+            &h.router,
+            Call::new(Method::POST, "/api/prisons/receptions")
+                .token(&records)
+                .body(body),
+        ).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{decision}: {result}");
+    }
+    let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners")
+        .fetch_one(&h.node.pool).await.unwrap();
+    assert_eq!(held, 0, "No acceptance path may create custody without authenticated authority");
+
+    let mut body = reception_body(json!([]));
+    body["decision"] = json!("accept_pending");
+    body["pendingDocumentType"] = json!("medical_report");
+    let (status, result) = send(
+        &h.router,
+        Call::new(Method::POST, "/api/prisons/receptions")
+            .token(&records)
+            .body(body),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "Authenticated admission can retain supplementary paperwork: {result}");
+}
+
+#[tokio::test]
 async fn discharge_is_authorised_by_one_officer_and_carried_out_at_the_gate_by_another() {
     let h = harness().await;
     let admin = bootstrap(&h).await;

@@ -103,7 +103,7 @@ function problemsFor(d: ReceptionDraft): string[] {
     return problems
   }
   if (!d.instrumentKind) problems.push(m.reception_choose_the_instrument_the_person_arrived())
-  if (d.decision === 'accept' && !d.authenticated) {
+  if (!d.authenticated) {
     problems.push(m.reception_the_instrument_is_not_marked_as())
   }
   if (d.decision === 'accept_rectify' && !d.verificationNote.trim()) problems.push(m.reception_describe_the_instrument_error())

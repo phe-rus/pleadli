@@ -158,7 +158,7 @@
     "controls": "Vidhibiti vya dirisha"
   },
   "nav": {
-    "overview": "Muhtasari",
+    "overview": "Leo",
     "search": "Tafuta",
     "case_files": "Majalada ya kesi",
     "front_desk": "Mapokezi",
@@ -807,7 +807,7 @@
     "suspect_n": "Washukiwa {count} wako kwenye au karibu na kikomo cha kikatiba cha saa {hours}.",
     "review_cells": "Kagua Daftari la Mahabusu",
     "not_configured": "Kituo bado hakijasanidiwa",
-    "title": "Muhtasari wa Kituo",
+    "title": "Leo",
     "on_duty": "/ {total} Maafisa Kazini",
     "new_sd": "Ingizo jipya",
     "new_sd_title": "Ingizo jipya la kitabu cha matukio",
@@ -2107,6 +2107,7 @@
     "title": "Hakiki hati"
   },
   "today": {
+    "my_cases": "Kesi nilizopangiwa",
     "diary_today": "Maingizo ya leo",
     "on_duty": "Walio kazini sasa",
     "cannot_wait": "Haiwezi kusubiri",

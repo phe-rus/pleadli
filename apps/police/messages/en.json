@@ -158,7 +158,7 @@
     "controls": "Window controls"
   },
   "nav": {
-    "overview": "Overview",
+    "overview": "Today",
     "search": "Search",
     "case_files": "Case files",
     "front_desk": "Front desk",
@@ -807,7 +807,7 @@
     "suspect_n": "{count} suspects are at or near the {hours}-hour constitutional limit.",
     "review_cells": "Review Cell Log",
     "not_configured": "Station not yet configured",
-    "title": "Station Overview",
+    "title": "Today",
     "on_duty": "/ {total} Officers on Duty",
     "new_sd": "New diary entry",
     "new_sd_title": "New station diary entry",
@@ -2107,6 +2107,7 @@
     "title": "Verify a document"
   },
   "today": {
+    "my_cases": "Cases assigned to me",
     "diary_today": "Diary entries today",
     "on_duty": "On duty now",
     "cannot_wait": "Cannot wait",

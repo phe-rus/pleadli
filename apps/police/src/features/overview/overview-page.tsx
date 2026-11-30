@@ -2,7 +2,9 @@ import * as m from '@/paraglide/messages'
 import { PanelButton } from '@/components/add-panel'
 import { EmptyNote } from '@/components/planned'
 import { useRecentActivity } from '@/features/activity'
-import { useCases } from '@/features/cases'
+import { listCaseHandlers, useCases } from '@/features/cases'
+import { useMe } from '@/features/session'
+import { useQuery } from '@tanstack/react-query'
 import { custodyCompliance, custodyPersonName, useCustodyRecords } from '@/features/custody'
 import { useDutyAssignments } from '@/features/duty'
 import { useBackupAlerts } from '@/features/officers'
@@ -45,6 +47,10 @@ export function OverviewPage() {
   const { data: backup } = useBackupAlerts()
   const { data: referrals } = useReferrals('')
   const { data: cases } = useCases('')
+  const { data: me } = useMe()
+  const { data: handlers = [] } = useQuery({ queryKey: ['cases', 'handlers'], queryFn: listCaseHandlers })
+  const assignedIds = new Set(handlers.filter((handler) => handler.officerId === me?.officerId).map((handler) => handler.caseId))
+  const myCases = cases.filter((record) => record.canView && record.status === 'open' && assignedIds.has(record.id))
   const { data: activity = [] } = useRecentActivity()
   const counts = useStationCounts()
 
@@ -60,7 +66,7 @@ export function OverviewPage() {
     .sort((a, b) => a.compliance.deadline - b.compliance.deadline)
   const liveBackup = backup.filter((a) => a.endedAt == null)
 
-  const pendingReferrals = referrals.filter((r) => r.status === 'pending')
+  const pendingReferrals = referrals.filter((r) => r.status === 'pending' && (me?.inCharge || assignedIds.has(r.caseId) || r.officerId === me?.officerId))
   const caseRef = (caseId: string) => cases.find((c) => c.id === caseId)?.reference
 
   // Only figures with something behind them: a row of zeros tells nobody anything.
@@ -86,6 +92,24 @@ export function OverviewPage() {
       </header>
 
       <FirstRunTour />
+
+      {myCases.length > 0 && (
+        <Group title={m["today.my_cases"]()}>
+          {myCases.map((record) => (
+            <GroupRow
+              key={record.id}
+              label={record.reference}
+              detail={pendingReferrals.some((referral) => referral.caseId === record.id) ? m["cases.folder.dpp"]() : m["cases.folder.investigating"]()}
+              chevron
+              render={({ className, children }) => (
+                <Link to="/investigations/$caseId" params={{ caseId: record.id }} className={className}>
+                  {children}
+                </Link>
+              )}
+            />
+          ))}
+        </Group>
+      )}
 
       {(limits.length > 0 || liveBackup.length > 0) && (
         <section aria-labelledby="now" className="flex flex-col gap-2 rounded-xl bg-destructive/[0.06] p-4 ring-1 ring-destructive/20">

@@ -82,9 +82,9 @@ export const policeNav: readonly NavItem[] = [
   { get label() { return m["nav.front_desk"]() }, icon: Notebook01Icon, to: '/sd-log', also: ['/incidents'], section: 'main' },
   // Incidents are the front desk's second tab: a place (titled tab, icon), not a sidebar row.
   { get label() { return m["nav.front_desk"]() }, icon: SirenIcon, to: '/incidents' },
-  { get label() { return m["nav.people"]() }, icon: UserGroupIcon, to: '/search/people', also: ['/vehicles'], section: 'main' },
-  // Vehicles are the second tab of People: a place (titled tab, icon), not a sidebar row.
-  { get label() { return m["nav.people"]() }, icon: Car01Icon, to: '/vehicles' },
+  { get label() { return m["nav.people"]() }, icon: UserGroupIcon, to: '/search/people', section: 'main' },
+  // The vehicle register also has direct access for work outside a person's file.
+  { get label() { return m["nav.vehicles"]() }, icon: Car01Icon, to: '/vehicles', section: 'main' },
   { get label() { return m["nav_sections.cells"]() }, icon: CellsIcon, to: '/search/custody', also: ['/search/bonds'], count: 'inCells', section: 'main' },
   { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence', section: 'main' },
   { get label() { return m["nav.documents"]() }, icon: Folder01Icon, to: '/search/files', section: 'main' },
@@ -111,13 +111,13 @@ export const policeNav: readonly NavItem[] = [
     get title() { return m["nav.officers"]() },
     icon: Building06Icon,
     to: '/station/officers',
-    also: ['/station/supervision', '/roster', '/stores', '/reports'],
+    also: ['/station/supervision', '/roster', '/stores/armory', '/reports'],
     section: 'station',
   },
   { get label() { return m["station.supervision"]() }, icon: ShieldKeyIcon, to: '/station/supervision' },
   { get label() { return m["nav.duty_roster"]() }, icon: UserIcon, to: '/roster' },
   { get label() { return m["nav.armory"]() }, icon: GunIcon, to: '/stores/armory' },
-  { get label() { return m["nav.property"]() }, icon: ArchiveIcon, to: '/stores/impounded' },
+  { get label() { return m["nav.property"]() }, icon: ArchiveIcon, to: '/stores/impounded', section: 'main' },
   { get label() { return m["nav.statistics"]() }, icon: BarChartIcon, to: '/reports' },
   { get label() { return m["nav.postbox"]() }, icon: Mail01Icon, to: '/postbox', also: ['/exchange'], section: 'main' },
   { get label() { return m["nav.exchange"]() }, icon: Mail01Icon, to: '/exchange' },

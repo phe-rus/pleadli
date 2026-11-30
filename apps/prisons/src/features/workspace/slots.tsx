@@ -48,6 +48,7 @@ export function HeaderEnd() {
   const recordOpen = rightOpen && mode === 'record'
 
   useEffect(() => {
+    if (!import.meta.env.DEV) return
     const handler = () => toggleRight('assistant')
     window.addEventListener(TOGGLE_ASSISTANT_EVENT, handler)
     return () => window.removeEventListener(TOGGLE_ASSISTANT_EVENT, handler)
@@ -61,10 +62,10 @@ export function HeaderEnd() {
 
   return (
     <>
-      <span className="shell-capsule">
-        {button(m.shell_assistant(), assistantOpen, () => toggleRight('assistant'), <HugeiconsIcon icon={AiMagicIcon} className={cn('size-4', assistantOpen && 'text-primary')} />)}
+      {(import.meta.env.DEV || prisonerId) && <span className="shell-capsule">
+        {import.meta.env.DEV && button(m.shell_assistant(), assistantOpen, () => toggleRight('assistant'), <HugeiconsIcon icon={AiMagicIcon} className={cn('size-4', assistantOpen && 'text-primary')} />)}
         {prisonerId && button(m.shell_right_record(), recordOpen, () => toggleRight('record'), <HugeiconsIcon icon={PanelRightIcon} className="size-4" />)}
-      </span>
+      </span>}
       <AddRecordPanel open={moreOpen} onOpenChange={setMoreOpen} />
     </>
   )
@@ -75,6 +76,7 @@ export function RightPanelHeader() {
   const { extras, setExtra } = useWorkspace()
   const prisonerId = usePrisonerInView()
   const mode: RightMode = extras.rightMode === 'record' && prisonerId ? 'record' : 'assistant'
+  if (!import.meta.env.DEV) return <h2>{m.shell_right_record()}</h2>
   const tab = (value: RightMode, label: string) => (
     <button
       type="button"
@@ -101,6 +103,7 @@ export function RightPanelHeader() {
 export function RightPanelContent() {
   const { rightOpen, extras } = useWorkspace()
   const prisonerId = usePrisonerInView()
+  if (!import.meta.env.DEV) return rightOpen && prisonerId ? <PrisonerContext prisonerId={prisonerId} /> : null
   return extras.rightMode === 'record' && prisonerId ? rightOpen && <PrisonerContext prisonerId={prisonerId} /> : <AssistantPanel />
 }
 

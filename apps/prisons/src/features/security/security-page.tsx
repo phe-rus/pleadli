@@ -183,8 +183,8 @@ function ReviewForm({ path, requireNote, onDone }: { path: string; requireNote: 
   return (
     <div className="panel-body">
       <Field>
-        <FieldLabel>{requireNote ? m.security_what_was_done() : m.security_note_optional()}</FieldLabel>
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+        <FieldLabel htmlFor="security-review-note">{requireNote ? m.security_what_was_done() : m.security_note_optional()}</FieldLabel>
+        <Textarea id="security-review-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <Button disabled={review.isPending || (requireNote && !note.trim())} onClick={() => review.mutate({ note: note || null }, { onSuccess: onDone, onError: fail(m.security_could_not_record()) })}>
         {m.security_sign_off()}

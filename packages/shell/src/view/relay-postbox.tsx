@@ -139,7 +139,7 @@ export function RelayPostbox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relay, busy, labels, kindLabels, readIds])
 
-  const status = relay === null ? labels.checking : relay.ready ? labels.connected(relay.address ?? '') : (relay.whyNot ?? labels.postbox.status)
+  const status = relay === null ? labels.checking : relay.ready ? labels.connected(relay.name ?? relay.address ?? '') : (relay.whyNot ?? labels.postbox.status)
   return (
     <PostboxView
       header={<ReceivingAddress labels={labels.address} address={relay?.ready ? relay.address : null} name={relay?.name} />}

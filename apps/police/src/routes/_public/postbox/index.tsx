@@ -33,13 +33,17 @@ function parse(payload: string): Record<string, string | undefined> {
   }
 }
 
+function answerLabel(body: Record<string, string | undefined>) {
+  const code = body.outcome ?? body.decisionType
+  const key = body.outcome ? `exchange.outcome.${code}` : `exchange.decision_type.${code}`
+  return key in m ? (m as unknown as Record<string, () => string>)[key]() : code
+}
+
 function ReceivedContent({ incoming }: { incoming: Incoming }) {
   const body = parse(incoming.payload)
   let directions: { instruction: string; personName?: string }[] = []
   try { directions = JSON.parse(incoming.payload).directions ?? [] } catch { /* Retained older correspondence may have no body. */ }
-  const code = body.outcome ?? body.decisionType
-  const key = body.outcome ? `exchange.outcome.${code}` : `exchange.decision_type.${code}`
-  const label = key in m ? (m as unknown as Record<string, () => string>)[key]() : code
+  const label = answerLabel(body)
   return <div className="flex flex-col gap-3">
     <p>{field(body, 'policeReference', 'dppReference')}</p>
     {label && <p className="font-medium">{label}</p>}
@@ -67,7 +71,7 @@ function RouteComponent() {
       ...incoming.map((i) => {
         const body = parse(i.payload)
         const subject = i.kind === 'receipt' ? m['exchange.receipt']() : m['exchange.decision']()
-        return { id: i.id, box: 'inbox' as const, unread: !reading.readIds.has(i.id), party: i.officeName, from: i.officeName, to: relay?.name ?? undefined, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: field(body, 'outcome', 'decisionType', 'dppReference', 'reason', 'reasons'), body: <ReceivedContent incoming={i} />, actions: i.caseId ? <Link to="/investigations/$caseId" params={{ caseId: i.caseId }} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['referrals_page.open_case']()}</Link> : undefined }
+        return { id: i.id, box: 'inbox' as const, unread: !reading.readIds.has(i.id), party: i.officeName, from: i.officeName, to: relay?.name ?? undefined, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: [answerLabel(body), field(body, 'dppReference', 'reason', 'reasons')].filter(Boolean).join(' · '), body: <ReceivedContent incoming={i} />, actions: i.caseId ? <Link to="/investigations/$caseId" params={{ caseId: i.caseId }} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['referrals_page.open_case']()}</Link> : undefined }
       }),
       ...outgoing.map((o) => ({
         id: o.id,

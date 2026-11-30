@@ -60,7 +60,7 @@ function RouteComponent() {
     <article className="page">
       <header className="page-header">
         <div>
-          <h1>{m["nav.people"]()}</h1>
+          <h1>{m["nav.vehicles"]()}</h1>
           <p>{vehicles.length === 1 ? m["vehicles_page.count_one"]() : m["vehicles_page.count"]({ count: vehicles.length })}</p>
         </div>
         <div className="page-actions">

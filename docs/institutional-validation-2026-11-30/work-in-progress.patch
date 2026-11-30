@@ -1,0 +1,889 @@
+diff --git a/apps/dpp/messages/en.json b/apps/dpp/messages/en.json
+index 55f7186..7b7328f 100644
+--- a/apps/dpp/messages/en.json
++++ b/apps/dpp/messages/en.json
+@@ -868,7 +868,7 @@
+       "returned": "Returned to Police",
+       "search": "Search",
+       "settings": "Settings",
+-      "today": "Overview",
++      "today": "Today",
+       "files": "Case files",
+       "board": "Board",
+       "calendar": "Court diary",
+@@ -1655,6 +1655,7 @@
+     }
+   },
+   "assist": {
++    "review_access_required": "Assist is available to officers authorised to review files.",
+     "title": "Assist",
+     "add_to_board": "Add to Board",
+     "on_board": "On the Board",
+@@ -1744,7 +1745,7 @@
+       "limits": "Which time limits apply in this country?"
+     },
+     "dock": {
+-      "file_intro": "Ask about this file. Assist has read it, with the law the office holds and how similar cases were handled here.",
++      "file_intro": "Ask about this file. Check answers against the papers and applicable law.",
+       "office_intro": "Ask about your work, the stages of a case, or the law of this country. Open a file to ask about it.",
+       "model": "Answered by {model}",
+       "clear": "New conversation",
+diff --git a/apps/dpp/messages/fr.json b/apps/dpp/messages/fr.json
+index ecbbfbe..6ae3c01 100644
+--- a/apps/dpp/messages/fr.json
++++ b/apps/dpp/messages/fr.json
+@@ -868,7 +868,7 @@
+       "returned": "Renvoyés à la police",
+       "search": "Rechercher",
+       "settings": "Réglages",
+-      "today": "Aperçu",
++      "today": "Aujourd’hui",
+       "files": "Dossiers",
+       "board": "Tableau",
+       "calendar": "Agenda d'audiences",
+@@ -1655,6 +1655,7 @@
+     }
+   },
+   "assist": {
++    "review_access_required": "Assist est réservé aux agents autorisés à examiner les dossiers.",
+     "title": "Assistant",
+     "add_to_board": "Ajouter au tableau",
+     "on_board": "Sur le tableau",
+@@ -1744,7 +1745,7 @@
+       "limits": "Quels délais s'appliquent dans ce pays ?"
+     },
+     "dock": {
+-      "file_intro": "Posez vos questions sur ce dossier. L'assistant l'a lu, avec les textes du bureau et la façon dont des affaires semblables ont été traitées ici.",
++      "file_intro": "Posez vos questions sur ce dossier. Vérifiez les réponses dans les pièces et les textes applicables.",
+       "office_intro": "Posez vos questions sur votre travail, les étapes d'un dossier ou le droit de ce pays. Ouvrez un dossier pour en parler.",
+       "model": "Réponse de {model}",
+       "clear": "Nouvelle conversation",
+diff --git a/apps/dpp/messages/sw.json b/apps/dpp/messages/sw.json
+index 3536c4e..d1dfcf6 100644
+--- a/apps/dpp/messages/sw.json
++++ b/apps/dpp/messages/sw.json
+@@ -868,7 +868,7 @@
+       "returned": "Yaliyorudishwa Polisi",
+       "search": "Tafuta",
+       "settings": "Mipangilio",
+-      "today": "Muhtasari",
++      "today": "Leo",
+       "files": "Majalada",
+       "board": "Ubao",
+       "calendar": "Ratiba ya mahakama",
+@@ -1655,6 +1655,7 @@
+     }
+   },
+   "assist": {
++    "review_access_required": "Assist inapatikana kwa maafisa walioidhinishwa kupitia majalada.",
+     "title": "Msaidizi",
+     "add_to_board": "Weka kwenye ubao",
+     "on_board": "Iko kwenye ubao",
+@@ -1744,7 +1745,7 @@
+       "limits": "Muda gani wa kisheria unatumika nchi hii?"
+     },
+     "dock": {
+-      "file_intro": "Uliza kuhusu jalada hili. Msaidizi amelisoma, pamoja na sheria za ofisi na jinsi kesi zinazofanana zilivyoshughulikiwa hapa.",
++      "file_intro": "Uliza kuhusu jalada hili. Hakiki majibu kwa nyaraka na sheria zinazotumika.",
+       "office_intro": "Uliza kuhusu kazi yako, hatua za kesi, au sheria ya nchi hii. Fungua jalada kuuliza kulihusu.",
+       "model": "Imejibiwa na {model}",
+       "clear": "Mazungumzo mapya",
+diff --git a/apps/dpp/src/features/assist/dock.tsx b/apps/dpp/src/features/assist/dock.tsx
+index 3d10e85..235dcae 100644
+--- a/apps/dpp/src/features/assist/dock.tsx
++++ b/apps/dpp/src/features/assist/dock.tsx
+@@ -17,6 +17,7 @@ import { assistContext } from './context'
+ import { useAssistSettings } from './queries'
+ import { documentOptions } from '@/features/documents/queries'
+ import { useQuery } from '@tanstack/react-query'
++import { useCapabilities } from '@/features/capabilities'
+ 
+ // ---------------------------------------------------------------- where the prosecutor is
+ 
+@@ -236,6 +237,8 @@ export function AssistHeader() {
+ export function AssistSidePanel() {
+   const { fileId, place } = usePlace()
+   const { data: settings } = useAssistSettings()
++  const caps = useCapabilities()
++  if (!caps.reviewFiles) return <p className="p-3 text-muted-foreground">{m["assist.review_access_required"]()}</p>
+   return (
+     <div className="flex h-full flex-col gap-3 p-3">
+       {settings?.ready && (
+diff --git a/apps/dpp/src/features/matters/matter-form.tsx b/apps/dpp/src/features/matters/matter-form.tsx
+index 4ea59e3..d3f421b 100644
+--- a/apps/dpp/src/features/matters/matter-form.tsx
++++ b/apps/dpp/src/features/matters/matter-form.tsx
+@@ -30,7 +30,7 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind;
+ 
+   return (
+     <form
+-      className="flex flex-col gap-4"
++      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
+       onSubmit={(e) => {
+         e.preventDefault()
+         if (!v.subject.trim()) return
+diff --git a/apps/dpp/src/routes/_public/postbox/index.tsx b/apps/dpp/src/routes/_public/postbox/index.tsx
+index 0c44bae..502bcd5 100644
+--- a/apps/dpp/src/routes/_public/postbox/index.tsx
++++ b/apps/dpp/src/routes/_public/postbox/index.tsx
+@@ -57,9 +57,15 @@ function RouteComponent() {
+         body: (
+           <div className="flex flex-col gap-3">
+             <p>{m['postbox.referral_body']({ station: i.stationName ?? '' })}</p>
+-            <Link to="/incoming" className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
+-              {m['postbox.open_incoming']()}
+-            </Link>
++            {i.prosecutionFileId ? (
++              <Link to="/files/$fileId" params={{ fileId: i.prosecutionFileId }} className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
++                {m['interchange.open_file']()}
++              </Link>
++            ) : (
++              <Link to="/incoming" className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>
++                {m['postbox.open_incoming']()}
++              </Link>
++            )}
+           </div>
+         ),
+         state: i.resubmission ? m['postbox.resubmission']() : undefined,
+@@ -112,7 +118,7 @@ function RouteComponent() {
+   return (
+     <PostboxView
+       header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />}
+-      labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }}
++      labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.name ?? relay.address ?? '' }) : (relay.whyNot ?? labels.status) }}
+       messages={all.map((message) => message.box === 'inbox' ? { ...message, unread: !reading.readIds.has(message.id) } : message)}
+       onRead={reading.markRead}
+       actions={
+diff --git a/apps/police/messages/en.json b/apps/police/messages/en.json
+index 33ed6dc..7d43e45 100644
+--- a/apps/police/messages/en.json
++++ b/apps/police/messages/en.json
+@@ -158,7 +158,7 @@
+     "controls": "Window controls"
+   },
+   "nav": {
+-    "overview": "Overview",
++    "overview": "Today",
+     "search": "Search",
+     "case_files": "Case files",
+     "front_desk": "Front desk",
+@@ -807,7 +807,7 @@
+     "suspect_n": "{count} suspects are at or near the {hours}-hour constitutional limit.",
+     "review_cells": "Review Cell Log",
+     "not_configured": "Station not yet configured",
+-    "title": "Station Overview",
++    "title": "Today",
+     "on_duty": "/ {total} Officers on Duty",
+     "new_sd": "New diary entry",
+     "new_sd_title": "New station diary entry",
+@@ -2107,6 +2107,7 @@
+     "title": "Verify a document"
+   },
+   "today": {
++    "my_cases": "Cases assigned to me",
+     "diary_today": "Diary entries today",
+     "on_duty": "On duty now",
+     "cannot_wait": "Cannot wait",
+diff --git a/apps/police/messages/fr.json b/apps/police/messages/fr.json
+index 3b40a8b..8c41293 100644
+--- a/apps/police/messages/fr.json
++++ b/apps/police/messages/fr.json
+@@ -158,7 +158,7 @@
+     "controls": "Contrôles de la fenêtre"
+   },
+   "nav": {
+-    "overview": "Vue d’ensemble",
++    "overview": "Aujourd’hui",
+     "search": "Recherche",
+     "case_files": "Dossiers d'affaires",
+     "front_desk": "Accueil",
+@@ -807,7 +807,7 @@
+     "suspect_n": "{count} suspects sont au délai constitutionnel de {hours} heures ou en sont proches.",
+     "review_cells": "Examiner le registre des cellules",
+     "not_configured": "Poste pas encore configuré",
+-    "title": "Vue d'ensemble du poste",
++    "title": "Aujourd’hui",
+     "on_duty": "/ {total} agents en service",
+     "new_sd": "Nouvelle entrée de main courante",
+     "new_sd_title": "Nouvelle entrée de la main courante du poste",
+@@ -2107,6 +2107,7 @@
+     "title": "Vérifier un acte"
+   },
+   "today": {
++    "my_cases": "Dossiers qui me sont attribués",
+     "diary_today": "Entrées de la main courante aujourd'hui",
+     "on_duty": "En service maintenant",
+     "cannot_wait": "Ne peut pas attendre",
+diff --git a/apps/police/messages/sw.json b/apps/police/messages/sw.json
+index 1a97784..be1e2bf 100644
+--- a/apps/police/messages/sw.json
++++ b/apps/police/messages/sw.json
+@@ -158,7 +158,7 @@
+     "controls": "Vidhibiti vya dirisha"
+   },
+   "nav": {
+-    "overview": "Muhtasari",
++    "overview": "Leo",
+     "search": "Tafuta",
+     "case_files": "Majalada ya kesi",
+     "front_desk": "Mapokezi",
+@@ -807,7 +807,7 @@
+     "suspect_n": "Washukiwa {count} wako kwenye au karibu na kikomo cha kikatiba cha saa {hours}.",
+     "review_cells": "Kagua Daftari la Mahabusu",
+     "not_configured": "Kituo bado hakijasanidiwa",
+-    "title": "Muhtasari wa Kituo",
++    "title": "Leo",
+     "on_duty": "/ {total} Maafisa Kazini",
+     "new_sd": "Ingizo jipya",
+     "new_sd_title": "Ingizo jipya la kitabu cha matukio",
+@@ -2107,6 +2107,7 @@
+     "title": "Hakiki hati"
+   },
+   "today": {
++    "my_cases": "Kesi nilizopangiwa",
+     "diary_today": "Maingizo ya leo",
+     "on_duty": "Walio kazini sasa",
+     "cannot_wait": "Haiwezi kusubiri",
+diff --git a/apps/police/src-tauri/Cargo.toml b/apps/police/src-tauri/Cargo.toml
+index b683993..c7b08af 100644
+--- a/apps/police/src-tauri/Cargo.toml
++++ b/apps/police/src-tauri/Cargo.toml
+@@ -1,8 +1,8 @@
+ [package]
+ name = "police"
+ version = "0.1.7"
+-description = "A Tauri App"
+-authors = ["you"]
++description = "Pleadli Police: station operations and investigations"
++authors = ["Pleadli"]
+ edition = "2021"
+ 
+ # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+diff --git a/apps/police/src/data/navigationItems.ts b/apps/police/src/data/navigationItems.ts
+index 172b145..4243f58 100644
+--- a/apps/police/src/data/navigationItems.ts
++++ b/apps/police/src/data/navigationItems.ts
+@@ -82,9 +82,9 @@ export const policeNav: readonly NavItem[] = [
+   { get label() { return m["nav.front_desk"]() }, icon: Notebook01Icon, to: '/sd-log', also: ['/incidents'], section: 'main' },
+   // Incidents are the front desk's second tab: a place (titled tab, icon), not a sidebar row.
+   { get label() { return m["nav.front_desk"]() }, icon: SirenIcon, to: '/incidents' },
+-  { get label() { return m["nav.people"]() }, icon: UserGroupIcon, to: '/search/people', also: ['/vehicles'], section: 'main' },
+-  // Vehicles are the second tab of People: a place (titled tab, icon), not a sidebar row.
+-  { get label() { return m["nav.people"]() }, icon: Car01Icon, to: '/vehicles' },
++  { get label() { return m["nav.people"]() }, icon: UserGroupIcon, to: '/search/people', section: 'main' },
++  // The vehicle register also has direct access for work outside a person's file.
++  { get label() { return m["nav.vehicles"]() }, icon: Car01Icon, to: '/vehicles', section: 'main' },
+   { get label() { return m["nav_sections.cells"]() }, icon: CellsIcon, to: '/search/custody', also: ['/search/bonds'], count: 'inCells', section: 'main' },
+   { get label() { return m["nav.exhibits"]() }, icon: FingerPrintCheckIcon, to: '/evidence', section: 'main' },
+   { get label() { return m["nav.documents"]() }, icon: Folder01Icon, to: '/search/files', section: 'main' },
+@@ -111,13 +111,13 @@ export const policeNav: readonly NavItem[] = [
+     get title() { return m["nav.officers"]() },
+     icon: Building06Icon,
+     to: '/station/officers',
+-    also: ['/station/supervision', '/roster', '/stores', '/reports'],
++    also: ['/station/supervision', '/roster', '/stores/armory', '/reports'],
+     section: 'station',
+   },
+   { get label() { return m["station.supervision"]() }, icon: ShieldKeyIcon, to: '/station/supervision' },
+   { get label() { return m["nav.duty_roster"]() }, icon: UserIcon, to: '/roster' },
+   { get label() { return m["nav.armory"]() }, icon: GunIcon, to: '/stores/armory' },
+-  { get label() { return m["nav.property"]() }, icon: ArchiveIcon, to: '/stores/impounded' },
++  { get label() { return m["nav.property"]() }, icon: ArchiveIcon, to: '/stores/impounded', section: 'main' },
+   { get label() { return m["nav.statistics"]() }, icon: BarChartIcon, to: '/reports' },
+   { get label() { return m["nav.postbox"]() }, icon: Mail01Icon, to: '/postbox', also: ['/exchange'], section: 'main' },
+   { get label() { return m["nav.exchange"]() }, icon: Mail01Icon, to: '/exchange' },
+diff --git a/apps/police/src/features/overview/overview-page.tsx b/apps/police/src/features/overview/overview-page.tsx
+index 70d7aa9..c883dc1 100644
+--- a/apps/police/src/features/overview/overview-page.tsx
++++ b/apps/police/src/features/overview/overview-page.tsx
+@@ -2,7 +2,9 @@ import * as m from '@/paraglide/messages'
+ import { PanelButton } from '@/components/add-panel'
+ import { EmptyNote } from '@/components/planned'
+ import { useRecentActivity } from '@/features/activity'
+-import { useCases } from '@/features/cases'
++import { listCaseHandlers, useCases } from '@/features/cases'
++import { useMe } from '@/features/session'
++import { useQuery } from '@tanstack/react-query'
+ import { custodyCompliance, custodyPersonName, useCustodyRecords } from '@/features/custody'
+ import { useDutyAssignments } from '@/features/duty'
+ import { useBackupAlerts } from '@/features/officers'
+@@ -45,6 +47,10 @@ export function OverviewPage() {
+   const { data: backup } = useBackupAlerts()
+   const { data: referrals } = useReferrals('')
+   const { data: cases } = useCases('')
++  const { data: me } = useMe()
++  const { data: handlers = [] } = useQuery({ queryKey: ['cases', 'handlers'], queryFn: listCaseHandlers })
++  const assignedIds = new Set(handlers.filter((handler) => handler.officerId === me?.officerId).map((handler) => handler.caseId))
++  const myCases = cases.filter((record) => record.canView && record.status === 'open' && assignedIds.has(record.id))
+   const { data: activity = [] } = useRecentActivity()
+   const counts = useStationCounts()
+ 
+@@ -60,7 +66,7 @@ export function OverviewPage() {
+     .sort((a, b) => a.compliance.deadline - b.compliance.deadline)
+   const liveBackup = backup.filter((a) => a.endedAt == null)
+ 
+-  const pendingReferrals = referrals.filter((r) => r.status === 'pending')
++  const pendingReferrals = referrals.filter((r) => r.status === 'pending' && (me?.inCharge || assignedIds.has(r.caseId) || r.officerId === me?.officerId))
+   const caseRef = (caseId: string) => cases.find((c) => c.id === caseId)?.reference
+ 
+   // Only figures with something behind them: a row of zeros tells nobody anything.
+@@ -87,6 +93,24 @@ export function OverviewPage() {
+ 
+       <FirstRunTour />
+ 
++      {myCases.length > 0 && (
++        <Group title={m["today.my_cases"]()}>
++          {myCases.map((record) => (
++            <GroupRow
++              key={record.id}
++              label={record.reference}
++              detail={pendingReferrals.some((referral) => referral.caseId === record.id) ? m["cases.folder.dpp"]() : m["cases.folder.investigating"]()}
++              chevron
++              render={({ className, children }) => (
++                <Link to="/investigations/$caseId" params={{ caseId: record.id }} className={className}>
++                  {children}
++                </Link>
++              )}
++            />
++          ))}
++        </Group>
++      )}
++
+       {(limits.length > 0 || liveBackup.length > 0) && (
+         <section aria-labelledby="now" className="flex flex-col gap-2 rounded-xl bg-destructive/[0.06] p-4 ring-1 ring-destructive/20">
+           <h2 id="now" className="text-destructive">{m["today.cannot_wait"]()}</h2>
+diff --git a/apps/police/src/features/station-assets/station-assets-page.tsx b/apps/police/src/features/station-assets/station-assets-page.tsx
+index 18aed15..0fd516d 100644
+--- a/apps/police/src/features/station-assets/station-assets-page.tsx
++++ b/apps/police/src/features/station-assets/station-assets-page.tsx
+@@ -98,7 +98,7 @@ export function StationAssetsPage({ category }: { category: Category }) {
+     <article className="page">
+       <header className="page-header">
+         <div>
+-          <h1>{m["nav_sections.station"]()}</h1>
++          <h1>{category === 'armory' ? m["nav.armory"]() : m["nav.property"]()}</h1>
+           <p>{m["stores.in_store_count"]({ count: inStore, total: assets.length })}</p>
+         </div>
+         <div className="page-actions">
+diff --git a/apps/police/src/routes/_public/postbox/index.tsx b/apps/police/src/routes/_public/postbox/index.tsx
+index 1114485..f3fa937 100644
+--- a/apps/police/src/routes/_public/postbox/index.tsx
++++ b/apps/police/src/routes/_public/postbox/index.tsx
+@@ -33,13 +33,17 @@ function parse(payload: string): Record<string, string | undefined> {
+   }
+ }
+ 
++function answerLabel(body: Record<string, string | undefined>) {
++  const code = body.outcome ?? body.decisionType
++  const key = body.outcome ? `exchange.outcome.${code}` : `exchange.decision_type.${code}`
++  return key in m ? (m as unknown as Record<string, () => string>)[key]() : code
++}
++
+ function ReceivedContent({ incoming }: { incoming: Incoming }) {
+   const body = parse(incoming.payload)
+   let directions: { instruction: string; personName?: string }[] = []
+   try { directions = JSON.parse(incoming.payload).directions ?? [] } catch { /* Retained older correspondence may have no body. */ }
+-  const code = body.outcome ?? body.decisionType
+-  const key = body.outcome ? `exchange.outcome.${code}` : `exchange.decision_type.${code}`
+-  const label = key in m ? (m as unknown as Record<string, () => string>)[key]() : code
++  const label = answerLabel(body)
+   return <div className="flex flex-col gap-3">
+     <p>{field(body, 'policeReference', 'dppReference')}</p>
+     {label && <p className="font-medium">{label}</p>}
+@@ -67,7 +71,7 @@ function RouteComponent() {
+       ...incoming.map((i) => {
+         const body = parse(i.payload)
+         const subject = i.kind === 'receipt' ? m['exchange.receipt']() : m['exchange.decision']()
+-        return { id: i.id, box: 'inbox' as const, unread: !reading.readIds.has(i.id), party: i.officeName, from: i.officeName, to: relay?.name ?? undefined, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: field(body, 'outcome', 'decisionType', 'dppReference', 'reason', 'reasons'), body: <ReceivedContent incoming={i} />, actions: i.caseId ? <Link to="/investigations/$caseId" params={{ caseId: i.caseId }} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['referrals_page.open_case']()}</Link> : undefined }
++        return { id: i.id, box: 'inbox' as const, unread: !reading.readIds.has(i.id), party: i.officeName, from: i.officeName, to: relay?.name ?? undefined, at: i.receivedAt, subject: `${subject}: ${body.policeReference ?? ''}`.trim(), preview: [answerLabel(body), field(body, 'dppReference', 'reason', 'reasons')].filter(Boolean).join(' · '), body: <ReceivedContent incoming={i} />, actions: i.caseId ? <Link to="/investigations/$caseId" params={{ caseId: i.caseId }} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['referrals_page.open_case']()}</Link> : undefined }
+       }),
+       ...outgoing.map((o) => ({
+         id: o.id,
+diff --git a/apps/police/src/routes/_public/vehicles/index.tsx b/apps/police/src/routes/_public/vehicles/index.tsx
+index a63c558..cc5b0f3 100644
+--- a/apps/police/src/routes/_public/vehicles/index.tsx
++++ b/apps/police/src/routes/_public/vehicles/index.tsx
+@@ -60,7 +60,7 @@ function RouteComponent() {
+     <article className="page">
+       <header className="page-header">
+         <div>
+-          <h1>{m["nav.people"]()}</h1>
++          <h1>{m["nav.vehicles"]()}</h1>
+           <p>{vehicles.length === 1 ? m["vehicles_page.count_one"]() : m["vehicles_page.count"]({ count: vehicles.length })}</p>
+         </div>
+         <div className="page-actions">
+diff --git a/apps/prisons/messages/en.json b/apps/prisons/messages/en.json
+index 4620ac7..c60f046 100644
+--- a/apps/prisons/messages/en.json
++++ b/apps/prisons/messages/en.json
+@@ -3,7 +3,7 @@
+   "app_name": "Pleadli Prisons",
+   "shell_ribbon": "Ribbon",
+   "shell_search_commands": "Search and commands (Ctrl K)",
+-  "shell_today": "Station",
++  "shell_today": "Today",
+   "shell_settings": "Settings",
+   "shell_head_office": "Head Office",
+   "shell_hide_sidebar": "Hide sidebar",
+@@ -18,8 +18,8 @@
+   "shell_section_pinned": "Pinned",
+   "shell_section_recent": "Recent",
+   "shell_section_areas": "Areas",
+-  "brand_headline": "A custody and operations platform for Uganda's prison service.",
+-  "brand_body": "Every facility keeps working offline first. Head Office sees the national picture the moment a facility reaches it.",
++  "brand_headline": "Prison records and daily work.",
++  "brand_body": "Work on this computer. Exchange with Head Office when connected.",
+   "onboarding_back": "Back",
+   "onboarding_continue": "Continue",
+   "onboarding_step_of": "Step {step} of {total}",
+@@ -871,8 +871,8 @@
+   "reception_instrument_reference": "Instrument reference",
+   "reception_date_issued": "Date issued",
+   "reception_received_at": "Received at",
+-  "reception_seal_or_signature_verified_particulars_m": "Seal or signature verified, particulars match",
+-  "reception_required_to_accept_without_it_the": "Required to accept. Without it, the person can only be accepted with the document pending, or refused.",
++  "reception_seal_or_signature_verified_particulars_m": "Seal or signature verified, identity established",
++  "reception_required_to_accept_without_it_the": "Required for every admission. Record any clerical error for correction.",
+   "reception_verification_note": "Verification note",
+   "reception_who_signed_which_seal_any_discrepancy": "Who signed, which seal, any discrepancy noticed",
+   "reception_person": "Person",
+@@ -1038,7 +1038,7 @@
+   "session_recent": "Recent",
+   "session_password_or_pin": "Passcode or password",
+   "session_leave_the_password_blank_if_your": "Leave the password blank if your account signs in with the badge alone.",
+-  "today_today": "Station",
++  "today_today": "Today",
+   "today_what_is_held_what_is_owed": "What is held, what is owed, and what is in flight.",
+   "today_desktop_alerts": "Desktop alerts",
+   "today_receive_someone": "Receive someone",
+@@ -1658,7 +1658,7 @@
+   "ui_dark": "Dark",
+   "ui_system": "System",
+   "nav_search": "Search",
+-  "nav_today": "Station",
++  "nav_today": "Today",
+   "nav_work": "Work",
+   "nav_the_network": "The network",
+   "nav_inbox": "Inbox",
+@@ -1700,7 +1700,7 @@
+   "connectivity_head_office_did_not_approve_the": "Head Office did not approve the request. Local work is not affected.",
+   "connectivity_disconnected": "Disconnected",
+   "connectivity_disconnected_from_head_office_local_pris": "Disconnected from Head Office. Local prison work carries on as before.",
+-  "connectivity_not_connected": "Not connected",
++  "connectivity_not_connected": "Head Office not connected",
+   "connectivity_working_on_its_own_you_can": "Working on its own. You can connect this facility to Head Office at any time.",
+   "connectivity_internet": "Internet",
+   "connectivity_local_network": "Local network",
+@@ -1949,7 +1949,7 @@
+   "reception_accept": "Accept",
+   "reception_the_instrument_is_verified_receive_the": "The instrument is verified. Receive the person.",
+   "reception_accept_document_pending": "Accept, document pending",
+-  "reception_receive_the_person_now_a_required": "Receive the person now. A required document is still to arrive (s.58(4)).",
++  "reception_receive_the_person_now_a_required": "The admission instrument is verified. Supplementary paperwork is still due.",
+   "reception_refuse": "Refuse",
+   "reception_do_not_receive_the_person_record": "Do not receive the person. Record the ground.",
+   "reception_severely_tortured_and_in_bad_health": "Severely tortured and in bad health (s.58(3))",
+@@ -2045,7 +2045,7 @@
+   "workspace_reception": "Reception",
+   "workspace_arrival_confirmation": "Arrival confirmation",
+   "workspace_transfer": "Transfer",
+-  "workspace_today": "Station",
++  "workspace_today": "Today",
+   "hooks_facility_pending_verification": "Facility pending verification",
+   "route_app_pleadli_prisons": "Pleadli Prisons",
+   "route_facilities_add_a_facility_to_the_roster": "Add a facility to the roster. It then finds itself by number and connects, or uses the activation code.",
+@@ -2206,7 +2206,7 @@
+   "reception_enter_the_first_and_last_name": "Enter the first and last name on the Person step.",
+   "reception_record_why_reception_is_refused": "Record why reception is refused.",
+   "reception_choose_the_instrument_the_person_arrived": "Choose the instrument the person arrived under.",
+-  "reception_the_instrument_is_not_marked_as": "The instrument is not marked as verified. Verify it, or accept with the document pending.",
++  "reception_the_instrument_is_not_marked_as": "Verify the admission instrument and identity first. Pending paperwork does not replace custody authority.",
+   "reception_say_which_document_is_still_pending": "Say which document is still pending.",
+   "reception_search_done": "Search done",
+   "reception_information_given": "Information given",
+@@ -3496,7 +3496,7 @@
+   "ui_dev_role_change": "Change",
+   "security_title": "Security",
+   "security_intro": "Counts against the register, where each prisoner is held, what happened, and what the next shift needs to know.",
+-  "security_provisional": "Provisional: the kinds of occurrence, the count review and the handover are product decisions. The Prisons Regulations text for counting and occurrences was not found, so no procedure is assumed and no punishment is recorded here.",
++  "security_provisional": "Counting, occurrence and handover procedures require confirmation against Prisons Regulations. No disciplinary punishment is recorded here.",
+   "security_tab_counts": "Counts",
+   "security_tab_accommodation": "Accommodation",
+   "security_tab_occurrences": "Occurrences",
+diff --git a/apps/prisons/messages/fr.json b/apps/prisons/messages/fr.json
+index 8a9e677..56d5060 100644
+--- a/apps/prisons/messages/fr.json
++++ b/apps/prisons/messages/fr.json
+@@ -632,7 +632,7 @@
+   "app_name": "Pleadli Prisons",
+   "shell_ribbon": "Ruban",
+   "shell_search_commands": "Recherche et commandes (Ctrl K)",
+-  "shell_today": "Station",
++  "shell_today": "Aujourd’hui",
+   "shell_settings": "Paramètres",
+   "shell_head_office": "Siège",
+   "shell_hide_sidebar": "Masquer la barre latérale",
+@@ -647,8 +647,8 @@
+   "shell_section_pinned": "Épinglés",
+   "shell_section_recent": "Récents",
+   "shell_section_areas": "Espaces",
+-  "brand_headline": "Une plateforme de gestion des détenus et des opérations pour l'administration pénitentiaire de l'Ouganda.",
+-  "brand_body": "Chaque établissement travaille d'abord hors ligne. Le Siège voit la situation nationale dès qu'un établissement le joint.",
++  "brand_headline": "Dossiers pénitentiaires et travail quotidien.",
++  "brand_body": "Travaillez sur cet ordinateur. Échangez avec le Siège une fois connecté.",
+   "onboarding_back": "Retour",
+   "onboarding_continue": "Continuer",
+   "onboarding_step_of": "Étape {step} sur {total}",
+@@ -1490,8 +1490,8 @@
+   "reception_instrument_reference": "Référence de la pièce",
+   "reception_date_issued": "Date de délivrance",
+   "reception_received_at": "Reçue le",
+-  "reception_seal_or_signature_verified_particulars_m": "Sceau ou signature vérifié, mentions conformes",
+-  "reception_required_to_accept_without_it_the": "Obligatoire pour accepter. Sans cela, la personne ne peut être acceptée qu'avec le document en attente, ou refusée.",
++  "reception_seal_or_signature_verified_particulars_m": "Sceau ou signature vérifié, identité établie",
++  "reception_required_to_accept_without_it_the": "Obligatoire pour toute admission. Consignez les erreurs matérielles à rectifier.",
+   "reception_verification_note": "Note de vérification",
+   "reception_who_signed_which_seal_any_discrepancy": "Qui a signé, quel sceau, toute anomalie remarquée",
+   "reception_person": "Personne",
+@@ -1655,7 +1655,7 @@
+   "session_recent_badges": "Matricules récents",
+   "session_recent": "Récents",
+   "session_leave_the_password_blank_if_your": "Laissez le mot de passe vide si votre compte se connecte avec le matricule seul.",
+-  "today_today": "Station",
++  "today_today": "Aujourd’hui",
+   "today_what_is_held_what_is_owed": "Ce qui est détenu, ce qui est dû et ce qui est en cours.",
+   "today_desktop_alerts": "Alertes de bureau",
+   "today_receive_someone": "Recevoir quelqu'un",
+@@ -2267,7 +2267,7 @@
+   "ui_dark": "Sombre",
+   "ui_system": "Système",
+   "nav_search": "Recherche",
+-  "nav_today": "Station",
++  "nav_today": "Aujourd’hui",
+   "nav_work": "Travail",
+   "nav_the_network": "Le réseau",
+   "nav_inbox": "Boîte de réception",
+@@ -2304,7 +2304,7 @@
+   "connectivity_head_office_did_not_approve_the": "Le Siège n'a pas approuvé la demande. Le travail local n'est pas affecté.",
+   "connectivity_disconnected": "Déconnecté",
+   "connectivity_disconnected_from_head_office_local_pris": "Déconnecté du Siège. Le travail pénitentiaire local continue comme avant.",
+-  "connectivity_not_connected": "Non connecté",
++  "connectivity_not_connected": "Siège non connecté",
+   "connectivity_working_on_its_own_you_can": "Fonctionne de manière autonome. Vous pouvez relier cet établissement au Siège à tout moment.",
+   "connectivity_internet": "Internet",
+   "connectivity_local_network": "Réseau local",
+@@ -2553,7 +2553,7 @@
+   "reception_accept": "Accepter",
+   "reception_the_instrument_is_verified_receive_the": "La pièce est vérifiée. Recevoir la personne.",
+   "reception_accept_document_pending": "Accepter, document en attente",
+-  "reception_receive_the_person_now_a_required": "Recevoir la personne maintenant. Un document requis doit encore arriver (art. 58(4)).",
++  "reception_receive_the_person_now_a_required": "Le titre d’admission est vérifié. Des pièces complémentaires restent attendues.",
+   "reception_refuse": "Refuser",
+   "reception_do_not_receive_the_person_record": "Ne pas recevoir la personne. Consigner le motif.",
+   "reception_severely_tortured_and_in_bad_health": "Gravement torturé et en mauvaise santé (art. 58(3))",
+@@ -2649,7 +2649,7 @@
+   "workspace_reception": "Accueil",
+   "workspace_arrival_confirmation": "Confirmation d'arrivée",
+   "workspace_transfer": "Transfèrement",
+-  "workspace_today": "Station",
++  "workspace_today": "Aujourd’hui",
+   "hooks_facility_pending_verification": "Établissement en attente de vérification",
+   "route_app_pleadli_prisons": "Pleadli Prisons",
+   "route_facilities_add_a_facility_to_the_roster": "Ajouter un établissement au répertoire. Il se retrouve ensuite par son numéro et se connecte, ou utilise le code d'activation.",
+@@ -2810,7 +2810,7 @@
+   "reception_enter_the_first_and_last_name": "Saisissez le prénom et le nom à l'étape Personne.",
+   "reception_record_why_reception_is_refused": "Consignez pourquoi l'accueil est refusé.",
+   "reception_choose_the_instrument_the_person_arrived": "Choisissez la pièce en vertu de laquelle la personne est arrivée.",
+-  "reception_the_instrument_is_not_marked_as": "La pièce n'est pas marquée comme vérifiée. Vérifiez-la, ou acceptez avec le document en attente.",
++  "reception_the_instrument_is_not_marked_as": "Vérifiez le titre d’admission et l’identité. Les pièces attendues ne remplacent pas le titre de détention.",
+   "reception_say_which_document_is_still_pending": "Indiquez quel document est encore en attente.",
+   "reception_search_done": "Fouille faite",
+   "reception_information_given": "Information donnée",
+@@ -3600,7 +3600,7 @@
+   "ui_dev_role_change": "Modifier",
+   "security_title": "Sécurité",
+   "security_intro": "Comptages par rapport au registre, où chaque détenu est placé, ce qui s'est passé, et ce que l'équipe suivante doit savoir.",
+-  "security_provisional": "Provisoire : les types d'incidents, la revue des comptages et la relève sont des décisions de produit. Le texte du règlement pénitentiaire sur les comptages et les incidents n'a pas été trouvé : aucune procédure n'est donc présumée et aucune sanction n'est consignée ici.",
++  "security_provisional": "Les procédures de comptage, d’incident et de relève restent à confirmer au regard du règlement pénitentiaire. Aucune sanction disciplinaire n’est consignée ici.",
+   "security_tab_counts": "Comptages",
+   "security_tab_accommodation": "Hébergement",
+   "security_tab_occurrences": "Incidents",
+diff --git a/apps/prisons/messages/sw.json b/apps/prisons/messages/sw.json
+index 970b581..6f38d7f 100644
+--- a/apps/prisons/messages/sw.json
++++ b/apps/prisons/messages/sw.json
+@@ -18,8 +18,8 @@
+   "shell_section_pinned": "Zilizobandikwa",
+   "shell_section_recent": "Za hivi karibuni",
+   "shell_section_areas": "Maeneo",
+-  "brand_headline": "Jukwaa la ulinzi na uendeshaji kwa huduma ya magereza ya Uganda.",
+-  "brand_body": "Kila kituo kinaendelea kufanya kazi bila mtandao kwanza. Makao Makuu huona picha ya kitaifa mara kituo kinapoifikia.",
++  "brand_headline": "Kumbukumbu za gereza na kazi za kila siku.",
++  "brand_body": "Fanya kazi kwenye kompyuta hii. Wasiliana na Makao Makuu ukiunganishwa.",
+   "settings_title": "Mipangilio",
+   "settings_intro": "Jinsi usakinishaji huu ulivyowekwa.",
+   "settings_sections": "Sehemu za mipangilio",
+@@ -1565,8 +1565,8 @@
+   "reception_instrument_reference": "Kumbukumbu ya hati",
+   "reception_date_issued": "Tarehe ya kutolewa",
+   "reception_received_at": "Ilipokelewa",
+-  "reception_seal_or_signature_verified_particulars_m": "Muhuri au sahihi imethibitishwa, taarifa zinalingana",
+-  "reception_required_to_accept_without_it_the": "Inahitajika ili kupokea. Bila hiyo, mtu anaweza tu kupokelewa huku hati ikisubiriwa, au kukataliwa.",
++  "reception_seal_or_signature_verified_particulars_m": "Muhuri au sahihi imethibitishwa, utambulisho umehakikiwa",
++  "reception_required_to_accept_without_it_the": "Inahitajika kwa kila mapokezi. Rekodi makosa ya kiuandishi ili yasahihishwe.",
+   "reception_verification_note": "Maelezo ya uthibitisho",
+   "reception_who_signed_which_seal_any_discrepancy": "Nani alisaini, muhuri upi, tofauti yoyote iliyoonekana",
+   "reception_person": "Mtu",
+@@ -1937,7 +1937,7 @@
+   "connectivity_head_office_did_not_approve_the": "Makao Makuu hayakuidhinisha ombi. Kazi za hapa haziathiriki.",
+   "connectivity_disconnected": "Imetenganishwa",
+   "connectivity_disconnected_from_head_office_local_pris": "Imetenganishwa na Makao Makuu. Kazi za gereza hapa zinaendelea kama kawaida.",
+-  "connectivity_not_connected": "Haijaunganishwa",
++  "connectivity_not_connected": "Makao Makuu hayajaunganishwa",
+   "connectivity_working_on_its_own_you_can": "Inafanya kazi yenyewe. Unaweza kukiunganisha kituo hiki na Makao Makuu wakati wowote.",
+   "connectivity_internet": "Intaneti",
+   "connectivity_local_network": "Mtandao wa ndani",
+@@ -2186,7 +2186,7 @@
+   "reception_accept": "Pokea",
+   "reception_the_instrument_is_verified_receive_the": "Hati imethibitishwa. Mpokee mtu huyo.",
+   "reception_accept_document_pending": "Pokea, hati inasubiriwa",
+-  "reception_receive_the_person_now_a_required": "Mpokee mtu sasa. Hati inayohitajika bado haijafika (kifungu cha 58(4)).",
++  "reception_receive_the_person_now_a_required": "Hati ya mapokezi imethibitishwa. Nyaraka za ziada bado zinasubiriwa.",
+   "reception_refuse": "Kataa",
+   "reception_do_not_receive_the_person_record": "Usimpokee mtu huyo. Rekodi sababu.",
+   "reception_severely_tortured_and_in_bad_health": "Ameteswa vibaya na yuko katika hali mbaya ya afya (kifungu cha 58(3))",
+@@ -2343,7 +2343,7 @@
+   "reception_enter_the_first_and_last_name": "Weka jina la kwanza na la ukoo katika hatua ya Mtu.",
+   "reception_record_why_reception_is_refused": "Rekodi kwa nini mapokezi yamekataliwa.",
+   "reception_choose_the_instrument_the_person_arrived": "Chagua hati ambayo mtu amefika nayo.",
+-  "reception_the_instrument_is_not_marked_as": "Hati haijawekwa alama ya kuthibitishwa. Ithibitishe, au pokea huku hati ikisubiriwa.",
++  "reception_the_instrument_is_not_marked_as": "Thibitisha hati ya mapokezi na utambulisho kwanza. Nyaraka zinazosubiriwa hazichukui nafasi ya mamlaka ya kizuizi.",
+   "reception_say_which_document_is_still_pending": "Eleza hati ipi bado inasubiriwa.",
+   "reception_search_done": "Upekuzi umefanyika",
+   "reception_information_given": "Taarifa zimetolewa",
+@@ -3600,7 +3600,7 @@
+   "ui_dev_role_change": "Badilisha",
+   "security_title": "Usalama",
+   "security_intro": "Hesabu dhidi ya rejista, kila mfungwa anazuiliwa wapi, kilichotokea, na kile zamu inayofuata inapaswa kujua.",
+-  "security_provisional": "Ya muda: aina za matukio, mapitio ya hesabu na makabidhiano ni maamuzi ya bidhaa. Maandishi ya Kanuni za Magereza kuhusu kuhesabu na matukio hayakupatikana, kwa hiyo hakuna utaratibu unaodhaniwa wala adhabu inayorekodiwa hapa.",
++  "security_provisional": "Taratibu za hesabu, matukio na makabidhiano bado zinahitaji kuthibitishwa kwa Kanuni za Magereza. Hakuna adhabu ya kinidhamu inayorekodiwa hapa.",
+   "security_tab_counts": "Hesabu",
+   "security_tab_accommodation": "Malazi",
+   "security_tab_occurrences": "Matukio",
+diff --git a/apps/prisons/src-tauri/Cargo.toml b/apps/prisons/src-tauri/Cargo.toml
+index cb5efd8..201cdd0 100644
+--- a/apps/prisons/src-tauri/Cargo.toml
++++ b/apps/prisons/src-tauri/Cargo.toml
+@@ -1,8 +1,8 @@
+ [package]
+ name = "prisons"
+ version = "0.1.7"
+-description = "A Tauri App"
+-authors = ["you"]
++description = "Pleadli Prisons: custody and institutional operations"
++authors = ["Pleadli"]
+ edition = "2021"
+ default-run = "prisons"
+ 
+diff --git a/apps/prisons/src-tauri/src/api/tests.rs b/apps/prisons/src-tauri/src/api/tests.rs
+index b6e0048..7e67743 100644
+--- a/apps/prisons/src-tauri/src/api/tests.rs
++++ b/apps/prisons/src-tauri/src/api/tests.rs
+@@ -615,6 +615,41 @@ fn reception_body(property: Value) -> Value {
+     })
+ }
+ 
++#[tokio::test]
++async fn reception_requires_authenticated_authority_for_every_acceptance_path() {
++    let h = harness().await;
++    let oic = bootstrap(&h).await;
++    let records = account(&h, &oic, "REC-AUTH", "records").await;
++    for decision in ["accept", "accept_pending", "accept_rectify"] {
++        let mut body = reception_body(json!([]));
++        body["decision"] = json!(decision);
++        body["instrument"]["authenticated"] = json!(false);
++        body["instrument"]["verificationNote"] = json!("Document absent; seek the court instrument.");
++        body["pendingDocumentType"] = json!("commitment");
++        let (status, result) = send(
++            &h.router,
++            Call::new(Method::POST, "/api/prisons/receptions")
++                .token(&records)
++                .body(body),
++        ).await;
++        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{decision}: {result}");
++    }
++    let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM prisoners")
++        .fetch_one(&h.node.pool).await.unwrap();
++    assert_eq!(held, 0, "No acceptance path may create custody without authenticated authority");
++
++    let mut body = reception_body(json!([]));
++    body["decision"] = json!("accept_pending");
++    body["pendingDocumentType"] = json!("medical_report");
++    let (status, result) = send(
++        &h.router,
++        Call::new(Method::POST, "/api/prisons/receptions")
++            .token(&records)
++            .body(body),
++    ).await;
++    assert_eq!(status, StatusCode::OK, "Authenticated admission can retain supplementary paperwork: {result}");
++}
++
+ #[tokio::test]
+ async fn discharge_is_authorised_by_one_officer_and_carried_out_at_the_gate_by_another() {
+     let h = harness().await;
+diff --git a/apps/prisons/src-tauri/src/domain/custody.rs b/apps/prisons/src-tauri/src/domain/custody.rs
+index 284de6a..455136b 100644
+--- a/apps/prisons/src-tauri/src/domain/custody.rs
++++ b/apps/prisons/src-tauri/src/domain/custody.rs
+@@ -279,9 +279,9 @@ pub async fn receive(
+                 "Choose the instrument the person arrived under.",
+             ));
+         }
+-        if input.decision == "accept" && !input.instrument.authenticated {
++        if !input.instrument.authenticated {
+             return Err(DomainError::rejected(
+-                "The instrument has not been authenticated. Verify the seal or signature, or accept with the document pending.",
++                "Verify the admission instrument and the person's identity before admission. Pending paperwork does not replace custody authority.",
+             ));
+         }
+         if let Some(cash) = &input.cash {
+diff --git a/apps/prisons/src/features/reception/reception-procedure.tsx b/apps/prisons/src/features/reception/reception-procedure.tsx
+index a31130e..6223a86 100644
+--- a/apps/prisons/src/features/reception/reception-procedure.tsx
++++ b/apps/prisons/src/features/reception/reception-procedure.tsx
+@@ -103,7 +103,7 @@ function problemsFor(d: ReceptionDraft): string[] {
+     return problems
+   }
+   if (!d.instrumentKind) problems.push(m.reception_choose_the_instrument_the_person_arrived())
+-  if (d.decision === 'accept' && !d.authenticated) {
++  if (!d.authenticated) {
+     problems.push(m.reception_the_instrument_is_not_marked_as())
+   }
+   if (d.decision === 'accept_rectify' && !d.verificationNote.trim()) problems.push(m.reception_describe_the_instrument_error())
+diff --git a/apps/prisons/src/features/security/security-page.tsx b/apps/prisons/src/features/security/security-page.tsx
+index 512e1b3..7b7c4eb 100644
+--- a/apps/prisons/src/features/security/security-page.tsx
++++ b/apps/prisons/src/features/security/security-page.tsx
+@@ -183,8 +183,8 @@ function ReviewForm({ path, requireNote, onDone }: { path: string; requireNote:
+   return (
+     <div className="panel-body">
+       <Field>
+-        <FieldLabel>{requireNote ? m.security_what_was_done() : m.security_note_optional()}</FieldLabel>
+-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
++        <FieldLabel htmlFor="security-review-note">{requireNote ? m.security_what_was_done() : m.security_note_optional()}</FieldLabel>
++        <Textarea id="security-review-note" value={note} onChange={(e) => setNote(e.target.value)} />
+       </Field>
+       <Button disabled={review.isPending || (requireNote && !note.trim())} onClick={() => review.mutate({ note: note || null }, { onSuccess: onDone, onError: fail(m.security_could_not_record()) })}>
+         {m.security_sign_off()}
+diff --git a/apps/prisons/src/features/workspace/slots.tsx b/apps/prisons/src/features/workspace/slots.tsx
+index 55c9f09..6f02114 100644
+--- a/apps/prisons/src/features/workspace/slots.tsx
++++ b/apps/prisons/src/features/workspace/slots.tsx
+@@ -48,6 +48,7 @@ export function HeaderEnd() {
+   const recordOpen = rightOpen && mode === 'record'
+ 
+   useEffect(() => {
++    if (!import.meta.env.DEV) return
+     const handler = () => toggleRight('assistant')
+     window.addEventListener(TOGGLE_ASSISTANT_EVENT, handler)
+     return () => window.removeEventListener(TOGGLE_ASSISTANT_EVENT, handler)
+@@ -61,10 +62,10 @@ export function HeaderEnd() {
+ 
+   return (
+     <>
+-      <span className="shell-capsule">
+-        {button(m.shell_assistant(), assistantOpen, () => toggleRight('assistant'), <HugeiconsIcon icon={AiMagicIcon} className={cn('size-4', assistantOpen && 'text-primary')} />)}
++      {(import.meta.env.DEV || prisonerId) && <span className="shell-capsule">
++        {import.meta.env.DEV && button(m.shell_assistant(), assistantOpen, () => toggleRight('assistant'), <HugeiconsIcon icon={AiMagicIcon} className={cn('size-4', assistantOpen && 'text-primary')} />)}
+         {prisonerId && button(m.shell_right_record(), recordOpen, () => toggleRight('record'), <HugeiconsIcon icon={PanelRightIcon} className="size-4" />)}
+-      </span>
++      </span>}
+       <AddRecordPanel open={moreOpen} onOpenChange={setMoreOpen} />
+     </>
+   )
+@@ -75,6 +76,7 @@ export function RightPanelHeader() {
+   const { extras, setExtra } = useWorkspace()
+   const prisonerId = usePrisonerInView()
+   const mode: RightMode = extras.rightMode === 'record' && prisonerId ? 'record' : 'assistant'
++  if (!import.meta.env.DEV) return <h2>{m.shell_right_record()}</h2>
+   const tab = (value: RightMode, label: string) => (
+     <button
+       type="button"
+@@ -101,6 +103,7 @@ export function RightPanelHeader() {
+ export function RightPanelContent() {
+   const { rightOpen, extras } = useWorkspace()
+   const prisonerId = usePrisonerInView()
++  if (!import.meta.env.DEV) return rightOpen && prisonerId ? <PrisonerContext prisonerId={prisonerId} /> : null
+   return extras.rightMode === 'record' && prisonerId ? rightOpen && <PrisonerContext prisonerId={prisonerId} /> : <AssistantPanel />
+ }
+ 
+diff --git a/packages/shell/src/view/postbox.tsx b/packages/shell/src/view/postbox.tsx
+index 73bc390..1043eb9 100644
+--- a/packages/shell/src/view/postbox.tsx
++++ b/packages/shell/src/view/postbox.tsx
+@@ -79,8 +79,8 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }:
+         <p className="text-xs text-muted-foreground">{labels.intro}</p>
+       </header>
+       {header}
+-      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-4">
+-        <div role="tablist" aria-label={labels.title} className="flex gap-5">
++      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-4">
++        <div role="tablist" aria-label={labels.title} className="flex shrink-0 gap-5">
+           {boxes.map((b) => {
+             const n = unread(b.id)
+             const active = box === b.id
+@@ -102,8 +102,8 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }:
+             )
+           })}
+         </div>
+-        <div className="flex items-center gap-3">
+-          <p className="hidden text-xs text-muted-foreground lg:block">{labels.status}</p>
++        <div className="flex min-w-0 flex-wrap items-center gap-3 py-1">
++          <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground lg:block" title={labels.status}>{labels.status}</p>
+           {actions}
+         </div>
+       </div>
+diff --git a/packages/shell/src/view/record-header.tsx b/packages/shell/src/view/record-header.tsx
+index d991c9d..0e9a6dd 100644
+--- a/packages/shell/src/view/record-header.tsx
++++ b/packages/shell/src/view/record-header.tsx
+@@ -34,7 +34,7 @@ function Row({ fact, copyLabel, copiedLabel }: { fact: RecordFact; copyLabel: st
+         {fact.copy && (
+           <button
+             type="button"
+-            className="cursor-pointer rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary"
++            className="shrink-0 cursor-pointer whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-secondary"
+             onClick={() => {
+               const text = fact.copy ?? ''
+               void navigator.clipboard
+@@ -64,7 +64,7 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
+       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+         {crumb && <nav aria-label="breadcrumb" className="text-[0.8125rem] text-muted-foreground">{crumb}</nav>}
+         <div className="flex flex-wrap items-center gap-2.5">
+-          <h1 className="m-0 tracking-tight">{title}</h1>
++          <h1 className="m-0 min-w-0 wrap-anywhere tracking-tight">{title}</h1>
+           {tag}
+         </div>
+         {subtitle && <p className="m-0 text-muted-foreground">{subtitle}</p>}
+@@ -80,7 +80,7 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
+           </div>
+         )}
+       </div>
+-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
++      {actions && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+     </header>
+   )
+ }
+diff --git a/packages/shell/src/view/relay-postbox.tsx b/packages/shell/src/view/relay-postbox.tsx
+index f73987d..fc05591 100644
+--- a/packages/shell/src/view/relay-postbox.tsx
++++ b/packages/shell/src/view/relay-postbox.tsx
+@@ -139,7 +139,7 @@ export function RelayPostbox({
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [relay, busy, labels, kindLabels, readIds])
+ 
+-  const status = relay === null ? labels.checking : relay.ready ? labels.connected(relay.address ?? '') : (relay.whyNot ?? labels.postbox.status)
++  const status = relay === null ? labels.checking : relay.ready ? labels.connected(relay.name ?? relay.address ?? '') : (relay.whyNot ?? labels.postbox.status)
+   return (
+     <PostboxView
+       header={<ReceivingAddress labels={labels.address} address={relay?.ready ? relay.address : null} name={relay?.name} />}

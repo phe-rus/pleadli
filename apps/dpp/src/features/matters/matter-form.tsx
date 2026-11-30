@@ -30,7 +30,7 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind; 
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
       onSubmit={(e) => {
         e.preventDefault()
         if (!v.subject.trim()) return

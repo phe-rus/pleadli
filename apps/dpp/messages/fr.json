@@ -868,7 +868,7 @@
       "returned": "Renvoyés à la police",
       "search": "Rechercher",
       "settings": "Réglages",
-      "today": "Aperçu",
+      "today": "Aujourd’hui",
       "files": "Dossiers",
       "board": "Tableau",
       "calendar": "Agenda d'audiences",
@@ -1655,6 +1655,7 @@
     }
   },
   "assist": {
+    "review_access_required": "Assist est réservé aux agents autorisés à examiner les dossiers.",
     "title": "Assistant",
     "add_to_board": "Ajouter au tableau",
     "on_board": "Sur le tableau",
@@ -1744,7 +1745,7 @@
       "limits": "Quels délais s'appliquent dans ce pays ?"
     },
     "dock": {
-      "file_intro": "Posez vos questions sur ce dossier. L'assistant l'a lu, avec les textes du bureau et la façon dont des affaires semblables ont été traitées ici.",
+      "file_intro": "Posez vos questions sur ce dossier. Vérifiez les réponses dans les pièces et les textes applicables.",
       "office_intro": "Posez vos questions sur votre travail, les étapes d'un dossier ou le droit de ce pays. Ouvrez un dossier pour en parler.",
       "model": "Réponse de {model}",
       "clear": "Nouvelle conversation",

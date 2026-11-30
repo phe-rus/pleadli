@@ -158,7 +158,7 @@
     "controls": "Contrôles de la fenêtre"
   },
   "nav": {
-    "overview": "Vue d’ensemble",
+    "overview": "Aujourd’hui",
     "search": "Recherche",
     "case_files": "Dossiers d'affaires",
     "front_desk": "Accueil",
@@ -807,7 +807,7 @@
     "suspect_n": "{count} suspects sont au délai constitutionnel de {hours} heures ou en sont proches.",
     "review_cells": "Examiner le registre des cellules",
     "not_configured": "Poste pas encore configuré",
-    "title": "Vue d'ensemble du poste",
+    "title": "Aujourd’hui",
     "on_duty": "/ {total} agents en service",
     "new_sd": "Nouvelle entrée de main courante",
     "new_sd_title": "Nouvelle entrée de la main courante du poste",
@@ -2107,6 +2107,7 @@
     "title": "Vérifier un acte"
   },
   "today": {
+    "my_cases": "Dossiers qui me sont attribués",
     "diary_today": "Entrées de la main courante aujourd'hui",
     "on_duty": "En service maintenant",
     "cannot_wait": "Ne peut pas attendre",

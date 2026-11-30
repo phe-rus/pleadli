@@ -1,8 +1,8 @@
 [package]
 name = "prisons"
 version = "0.1.7"
-description = "A Tauri App"
-authors = ["you"]
+description = "Pleadli Prisons: custody and institutional operations"
+authors = ["Pleadli"]
 edition = "2021"
 default-run = "prisons"
 

@@ -1,8 +1,8 @@
 [package]
 name = "police"
 version = "0.1.7"
-description = "A Tauri App"
-authors = ["you"]
+description = "Pleadli Police: station operations and investigations"
+authors = ["Pleadli"]
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

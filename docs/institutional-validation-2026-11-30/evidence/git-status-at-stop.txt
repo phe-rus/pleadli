@@ -1,0 +1,53 @@
+ M apps/dpp/messages/en.json
+ M apps/dpp/messages/fr.json
+ M apps/dpp/messages/sw.json
+ M apps/dpp/src/features/assist/dock.tsx
+ M apps/dpp/src/features/matters/matter-form.tsx
+ M apps/dpp/src/routes/_public/postbox/index.tsx
+ M apps/police/messages/en.json
+ M apps/police/messages/fr.json
+ M apps/police/messages/sw.json
+ M apps/police/src-tauri/Cargo.toml
+ M apps/police/src/data/navigationItems.ts
+ M apps/police/src/features/overview/overview-page.tsx
+ M apps/police/src/features/station-assets/station-assets-page.tsx
+ M apps/police/src/routes/_public/postbox/index.tsx
+ M apps/police/src/routes/_public/vehicles/index.tsx
+ M apps/prisons/messages/en.json
+ M apps/prisons/messages/fr.json
+ M apps/prisons/messages/sw.json
+ M apps/prisons/src-tauri/Cargo.toml
+ M apps/prisons/src-tauri/src/api/tests.rs
+ M apps/prisons/src-tauri/src/domain/custody.rs
+ M apps/prisons/src/features/reception/reception-procedure.tsx
+ M apps/prisons/src/features/security/security-page.tsx
+ M apps/prisons/src/features/workspace/slots.tsx
+ M docs/delivery-2026-11-29/CORRECTION-APPROVAL.md
+ M docs/delivery-2026-11-29/client/INSTALLERS.json
+ M docs/delivery-2026-11-29/client/dpp-SHA256SUMS.txt
+ M docs/delivery-2026-11-29/client/police-SHA256SUMS.txt
+ M packages/shell/src/view/postbox.tsx
+ M packages/shell/src/view/record-header.tsx
+ M packages/shell/src/view/relay-postbox.tsx
+ M www/messages/en.json
+ M www/messages/fr.json
+ M www/messages/sw.json
+ M www/public/images/windows/dpp-desk.webp
+ M www/public/images/windows/dpp-full.webp
+ M www/public/images/windows/police-cells.webp
+ M www/public/images/windows/police-full.webp
+ M www/public/images/windows/prisons-full.webp
+ M www/public/images/windows/prisons-held.webp
+ M www/scripts/build-window-images.sh
+ M www/scripts/capture-windows.ts
+ M www/src/components/product-preview.tsx
+ M www/src/components/product-screenshots.tsx
+ M www/src/components/replica/dpp-today.tsx
+ M www/src/components/replica/police-today.tsx
+ M www/src/components/replica/prisons-today.tsx
+ M www/src/components/replica/product-window.tsx
+ M www/src/data/product-screenshots.ts
+?? .playwright-cli/
+?? docs/delivery-2026-11-29/CANDIDATES-0.1.7.json
+?? docs/institutional-validation-2026-11-30/
+?? output/
