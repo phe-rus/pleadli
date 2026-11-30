@@ -1090,6 +1090,8 @@
     "spoken_unavailable": "Écrire les mots au fil de la parole demande un téléchargement unique. Vous pouvez quand même enregistrer et saisir la déposition.",
     "spoken_kept": "L'enregistrement est conservé avec cette déclaration à l'enregistrement.",
     "spoken_audio_failed": "La déclaration a été enregistrée mais son enregistrement audio n'a pas pu être conservé.",
+    "spoken_retry_save": "La déclaration est enregistrée. Son enregistrement audio est encore ici. Réessayez avant de fermer ce formulaire.",
+    "spoken_retry": "Réessayer de conserver l’audio",
     "spoken_audio_name": "Déclaration enregistrée",
     "spoken_download": "Télécharger (environ 150 Mo)",
     "spoken_downloading": "Téléchargement du modèle vocal",

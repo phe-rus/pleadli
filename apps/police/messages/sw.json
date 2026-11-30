@@ -1090,6 +1090,8 @@
     "spoken_unavailable": "Kuandika maneno mtu anapozungumza kunahitaji upakuaji wa mara moja. Bado unaweza kurekodi na kuandika maelezo.",
     "spoken_kept": "Rekodi itahifadhiwa pamoja na taarifa hii utakapohifadhi.",
     "spoken_audio_failed": "Taarifa imehifadhiwa lakini rekodi yake haikuweza kuhifadhiwa.",
+    "spoken_retry_save": "Taarifa imehifadhiwa. Rekodi yake ya sauti bado ipo hapa. Jaribu kuhifadhi tena kabla ya kufunga fomu hii.",
+    "spoken_retry": "Jaribu kuhifadhi sauti tena",
     "spoken_audio_name": "Taarifa iliyorekodiwa",
     "spoken_download": "Pakua (takriban MB 150)",
     "spoken_downloading": "Inapakua modeli ya sauti",

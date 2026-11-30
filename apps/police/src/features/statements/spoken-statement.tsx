@@ -41,21 +41,33 @@ function StateChip({ tone, children }: { tone: 'ready' | 'needs' | 'recording' |
  * Takes a statement by voice: records, writes the words as they are said (on this computer), and
  * hands both up. The words are a draft for the officer to read against the recording and correct.
  */
-export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolean; onWords: (text: string) => void; onAudio: (audio: Blob | null) => void }) {
+export function SpokenStatement({ hasText, onWords, onAudio, onBusyChange }: { hasText: boolean; onWords: (text: string) => void; onAudio: (audio: Blob | null) => void; onBusyChange: (busy: boolean) => void }) {
   const [language, setLanguage] = useState('en')
   const { data: status } = useQuery<Status>({ queryKey: ['transcription-status'], queryFn: () => api('/transcription/status'), staleTime: 60_000, refetchInterval: (q) => (q.state.data?.installing ? 1000 : false) })
   const queryClient = useQueryClient()
-  const rec = useSpeechRecorder(language)
+  const rec = useSpeechRecorder(language, status?.available === true)
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!rec.audio) { setAudioUrl(null); return }
+    const url = URL.createObjectURL(rec.audio)
+    setAudioUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [rec.audio])
   const words = rec.lines.map((l) => l.text).join(' ')
+  const starting = rec.state === 'starting'
   const recording = rec.state === 'recording'
   const finishing = rec.state === 'finishing'
   const percent = status?.installing && status.totalBytes > 0 ? Math.round((status.downloadedBytes / status.totalBytes) * 100) : 0
+
+  useEffect(() => onBusyChange(rec.state !== 'idle'), [rec.state, onBusyChange])
 
   async function toggle() {
     if (recording) {
       await rec.stop()
     } else {
-      onAudio(null)
+      // Do not replace an unfiled recording with a new one.
+      if (rec.audio) return
+      onBusyChange(true)
       await rec.start()
     }
   }
@@ -66,9 +78,9 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
     if (rec.audio && rec.audio !== handed.current) {
       handed.current = rec.audio
       onAudio(rec.audio)
-      if (!hasText && words) onWords(words)
+      if (!hasText && words && !rec.error) onWords(words)
     }
-  }, [rec.audio, hasText, words, onAudio, onWords])
+  }, [rec.audio, rec.error, hasText, words, onAudio, onWords])
 
   const chip = recording ? (
     <StateChip tone="recording">{m['statements.spoken_state_recording']()}</StateChip>
@@ -143,7 +155,7 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Button type="button" size="sm" variant={recording ? 'destructive' : 'default'} disabled={finishing} onClick={toggle}>
+        <Button type="button" size="sm" variant={recording ? 'destructive' : 'default'} disabled={starting || finishing || Boolean(rec.audio)} onClick={toggle}>
           <HugeiconsIcon icon={recording ? StopIcon : Mic01Icon} />
           {recording ? m['statements.spoken_stop']() : m['statements.spoken_record']()}
         </Button>
@@ -157,19 +169,19 @@ export function SpokenStatement({ hasText, onWords, onAudio }: { hasText: boolea
         </p>
       )}
 
-      {(recording || rec.lines.length > 0) && (
+      {(recording || rec.lines.length > 0 || rec.audio) && (
         <div className="flex flex-col gap-2">
           <p className="max-h-40 overflow-y-auto rounded-md bg-muted p-2 text-sm" aria-live="polite">
             {words || m['statements.spoken_no_words']()}
           </p>
           {rec.audio && (
             <>
-              <audio controls src={URL.createObjectURL(rec.audio)} className="w-full" />
+              <audio controls src={audioUrl ?? undefined} className="w-full" />
               <p className="flex items-center gap-1.5 text-xs text-success">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0" />
                 {m['statements.spoken_kept']()}
               </p>
-              {words && (
+              {words && !rec.error && (
                 <Button type="button" size="sm" variant="outline" className="self-start" onClick={() => onWords(words)}>
                   {m['statements.spoken_use']()}
                 </Button>

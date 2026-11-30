@@ -1090,6 +1090,8 @@
     "spoken_unavailable": "Writing words as someone speaks needs a one-time download. You can still record and type the statement.",
     "spoken_kept": "The recording is kept with this statement when you save it.",
     "spoken_audio_failed": "The statement was saved but its recording could not be kept.",
+    "spoken_retry_save": "The statement is saved. Its recording is still here. Retry saving before closing this form.",
+    "spoken_retry": "Retry saving recording",
     "spoken_audio_name": "Recorded statement",
     "spoken_download": "Download (about 150 MB)",
     "spoken_downloading": "Downloading the speech model",

@@ -2,9 +2,9 @@ import * as m from '@/paraglide/messages'
 import { useMe } from '@/features/session'
 import { OfficerPicker } from '@/features/officers'
 import { PersonPicker } from '@/components/person-picker'
-import { AttachmentsField, entityTypes } from '@/features/attachments'
+import { AttachmentsField, entityTypes, addAttachmentFile } from '@/features/attachments'
 import { casesOptions, type Case } from '@/features/cases'
-import { useReportDirty } from '@/hooks/use-report-dirty'
+import { useStore } from '@tanstack/react-form'
 import { RichTextInput } from '@pleadli/rich-text'
 import { useAppForm } from '@pleadli/forms-tables/forms'
 import { DrawerFooter } from '@pleadli/ui/drawer'
@@ -12,13 +12,11 @@ import { Field, FieldGroup, FieldLabel } from '@pleadli/ui/field'
 import { Input } from '@pleadli/ui/input'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@pleadli/ui/select'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { createStatementSchema, type Statement } from './schema'
 import { useCreateStatement, useUpdateStatement } from './queries'
 import { SpokenStatement } from './spoken-statement'
-import { blobToBase64 } from './use-speech-recorder'
-import { api } from '@/lib/api'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export type StatementFormProps = {
   statement?: Statement
@@ -43,7 +41,13 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
 
   const { data: me } = useMe()
   // The recording of a spoken statement, sealed with the statement once it exists.
+  const queryClient = useQueryClient()
   const recording = useRef<Blob | null>(null)
+  const [hasRecording, setHasRecording] = useState(false)
+  const [recordingBusy, setRecordingBusy] = useState(false)
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const saved = useRef<Statement | null>(null)
+  const [audioFailed, setAudioFailed] = useState(false)
   const [transcriptRevision, setTranscriptRevision] = useState(0)
   const form = useAppForm({
     defaultValues: {
@@ -65,26 +69,35 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
       },
     },
     onSubmit: async ({ value, formApi }) => {
+      if (recordingBusy) return
       try {
         const input = { ...value, givenAt: new Date(value.givenAt).getTime() }
-        const result = statement
-          ? await updateStatement.mutateAsync({ id: statement.id, input })
+        const existingId = saved.current?.id ?? statement?.id
+        const result = existingId
+          ? await updateStatement.mutateAsync({ id: existingId, input })
           : await createStatement.mutateAsync(input)
+        saved.current = result
+        setSavedId(result.id)
         if (recording.current) {
           try {
-            const mime = recording.current.type.toLowerCase()
-            const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
-            await api('/attachments/bytes', {
-              method: 'POST',
-              body: JSON.stringify({ entityType: entityTypes.statement, entityId: result.id, fileName: `${m["statements.spoken_audio_name"]()}.${extension}`, dataBase64: await blobToBase64(recording.current) }),
-            })
+            const blob = recording.current
+            const mime = blob.type.toLowerCase()
+            const extension = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'webm'
+            await addAttachmentFile(entityTypes.statement, result.id, new File([blob], `${m['statements.spoken_audio_name']()}.${extension}`, { type: blob.type }))
+            void queryClient.invalidateQueries({ queryKey: ['attachments'] })
+            recording.current = null
+            setHasRecording(false)
+            setAudioFailed(false)
           } catch {
-            t.error(m["statements.spoken_audio_failed"]())
+            setAudioFailed(true)
+            t.error(m['statements.spoken_audio_failed']())
+            return
           }
-          recording.current = null
         }
         t.success(statement ? m["statements.updated"]() : m["statements.recorded"]())
         if (!statement) formApi.reset()
+        saved.current = null
+        setSavedId(null)
         onSuccess?.(result)
       } catch {
         t.error(statement ? m["statements.update_failed"]() : m["statements.record_failed"](), {
@@ -94,15 +107,16 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
     },
   })
 
-  useReportDirty(form, onDirtyChange)
+  const dirty = useStore(form.store, (state) => state.isDirty || state.isSubmitting)
+  useEffect(() => onDirtyChange?.(dirty || hasRecording || recordingBusy || audioFailed), [dirty, hasRecording, recordingBusy, audioFailed, onDirtyChange])
 
   return (
     <form
-      className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
+      className="panel-body @container"
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        form.handleSubmit()
+        if (!recordingBusy) void form.handleSubmit()
       }}
     >
       <FieldGroup>
@@ -123,7 +137,11 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
                 form.setFieldValue('content', text)
                 setTranscriptRevision((revision) => revision + 1)
               }}
-              onAudio={(audio) => (recording.current = audio)}
+              onBusyChange={setRecordingBusy}
+              onAudio={(audio) => {
+                recording.current = audio
+                setHasRecording(Boolean(audio))
+              }}
             />
           )}
         </form.Subscribe>
@@ -137,7 +155,7 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
           )}
         </form.AppField>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 @lg:grid-cols-2">
           <form.AppField name="officerId">
             {(f) => <OfficerPicker label={m["statements.taken_by"]()} value={f.state.value} onValueChange={f.handleChange} />}
           </form.AppField>
@@ -191,12 +209,13 @@ export function StatementForm({ statement, caseId, personId, onSuccess, onDirtyC
           )}
         </form.AppField>
 
-        <AttachmentsField entityType={entityTypes.statement} entityId={statement?.id} />
+        <AttachmentsField entityType={entityTypes.statement} entityId={savedId ?? statement?.id} />
       </FieldGroup>
 
+      {audioFailed && <p role="alert" className="text-sm text-destructive">{m['statements.spoken_retry_save']()}</p>}
       <DrawerFooter>
         <form.AppForm>
-          <form.submit label={statement ? m["common.save_changes"]() : m["statements.submit"]()} />
+          <form.submit disabled={recordingBusy} allowPristine={hasRecording || audioFailed} label={audioFailed ? m["statements.spoken_retry"]() : statement ? m["common.save_changes"]() : m["statements.submit"]()} />
         </form.AppForm>
       </DrawerFooter>
     </form>

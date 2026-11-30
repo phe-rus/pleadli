@@ -28,11 +28,13 @@ function join(chunks: Float32Array[]) {
  * words in what was just said. Two things are kept: the audio, to be sealed with the statement,
  * and the lines, which the officer reads against it and corrects. The lines are only a draft.
  */
-export function useSpeechRecorder(language: string) {
-  const [state, setState] = useState<'idle' | 'recording' | 'finishing'>('idle')
+export function useSpeechRecorder(language: string, transcribe = true) {
+  const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'finishing'>('idle')
   const [lines, setLines] = useState<SpokenLine[]>([])
   const [audio, setAudio] = useState<Blob | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const mounted = useRef(true)
+  const active = useRef(false)
   const parts = useRef<{ stream?: MediaStream; ctx?: AudioContext; node?: ScriptProcessorNode; rec?: MediaRecorder; media: Blob[]; pending: Float32Array[]; sent: number; chain: Promise<void> }>({
     media: [],
     pending: [],
@@ -45,7 +47,7 @@ export function useSpeechRecorder(language: string) {
       const p = parts.current
       const samples = join(p.pending)
       // A last short tail is still sent; otherwise wait for a full window.
-      if (samples.length < (final ? RATE / 2 : WINDOW_SECONDS * RATE)) return
+      if (samples.length < (final ? 1 : WINDOW_SECONDS * RATE)) return
       p.pending = []
       const offsetMs = Math.round((p.sent / RATE) * 1000)
       p.sent += samples.length
@@ -53,9 +55,9 @@ export function useSpeechRecorder(language: string) {
         try {
           const body = JSON.stringify({ samplesBase64: toBase64(new Uint8Array(samples.buffer)) })
           const result: SpokenLine[] = await api(`/transcription/transcribe?language=${encodeURIComponent(language)}&offsetMs=${offsetMs}`, { method: 'POST', body })
-          setLines((prev) => [...prev, ...result])
+          if (mounted.current) setLines((prev) => [...prev, ...result])
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'The words could not be written.')
+          if (mounted.current) setError(e instanceof Error ? e.message : 'The words could not be written.')
         }
       })
     },
@@ -63,6 +65,9 @@ export function useSpeechRecorder(language: string) {
   )
 
   const start = useCallback(async () => {
+    if (active.current) return
+    active.current = true
+    setState('starting')
     setError(null)
     setLines([])
     setAudio(null)
@@ -73,24 +78,38 @@ export function useSpeechRecorder(language: string) {
     p.chain = Promise.resolve()
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } })
-      const ctx = new AudioContext({ sampleRate: RATE })
-      const source = ctx.createMediaStreamSource(stream)
-      const node = ctx.createScriptProcessor(4096, 1, 1)
-      node.onaudioprocess = (event) => {
-        p.pending.push(new Float32Array(event.inputBuffer.getChannelData(0)))
-        send(false)
+      if (!mounted.current) { stream.getTracks().forEach((t) => t.stop()); return }
+      p.stream = stream
+      // Recording works even without the speech model, with no sample queue or API calls.
+      if (transcribe) {
+        const ctx = new AudioContext({ sampleRate: RATE })
+        p.ctx = ctx
+        const source = ctx.createMediaStreamSource(stream)
+        const node = ctx.createScriptProcessor(4096, 1, 1)
+        p.node = node
+        node.onaudioprocess = (event) => {
+          p.pending.push(new Float32Array(event.inputBuffer.getChannelData(0)))
+          send(false)
+        }
+        source.connect(node)
+        node.connect(ctx.destination)
       }
-      source.connect(node)
-      node.connect(ctx.destination)
       const rec = new MediaRecorder(stream)
       rec.ondataavailable = (e) => e.data.size && p.media.push(e.data)
       rec.start(5000)
-      Object.assign(p, { stream, ctx, node, rec })
+      p.rec = rec
       setState('recording')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The microphone could not be used.')
+      p.node?.disconnect()
+      p.stream?.getTracks().forEach((t) => t.stop())
+      void p.ctx?.close().catch(() => {})
+      active.current = false
+      if (mounted.current) {
+        setError(e instanceof Error ? e.message : 'The microphone could not be used.')
+        setState('idle')
+      }
     }
-  }, [send])
+  }, [send, transcribe])
 
   const stop = useCallback(async () => {
     const p = parts.current
@@ -105,18 +124,28 @@ export function useSpeechRecorder(language: string) {
     await p.ctx?.close().catch(() => {})
     send(true)
     await p.chain
-    setAudio(new Blob(p.media, { type: p.rec?.mimeType || 'audio/webm' }))
-    setState('idle')
+    const blob = new Blob(p.media, { type: p.rec?.mimeType || 'audio/webm' })
+    p.media = []
+    p.pending = []
+    active.current = false
+    if (mounted.current) {
+      if (blob.size) setAudio(blob)
+      else setError('No audio was recorded.')
+      setState('idle')
+    }
   }, [send])
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
       const p = parts.current
       p.node?.disconnect()
+      if (p.rec && p.rec.state !== 'inactive') p.rec.stop()
       p.stream?.getTracks().forEach((t) => t.stop())
-    },
-    [],
-  )
+      void p.ctx?.close().catch(() => {})
+    }
+  }, [])
 
   return { state, lines, audio, error, start, stop, clear: () => (setLines([]), setAudio(null)) }
 }
