@@ -1,5 +1,5 @@
 import {
-  Analytics01Icon, Calendar03Icon, ChartBarLineIcon, Clock01Icon, DashboardBrowsingIcon, FileImportIcon, Folder01Icon,
+  Calendar03Icon, DashboardBrowsingIcon, FileImportIcon, Folder01Icon,
   LegalDocument01Icon, NetworkIcon, Task01Icon, UserGroupIcon, Add01Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -18,29 +18,16 @@ export const dppAccent = {
 
 const sections: ShellSection[] = [
   { rows: [
-    { icon: DashboardBrowsingIcon, label: 'Today', },
-    { icon: Clock01Icon, label: 'Recent' },
-    { icon: Task01Icon, label: 'Tasks' },
-    { icon: Calendar03Icon, label: 'Calendar' },
+    { icon: DashboardBrowsingIcon, label: 'Overview' },
+    { icon: FileImportIcon, label: 'Incoming' },
+    { icon: Folder01Icon, label: 'Case files', count: 1 },
+    { icon: LegalDocument01Icon, label: 'Prosecutions' },
+    { icon: Calendar03Icon, label: 'Court diary' },
+    { icon: LegalDocument01Icon, label: 'Legal advisory' },
+    { icon: Task01Icon, label: 'Complaints' },
     { icon: LegalDocument01Icon, label: 'Documents' },
-  ] },
-  { label: 'Files', rows: [
-    { icon: FileImportIcon, label: 'Inbox' },
-    { icon: Folder01Icon, label: 'All files' },
-    { icon: Folder01Icon, label: 'New', count: 1 },
-    { icon: Folder01Icon, label: 'In review' },
-    { icon: Folder01Icon, label: 'To decide' },
-    { icon: Folder01Icon, label: 'To prepare' },
-    { icon: Folder01Icon, label: 'To hand over' },
-    { icon: Folder01Icon, label: 'Following up' },
-    { icon: Folder01Icon, label: 'With Police' },
-    { icon: Folder01Icon, label: 'Closed' },
-  ] },
-  { label: 'Office', rows: [
-    { icon: UserGroupIcon, label: 'People' },
-    { icon: NetworkIcon, label: 'Police stations' },
-    { icon: Analytics01Icon, label: 'Workload' },
-    { icon: ChartBarLineIcon, label: 'Statistics' },
+    { icon: UserGroupIcon, label: 'Office' },
+    { icon: NetworkIcon, label: 'Postbox', count: 2 },
   ] },
 ]
 
@@ -50,8 +37,8 @@ function DppTodayPage() {
       <article className="page">
         <header className="page-header">
           <div>
-            <p className="text-[0.8125rem] font-medium text-muted-foreground">Tuesday, November 17, 2026</p>
-            <h1>Today</h1>
+            <p className="text-[0.8125rem] font-medium text-muted-foreground">Sunday, November 29, 2026</p>
+            <h1>Overview</h1>
           </div>
           <div className="page-actions">
             <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-[550] text-primary-foreground shadow-xs">
@@ -60,11 +47,11 @@ function DppTodayPage() {
           </div>
         </header>
 
-        <Group title="Needs attention · 1">
+        <Group title="Further inquiries · 1">
           <GroupRow
             icon={<RowIcon><HugeiconsIcon icon={Folder01Icon} /></RowIcon>}
-            label="State vs. Okello: theft of motor vehicle"
-            detail="ODPP/KLA/0142/2026 · Robert Okello · Waiting 3 days."
+            label="CRB 016/2026 · Motorcycle ownership and identification"
+            detail="DEMO/016/2026 · Directions issued to Kawempe Police Station."
             chevron
           />
         </Group>
@@ -75,15 +62,15 @@ function DppTodayPage() {
             <span className="text-[0.8125rem] text-primary-ink">Workload</span>
           </div>
           <div className="grid grid-cols-4 gap-3">
-            <Stat label="Awaiting a decision" value={1} tone="attention" />
-            <Stat label="New files" value={1} />
-            <Stat label="With Police" value={2} />
+            <Stat label="Awaiting a decision" value={0} />
+            <Stat label="New files" value={0} />
+            <Stat label="With Police" value={1} />
             <Stat label="Drafts to issue" value={0} />
           </div>
         </section>
 
         <Group title="Recent activity">
-          <GroupRow label="Police referral received" detail="State vs. Okello: theft of motor vehicle" value={<span className="text-xs">3 days ago</span>} />
+          <GroupRow label="Further inquiry directions issued" detail="CRB 016/2026 · Motorcycle ownership and identification" value={<span className="text-xs">29 November</span>} />
         </Group>
       </article>
   )
@@ -92,18 +79,16 @@ function DppTodayPage() {
 export function DppToday() {
   return (
     <AppShell
-      product="Pleadli · ODPP" office="Kampala Central Office" crest="/images/brand/dpp-crest.png"
+      product="Pleadli · ODPP" office="Kampala Central" crest="/images/brand/dpp-crest.png"
       sections={sections}
-      user={{ initials: 'GN', name: 'Grace Nakato', sub: 'Senior State Attorney' }}
-      banner={<div className="flex h-8 shrink-0 items-center justify-center gap-2 bg-muted/60 text-xs text-muted-foreground">Pleadli DPP trial: 30 days left. <span className="font-medium text-foreground">Licence</span></div>}
+      user={{ initials: 'AN', name: 'Amy Nabirye', sub: 'State Attorney' }}
       screens={[
-  { row: "Today", tab: { icon: DashboardBrowsingIcon, label: "Today" }, content: <DppTodayPage /> },
-  { row: "Inbox", tab: { icon: FileImportIcon, label: "Inbox" }, content: <ListPage title="Inbox" action="Receive a file" groups={[{ title: "Waiting for review · 1", items: [
-    { title: "State vs. Okello: theft of motor vehicle", detail: "From Kira Road Police Station. Received 3 days ago." },
+  { row: "Overview", tab: { icon: DashboardBrowsingIcon, label: "Overview" }, content: <DppTodayPage /> },
+  { row: "Incoming", tab: { icon: FileImportIcon, label: "Incoming" }, content: <ListPage title="Incoming" action="Receive a file" groups={[{ title: "Received referrals", items: [
+    { title: "CRB 016/2026 · Motorcycle ownership and identification", detail: "From Kawempe Police Station · DEMO/016/2026 · Received 29 November 2026." },
   ] }]} /> },
-  { row: "All files", tab: { icon: Folder01Icon, label: "All files" }, content: <ListPage title="All files" action="New file" groups={[{ title: "Open", items: [
-    { title: "State vs. Okello: theft of motor vehicle", detail: "ODPP/KLA/0142/2026 · Robert Okello", right: "Awaiting decision" },
-    { title: "State vs. Auma: assault", detail: "ODPP/KLA/0139/2026 · Grace Auma", right: "With Police" },
+  { row: "Case files", tab: { icon: Folder01Icon, label: "Case files" }, content: <ListPage title="Case files" action="New file" groups={[{ title: "Open", items: [
+    { title: "CRB 016/2026 · Motorcycle ownership and identification", detail: "DEMO/016/2026 · Ownership and identification remain unestablished.", right: "With Police" },
   ] }]} /> },
 ]}
     />

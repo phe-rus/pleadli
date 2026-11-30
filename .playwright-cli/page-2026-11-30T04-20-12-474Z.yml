@@ -1,0 +1,388 @@
+- generic [active] [ref=f8e1]:
+  - generic [ref=f8e2]:
+    - banner [ref=f8e4]:
+      - generic [ref=f8e5]:
+        - generic [ref=f8e6]:
+          - link "Pleadli" [ref=f8e7] [cursor=pointer]:
+            - /url: /
+          - navigation "Primary" [ref=f8e8]:
+            - button "Explore Pleadli" [ref=f8e9] [cursor=pointer]
+            - button "Learn" [ref=f8e12] [cursor=pointer]
+            - link "Licensing" [ref=f8e15] [cursor=pointer]:
+              - /url: /licensing
+            - link "Talk to us" [ref=f8e16] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=f8e17]:
+          - button "Language" [ref=f8e18] [cursor=pointer]:
+            - generic [ref=f8e23]: en
+          - link "Sign in" [ref=f8e26] [cursor=pointer]:
+            - /url: /login
+          - link "Downloads" [ref=f8e27] [cursor=pointer]:
+            - /url: /downloads
+    - article [ref=f8e29]:
+      - generic [ref=f8e30]:
+        - generic [ref=f8e32]:
+          - generic [ref=f8e33]:
+            - img [ref=f8e35] [cursor=pointer]
+            - generic [ref=f8e38]: Building now
+          - heading "Pleadli Police" [level=1] [ref=f8e39]
+          - paragraph [ref=f8e40]: A clearer picture. Every shift. From the first report to the next enquiry. Keep cases, statements and custody records close at hand.
+          - paragraph [ref=f8e41]: Uganda Police Force
+          - generic [ref=f8e42]:
+            - button "Download Pleadli Police" [ref=f8e43] [cursor=pointer]
+            - button "See the roadmap" [ref=f8e44] [cursor=pointer]
+        - figure "Explore a development version with fictional records. Available downloads may differ." [ref=f8e47]:
+          - generic [ref=f8e50]:
+            - generic [ref=f8e51]:
+              - generic [ref=f8e53]:
+                - generic [aria-hidden]:
+                  - group:
+                    - button
+                    - button
+                    - button
+                - button "Sidebar" [expanded]
+              - generic [ref=f8e55]:
+                - generic [ref=f8e56]: Pleadli Police
+                - generic [ref=f8e57]: Kampala Central Police Station
+              - generic [ref=f8e58]:
+                - generic [ref=f8e59]:
+                  - img [ref=f8e60] [cursor=pointer]
+                  - generic [ref=f8e63]: Search
+                  - generic [ref=f8e64]: Ctrl K
+                - generic [ref=f8e65]: +
+              - generic [ref=f8e66]:
+                - generic [ref=f8e68]:
+                  - generic [ref=f8e69] [cursor=pointer]: Today
+                  - generic [ref=f8e74] [cursor=pointer]: Station diary
+                  - generic [ref=f8e81]:
+                    - img [ref=f8e83] [cursor=pointer]
+                    - generic [ref=f8e87]: Incidents
+                  - generic [ref=f8e88]:
+                    - img [ref=f8e90] [cursor=pointer]
+                    - generic [ref=f8e97]: People
+                  - generic [ref=f8e98]:
+                    - img [ref=f8e100] [cursor=pointer]
+                    - generic [ref=f8e110]: Vehicles
+                  - generic [ref=f8e111]:
+                    - img [ref=f8e113] [cursor=pointer]
+                    - generic [ref=f8e115]: Documents
+                - generic [ref=f8e116]:
+                  - generic [ref=f8e117]: Cells
+                  - generic [ref=f8e118]:
+                    - generic [ref=f8e119] [cursor=pointer]:
+                      - generic [ref=f8e125]: In custody
+                      - generic [ref=f8e126]: "1"
+                    - generic [ref=f8e127]:
+                      - img [ref=f8e129] [cursor=pointer]
+                      - generic [ref=f8e136]: Bonds and sureties
+                - generic [ref=f8e137]:
+                  - generic [ref=f8e138]: Cases
+                  - generic [ref=f8e139]:
+                    - generic [ref=f8e140]:
+                      - img [ref=f8e142] [cursor=pointer]
+                      - generic [ref=f8e144]: Under investigation
+                      - generic [ref=f8e145]: "3"
+                    - generic [ref=f8e146]:
+                      - img [ref=f8e148] [cursor=pointer]
+                      - generic [ref=f8e150]: With the DPP
+                      - generic [ref=f8e151]: "1"
+                    - generic [ref=f8e152]:
+                      - img [ref=f8e154] [cursor=pointer]
+                      - generic [ref=f8e156]: Closed
+                    - generic [ref=f8e157]:
+                      - img [ref=f8e159] [cursor=pointer]
+                      - generic [ref=f8e161]: All cases
+                - generic [ref=f8e162]:
+                  - generic [ref=f8e163]: Case papers
+                  - generic [ref=f8e164]:
+                    - generic [ref=f8e165]:
+                      - img [ref=f8e167] [cursor=pointer]
+                      - generic [ref=f8e170]: Statements
+                    - generic [ref=f8e171]:
+                      - img [ref=f8e173] [cursor=pointer]
+                      - generic [ref=f8e176]: Exhibits
+                    - generic [ref=f8e177]:
+                      - img [ref=f8e179] [cursor=pointer]
+                      - generic [ref=f8e181]: Charge sheets
+                    - generic [ref=f8e182]:
+                      - img [ref=f8e184] [cursor=pointer]
+                      - generic [ref=f8e189]: Referrals
+                - generic [ref=f8e190]:
+                  - generic [ref=f8e191]: Station
+                  - generic [ref=f8e192]:
+                    - generic [ref=f8e193]:
+                      - img [ref=f8e195] [cursor=pointer]
+                      - generic [ref=f8e198]: Officers
+                    - generic [ref=f8e199]:
+                      - img [ref=f8e201] [cursor=pointer]
+                      - generic [ref=f8e204]: Duty roster
+                    - generic [ref=f8e205]:
+                      - img [ref=f8e207] [cursor=pointer]
+                      - generic [ref=f8e211]: Armory
+                    - generic [ref=f8e212]:
+                      - img [ref=f8e214] [cursor=pointer]
+                      - generic [ref=f8e217]: Impounded assets
+                    - generic [ref=f8e218]:
+                      - img [ref=f8e220] [cursor=pointer]
+                      - generic [ref=f8e224]: Statistics
+              - generic [ref=f8e225]:
+                - generic [ref=f8e226]:
+                  - generic [ref=f8e227]: JA
+                  - generic [ref=f8e228]:
+                    - generic [ref=f8e229]: Inspector Joan Atim
+                    - generic [ref=f8e230]: Kampala Central Police Station · Administrator
+                - generic [ref=f8e231]: EN
+                - img [ref=f8e233] [cursor=pointer]
+                - img [ref=f8e237] [cursor=pointer]
+            - generic [ref=f8e241]:
+              - generic [ref=f8e242]:
+                - generic [ref=f8e243]: Today
+                - navigation [ref=f8e250]:
+                  - generic [ref=f8e251]:
+                    - img [ref=f8e253] [cursor=pointer]
+                    - img [ref=f8e256] [cursor=pointer]
+              - main [ref=f8e258]:
+                - article [ref=f8e260]:
+                  - generic [ref=f8e261]:
+                    - generic [ref=f8e262]:
+                      - paragraph [ref=f8e263]: Tuesday 17 November
+                      - heading "Today" [level=1] [ref=f8e264]
+                    - generic [ref=f8e266]:
+                      - img [ref=f8e267] [cursor=pointer]
+                      - text: New diary entry
+                  - generic [ref=f8e268]:
+                    - heading "Cannot wait" [level=2] [ref=f8e269]
+                    - list [ref=f8e270]:
+                      - listitem [ref=f8e271]:
+                        - strong [ref=f8e272]: Wasswa, Mungu M.
+                        - generic [ref=f8e273]: 8 hours left. Must be in court or released by Tue 11:47 AM.
+                  - generic [ref=f8e274]:
+                    - generic [ref=f8e275]:
+                      - generic [ref=f8e276]: In custody
+                      - generic [ref=f8e277]: "1"
+                    - generic [ref=f8e278]:
+                      - generic [ref=f8e279]: Diary entries today
+                      - generic [ref=f8e280]: "5"
+                    - generic [ref=f8e281]:
+                      - generic [ref=f8e282]: Under investigation
+                      - generic [ref=f8e283]: "3"
+                    - generic [ref=f8e284]:
+                      - generic [ref=f8e285]: On duty now
+                      - generic [ref=f8e286]: "4"
+                  - generic [ref=f8e287]:
+                    - heading "Waiting for a reply" [level=2] [ref=f8e289]
+                    - generic [ref=f8e291]:
+                      - img [ref=f8e294] [cursor=pointer]
+                      - generic [ref=f8e299]:
+                        - generic [ref=f8e300]: CC-2026-0001
+                        - generic [ref=f8e301]: Sent to Resident State Attorney, Buganda Road 56 seconds ago
+                      - img [aria-hidden] [ref=f8e302] [cursor=pointer]
+                  - generic [ref=f8e304]:
+                    - heading "Just happened" [level=2] [ref=f8e306]
+                    - generic [ref=f8e307]:
+                      - generic [ref=f8e308]:
+                        - generic [ref=f8e309]:
+                          - generic [ref=f8e310]: Handover to Mungu Wasswa
+                          - generic [ref=f8e311]: Deborah Wasswa
+                        - generic [ref=f8e312]: 56 seconds ago
+                      - generic [ref=f8e314]:
+                        - generic [ref=f8e315]:
+                          - generic [ref=f8e316]: Deborah Wasswa checked in
+                          - generic [ref=f8e317]: Badge entry
+                        - generic [ref=f8e318]: 58 seconds ago
+      - generic [ref=f8e321]:
+        - generic [ref=f8e322]:
+          - generic [ref=f8e323]:
+            - generic [ref=f8e324]: "01"
+            - paragraph [ref=f8e325]: Front desk, station diary and investigations
+          - generic [ref=f8e326]:
+            - generic [ref=f8e327]: "02"
+            - paragraph [ref=f8e328]: Named officers, station command and custody records
+          - generic [ref=f8e329]:
+            - generic [ref=f8e330]: "03"
+            - paragraph [ref=f8e331]: Statements, exhibits, papers and referral to DPP
+        - heading "Explore features and availability" [level=2] [ref=f8e333]
+        - generic [ref=f8e334]:
+          - generic [ref=f8e335]:
+            - heading "The problem" [level=2] [ref=f8e336]
+            - paragraph [ref=f8e337]: A case today is typed once into a station diary, again into a CRB entry, again into a charge sheet, and again for every institution downstream. Nothing in that chain is a shared record, so status only exists in whoever last picked up the phone.
+          - generic [ref=f8e338]:
+            - heading "In use" [level=2] [ref=f8e339]
+            - paragraph [ref=f8e340]: An officer opens Pleadli Police at the start of a shift to see the station's own open cases, duty roster, and anyone still in custody approaching the 48-hour constitutional limit, then works each case from intake through referral without re-typing the same facts into a separate system.
+          - generic [ref=f8e341]:
+            - generic [ref=f8e342]:
+              - heading "Who it's for" [level=2] [ref=f8e343]
+              - list [ref=f8e344]:
+                - listitem [ref=f8e345]: Investigating officers
+                - listitem [ref=f8e347]: Station duty officers
+                - listitem [ref=f8e349]: Officers in charge
+                - listitem [ref=f8e351]: Records and CRB clerks
+            - generic [ref=f8e353]:
+              - heading "The records you keep" [level=2] [ref=f8e354]
+              - list [ref=f8e355]:
+                - generic [ref=f8e356]: Incident
+                - generic [ref=f8e357]: CRB entry
+                - generic [ref=f8e358]: Investigation
+                - generic [ref=f8e359]: Statements
+                - generic [ref=f8e360]: Evidence and exhibits
+                - generic [ref=f8e361]: Custody
+                - generic [ref=f8e362]: Station diary
+                - generic [ref=f8e363]: Investigation actions
+          - separator [ref=f8e364]
+          - generic [ref=f8e365]:
+            - generic [ref=f8e366]:
+              - heading "Made for your working day" [level=2] [ref=f8e367]
+              - paragraph [ref=f8e368]: From the first task to the next decision, keep the work in one place.
+            - generic [ref=f8e369]:
+              - generic [ref=f8e370]:
+                - generic [ref=f8e371]: "1"
+                - heading "Intake to investigation" [level=3] [ref=f8e374]
+                - paragraph [ref=f8e375]: An incident becomes a CRB-numbered case, assigned to an investigating officer, without retyping what was already recorded at the desk.
+              - generic [ref=f8e376]:
+                - generic [ref=f8e377]: "2"
+                - heading "Custody and the 48-hour clock" [level=3] [ref=f8e380]
+                - paragraph [ref=f8e381]: Everyone currently held is visible against the constitutional production deadline, not tracked from memory or a paper register.
+              - generic [ref=f8e382]:
+                - generic [ref=f8e383]: "3"
+                - heading "Referral to DPP" [level=3] [ref=f8e385]
+                - paragraph [ref=f8e386]: Send a signed referral snapshot with its statements and evidence to DPP. Read returned inquiry instructions and resubmit supplementary material into the same prosecution file.
+          - generic [ref=f8e387]:
+            - heading "Features" [level=2] [ref=f8e388]
+            - generic [ref=f8e389]:
+              - generic [ref=f8e390]:
+                - img [ref=f8e391] [cursor=pointer]
+                - text: Front desk, station diary, incidents and Crime Record Book
+              - generic [ref=f8e394]:
+                - img [ref=f8e395] [cursor=pointer]
+                - text: Investigation assignment, statements, notes and exhibits
+              - generic [ref=f8e398]:
+                - img [ref=f8e399] [cursor=pointer]
+                - text: Arrest, arrival, admission, temporary absence and police bond
+              - generic [ref=f8e402]:
+                - img [ref=f8e403] [cursor=pointer]
+                - text: Station command, duty roster, handover and property movements
+              - generic [ref=f8e406]:
+                - img [ref=f8e407] [cursor=pointer]
+                - text: Received files, issued papers, PDF and Word exports
+              - generic [ref=f8e410]:
+                - img [ref=f8e411] [cursor=pointer]
+                - text: Offline spoken statements with an optional Whisper model
+          - separator [ref=f8e414]
+          - generic [ref=f8e415]:
+            - generic [ref=f8e416]:
+              - heading "What you can use today" [level=2] [ref=f8e417]
+              - paragraph [ref=f8e418]: See what is available, what is being improved, and what is still to come.
+            - generic [ref=f8e419]:
+              - generic [ref=f8e420]:
+                - generic [ref=f8e421]:
+                  - img [ref=f8e422] [cursor=pointer]
+                  - generic [ref=f8e425]: Offline
+                  - generic [ref=f8e426]: Real today
+                - paragraph [ref=f8e427]: Local encrypted database; no network dependency for daily station work.
+              - generic [ref=f8e428]:
+                - generic [ref=f8e429]:
+                  - img [ref=f8e430] [cursor=pointer]
+                  - generic [ref=f8e433]: Security
+                  - generic [ref=f8e434]: Real today
+                - paragraph [ref=f8e435]: Local SQLCipher database, sealed attachment vault, named officer sessions and an attributed audit trail. Command authority is separate from technical administration; restricted investigations have explicit access lists.
+              - generic [ref=f8e436]:
+                - generic [ref=f8e437]:
+                  - img [ref=f8e438] [cursor=pointer]
+                  - generic [ref=f8e441]: Documents
+                  - generic [ref=f8e442]: Real today
+                - paragraph [ref=f8e443]: Received files stay with the investigation. Station papers support PDF and Word export, provenance and verification codes. A correction produces a new issued paper; earlier issued wording is preserved. These are station papers, not certified reproductions of prescribed forms.
+              - generic [ref=f8e444]:
+                - generic [ref=f8e445]:
+                  - img [ref=f8e446] [cursor=pointer]
+                  - generic [ref=f8e448]: AI
+                  - generic [ref=f8e449]: Partial
+                - paragraph [ref=f8e450]: Police supports offline spoken-statement transcription using a separately downloaded Whisper model. An officer reviews and corrects the words and retains the recording. General conversational AI is not included; live-microphone and local-language accuracy require office testing.
+          - generic [ref=f8e451]:
+            - generic [ref=f8e452]:
+              - heading "What's still ahead" [level=2] [ref=f8e453]
+              - paragraph [ref=f8e454]: The next improvements we are working towards.
+            - list [ref=f8e455]:
+              - listitem [ref=f8e456]:
+                - img [ref=f8e457] [cursor=pointer]
+                - text: "Several computers sharing one office’s records: not available in this release"
+              - listitem [ref=f8e459]:
+                - img [ref=f8e460] [cursor=pointer]
+                - text: Traffic-specific records and broader jurisdictional validation
+              - listitem [ref=f8e462]:
+                - img [ref=f8e463] [cursor=pointer]
+                - text: Native-speaker review of French and Swahili translations
+          - generic [ref=f8e465]:
+            - heading "Connecting to other applications" [level=2] [ref=f8e466]
+            - paragraph [ref=f8e467]: Police and DPP exchange signed, encrypted referrals, receipts and directions through an approved connection. Daily records remain local. Multi-computer office sharing is unavailable. Police correspondence cannot authorise prison admission.
+        - generic [ref=f8e468]:
+          - generic [ref=f8e469]:
+            - heading "Download Pleadli Police" [level=2] [ref=f8e470]
+            - paragraph [ref=f8e471]: "Windows. Installed copies update themselves. Early: in active development and testing, not yet field-validated."
+          - generic [ref=f8e472]:
+            - button "Download Pleadli Police · Windows" [ref=f8e473] [cursor=pointer]: Download for Windows
+            - paragraph [ref=f8e474]: Windows 64-bit · v0.1.7 · 19.1 MB · Nov 29, 2026
+            - link "Release notes" [ref=f8e476] [cursor=pointer]:
+              - /url: https://github.com/phe-rus/pleadli-releases/releases/tag/police-v0.1.7
+        - generic [ref=f8e477]:
+          - heading "Other applications" [level=2] [ref=f8e478]
+          - generic [ref=f8e479]:
+            - link "Pleadli DPP" [ref=f8e480] [cursor=pointer]:
+              - /url: /products/dpp
+            - link "Pleadli Courts" [ref=f8e486] [cursor=pointer]:
+              - /url: /products/courts
+            - link "Pleadli Lawyers" [ref=f8e493] [cursor=pointer]:
+              - /url: /products/lawyers
+            - link "Pleadli Prisons" [ref=f8e500] [cursor=pointer]:
+              - /url: /products/prisons
+    - contentinfo [ref=f8e503]:
+      - generic [ref=f8e504]:
+        - generic [ref=f8e505]:
+          - generic [ref=f8e506]:
+            - link "Pleadli" [ref=f8e507] [cursor=pointer]:
+              - /url: /
+            - paragraph [ref=f8e508]: Considered tools. For work that matters.
+          - navigation [ref=f8e509]:
+            - generic [ref=f8e510]: Product
+            - link "Explore Pleadli" [ref=f8e511] [cursor=pointer]:
+              - /url: /products
+            - link "Licensing" [ref=f8e512] [cursor=pointer]:
+              - /url: /licensing
+            - link "Downloads" [ref=f8e513] [cursor=pointer]:
+              - /url: /downloads
+            - link "Roadmap" [ref=f8e514] [cursor=pointer]:
+              - /url: /roadmap
+          - navigation [ref=f8e515]:
+            - generic [ref=f8e516]: Learn
+            - link "Getting started" [ref=f8e517] [cursor=pointer]:
+              - /url: /docs/getting-started
+            - link "Your guide" [ref=f8e518] [cursor=pointer]:
+              - /url: /docs
+            - link "About" [ref=f8e519] [cursor=pointer]:
+              - /url: /about
+            - link "Verify a paper" [ref=f8e520] [cursor=pointer]:
+              - /url: /verify
+            - link "Follow a case" [ref=f8e521] [cursor=pointer]:
+              - /url: /track
+            - link "Sign in" [ref=f8e522] [cursor=pointer]:
+              - /url: /login
+          - generic [ref=f8e523]:
+            - link "Talk to us" [ref=f8e524] [cursor=pointer]:
+              - /url: /contact
+            - link "pleadli@pleadli.com" [ref=f8e525] [cursor=pointer]:
+              - /url: mailto:pleadli@pleadli.com
+            - link "+256 772 591 289" [ref=f8e526] [cursor=pointer]:
+              - /url: tel:+256772591289
+            - generic [ref=f8e527]: Justice Vincent Opyene
+        - generic [ref=f8e528]:
+          - paragraph [ref=f8e529]: © 2026 Pleadli. All rights reserved.
+          - navigation [ref=f8e530]:
+            - link "Licensing" [ref=f8e531] [cursor=pointer]:
+              - /url: /licensing
+            - link "Roadmap" [ref=f8e532] [cursor=pointer]:
+              - /url: /roadmap
+            - link "Talk to us" [ref=f8e533] [cursor=pointer]:
+              - /url: /contact
+  - generic:
+    - region "Notifications alt+T"
+  - status [ref=f8e534]
+  - alert [ref=f8e535]

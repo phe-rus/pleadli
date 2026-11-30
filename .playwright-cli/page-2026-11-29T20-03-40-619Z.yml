@@ -1,0 +1,184 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - banner [ref=e4]:
+      - generic [ref=e5]:
+        - generic [ref=e6]:
+          - link "Pleadli" [ref=e7] [cursor=pointer]:
+            - /url: /
+          - navigation "Primary" [ref=e8]:
+            - button "Explore Pleadli" [ref=e9] [cursor=pointer]
+            - button "Learn" [ref=e12] [cursor=pointer]
+            - link "Licensing" [ref=e15] [cursor=pointer]:
+              - /url: /licensing
+            - link "Talk to us" [ref=e16] [cursor=pointer]:
+              - /url: /contact
+        - generic [ref=e17]:
+          - button "Language" [ref=e18] [cursor=pointer]:
+            - generic [ref=e23]: en
+          - link "Sign in" [ref=e26] [cursor=pointer]:
+            - /url: /login
+          - link "Downloads" [ref=e27] [cursor=pointer]:
+            - /url: /downloads
+    - article [ref=e29]:
+      - generic [ref=e30]:
+        - heading "Choose the app for your work." [level=1] [ref=e31]
+        - paragraph [ref=e32]: Download the current Windows x64 release. Applications awaiting the latest update are blurred and unavailable until their new installers are published.
+        - paragraph [ref=e33]:
+          - img [ref=e34] [cursor=pointer]
+          - text: Early releases, still being developed and tested. Institutional connections and some features are not finished.
+      - region "Explore Pleadli" [ref=e37]:
+        - generic [ref=e40]:
+          - generic [ref=e41]:
+            - img [ref=e43] [cursor=pointer]
+            - heading "Pleadli Police" [level=2] [ref=e46]
+          - paragraph [ref=e47]: Investigation and station operations, owned by the station that runs them.
+          - generic [ref=e48]:
+            - generic [ref=e49]:
+              - button "Download Pleadli Police · Windows" [ref=e50] [cursor=pointer]: Download for Windows
+              - paragraph [ref=e51]: Windows 64-bit · v0.1.7 · 19.1 MB · Nov 29, 2026
+              - link "Release notes" [ref=e53] [cursor=pointer]:
+                - /url: https://github.com/phe-rus/pleadli-releases/releases/tag/police-v0.1.7
+            - generic [ref=e54]:
+              - link "Learn more" [ref=e55] [cursor=pointer]:
+                - /url: /products/police
+              - link "Talk to us" [ref=e58] [cursor=pointer]:
+                - /url: mailto:pleadli@pleadli.com?subject=Pleadli%20Police%20enquiry
+        - generic [ref=e62]:
+          - generic [aria-hidden]:
+            - generic:
+              - heading [level=2]: Pleadli DPP
+            - paragraph: Charging decisions and prosecution work, on the file Police actually referred.
+            - generic:
+              - generic:
+                - button [disabled]: Awaiting update
+                - paragraph: Download opens when version 0.1.7 is published.
+              - generic:
+                - link:
+                  - /url: /products/dpp
+                  - text: Learn more
+                - link:
+                  - /url: mailto:pleadli@pleadli.com?subject=Pleadli%20DPP%20enquiry
+                  - text: Talk to us
+          - generic [ref=e63]:
+            - heading "Pleadli DPP" [level=2] [ref=e64]
+            - paragraph [ref=e65]: Awaiting update
+            - paragraph [ref=e66]: Download opens when version 0.1.7 is published.
+        - generic [ref=e68]:
+          - generic [aria-hidden]:
+            - generic:
+              - heading [level=2]: Pleadli Courts
+            - paragraph: The bench and courtroom workspace, useful with zero connection to ECCMIS.
+            - generic:
+              - generic:
+                - button [disabled]: Awaiting update
+                - paragraph: Download opens when version 0.1.7 is published.
+              - generic:
+                - link:
+                  - /url: /products/courts
+                  - text: Learn more
+                - link:
+                  - /url: mailto:pleadli@pleadli.com?subject=Pleadli%20Courts%20enquiry
+                  - text: Talk to us
+          - generic [ref=e69]:
+            - heading "Pleadli Courts" [level=2] [ref=e70]
+            - paragraph [ref=e71]: Awaiting update
+            - paragraph [ref=e72]: Download opens when version 0.1.7 is published.
+        - generic [ref=e74]:
+          - generic [aria-hidden]:
+            - generic:
+              - heading [level=2]: Pleadli Lawyers
+            - paragraph: "Every kind of legal practice: matters, deadlines, filings, money and registers."
+            - generic:
+              - generic:
+                - button [disabled]: Awaiting update
+                - paragraph: Download opens when version 0.1.7 is published.
+              - generic:
+                - link:
+                  - /url: /products/lawyers
+                  - text: Learn more
+                - link:
+                  - /url: mailto:pleadli@pleadli.com?subject=Pleadli%20Lawyers%20enquiry
+                  - text: Talk to us
+          - generic [ref=e75]:
+            - heading "Pleadli Lawyers" [level=2] [ref=e76]
+            - paragraph [ref=e77]: Awaiting update
+            - paragraph [ref=e78]: Download opens when version 0.1.7 is published.
+        - generic [ref=e80]:
+          - generic [aria-hidden]:
+            - generic:
+              - heading [level=2]: Pleadli Prisons
+            - paragraph: Custody, welfare, and facility operations, from admission to release.
+            - generic:
+              - generic:
+                - button [disabled]: Awaiting update
+                - paragraph: Download opens when version 0.1.7 is published.
+              - generic:
+                - link:
+                  - /url: /products/prisons
+                  - text: Learn more
+                - link:
+                  - /url: mailto:pleadli@pleadli.com?subject=Pleadli%20Prisons%20enquiry
+                  - text: Talk to us
+          - generic [ref=e81]:
+            - heading "Pleadli Prisons" [level=2] [ref=e82]
+            - paragraph [ref=e83]: Awaiting update
+            - paragraph [ref=e84]: Download opens when version 0.1.7 is published.
+      - generic [ref=e85]:
+        - heading [level=3] [ref=e87]:
+          - button "Before you install" [ref=e88] [cursor=pointer]
+        - heading [level=3] [ref=e90]:
+          - button "Getting started" [ref=e91] [cursor=pointer]
+        - heading [level=3] [ref=e93]:
+          - button "Get help with installation" [ref=e94] [cursor=pointer]
+    - contentinfo [ref=e95]:
+      - generic [ref=e96]:
+        - generic [ref=e97]:
+          - generic [ref=e98]:
+            - link "Pleadli" [ref=e99] [cursor=pointer]:
+              - /url: /
+            - paragraph [ref=e100]: Considered tools. For work that matters.
+          - navigation [ref=e101]:
+            - generic [ref=e102]: Product
+            - link "Explore Pleadli" [ref=e103] [cursor=pointer]:
+              - /url: /products
+            - link "Licensing" [ref=e104] [cursor=pointer]:
+              - /url: /licensing
+            - link "Downloads" [ref=e105] [cursor=pointer]:
+              - /url: /downloads
+            - link "Roadmap" [ref=e106] [cursor=pointer]:
+              - /url: /roadmap
+          - navigation [ref=e107]:
+            - generic [ref=e108]: Learn
+            - link "Getting started" [ref=e109] [cursor=pointer]:
+              - /url: /docs/getting-started
+            - link "Your guide" [ref=e110] [cursor=pointer]:
+              - /url: /docs
+            - link "About" [ref=e111] [cursor=pointer]:
+              - /url: /about
+            - link "Verify a paper" [ref=e112] [cursor=pointer]:
+              - /url: /verify
+            - link "Follow a case" [ref=e113] [cursor=pointer]:
+              - /url: /track
+            - link "Sign in" [ref=e114] [cursor=pointer]:
+              - /url: /login
+          - generic [ref=e115]:
+            - link "Talk to us" [ref=e116] [cursor=pointer]:
+              - /url: /contact
+            - link "pleadli@pleadli.com" [ref=e117] [cursor=pointer]:
+              - /url: mailto:pleadli@pleadli.com
+            - link "+256 772 591 289" [ref=e118] [cursor=pointer]:
+              - /url: tel:+256772591289
+            - generic [ref=e119]: Justice Vincent Opyene
+        - generic [ref=e120]:
+          - paragraph [ref=e121]: © 2026 Pleadli. All rights reserved.
+          - navigation [ref=e122]:
+            - link "Licensing" [ref=e123] [cursor=pointer]:
+              - /url: /licensing
+            - link "Roadmap" [ref=e124] [cursor=pointer]:
+              - /url: /roadmap
+            - link "Talk to us" [ref=e125] [cursor=pointer]:
+              - /url: /contact
+  - generic:
+    - region "Notifications alt+T"
+  - status [ref=e126]
+  - alert [ref=e127]

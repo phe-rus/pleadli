@@ -20,7 +20,7 @@ for slug in police dpp courts lawyers prisons; do webp "$slug-today" 0 0 1280 86
 # One cut for each item of the strip, each from a different screen.
 webp courts-today             0   0 1280 740 1344 courts-bench
 webp dpp-today              256   0 1024 520 1100 dpp-desk
-webp police-in-custody        0   0  900 860  800 police-cells
+webp police-custody           0   0  900 860  800 police-cells
 webp lawyers-criminal-register 0  0 1280 600 1216 lawyers-register
 webp prisons-today           256   0  900 620  960 prisons-held
 ls -la "$out" | awk '{print $5, $9}'

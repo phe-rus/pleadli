@@ -61,5 +61,13 @@ const sw = {
 export function productScreenshots(slug: string) {
   const keys = screenshots[slug as keyof typeof screenshots] ?? []
   const text = localized(captions, { fr, sw })
-  return keys.map((key) => ({ src: `/images/${key === 'police-assault' || key === 'prisons-privacy' ? 'delivery-017' : 'delivery-016'}/${key}.webp`, alt: text[key] }))
+  return keys.map((key) => {
+    const fullWindow = key === 'police-assault' || key === 'prisons-privacy'
+    return {
+      src: `/images/${fullWindow ? 'delivery-017' : 'delivery-016'}/${key}.webp`,
+      alt: text[key],
+      width: fullWindow ? 1600 : 1280,
+      height: fullWindow ? 900 : 840,
+    }
+  })
 }

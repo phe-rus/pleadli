@@ -19,7 +19,7 @@ const call = async (method: string, path: string, body?: unknown) => {
 }
 
 // Which row to open for the second picture of each app.
-const second: Record<string, string> = { police: 'In custody', dpp: 'Inbox', courts: 'Cause list', lawyers: 'Criminal register', prisons: 'Everyone held' }
+const second: Record<string, string> = { police: 'Custody', dpp: 'Incoming', courts: 'Cause list', lawyers: 'Criminal register', prisons: 'Prisoners' }
 
 try {
   await wait(1200)
