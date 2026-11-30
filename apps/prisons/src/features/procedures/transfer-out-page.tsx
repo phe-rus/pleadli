@@ -37,7 +37,7 @@ export function TransferOutPage({ prisonerId }: { prisonerId: string }) {
   const { data: prisoner } = usePrisoner(prisonerId)
   const { data: transfers } = useTransfersForPrisoner(prisonerId)
   const open = transfers.find((row) => row.direction === 'out' && (row.state === 'preparing' || row.state === 'in_transit')) ?? null
-  const [step, setStep] = useState<StepId>(open ? 'checklist' : 'order')
+  const [step, setStep] = useState<StepId>(open?.state === 'in_transit' ? 'dispatch' : open ? 'checklist' : 'order')
   const [sent, setSent] = useState<DispatchResult | null>(null)
 
   if (!prisoner) {
@@ -80,9 +80,10 @@ export function TransferOutPage({ prisonerId }: { prisonerId: string }) {
       }
     >
       {step === 'order' && <OrderStep prisonerId={prisonerId} open={open} inCustody={prisoner.currentStatus === 'in_custody'} onCreated={() => setStep('checklist')} />}
-      {step === 'checklist' && (open?.state === 'preparing' ? <ChecklistStep transferId={open.id} initial={checklist} onDone={() => setStep('dispatch')} /> : <NeedsOpenTransfer open={open} />)}
+      {step === 'checklist' && (open?.state === 'preparing' ? <ChecklistStep key={open.id} transferId={open.id} initial={checklist} onDone={() => setStep('dispatch')} /> : <NeedsOpenTransfer open={open} />)}
       {step === 'dispatch' && (
         <DispatchStep
+          key={open?.id ?? prisonerId}
           transferId={open?.state === 'preparing' ? open.id : null}
           dispatchedTransferId={open?.state === 'in_transit' ? open.id : null}
           sent={sent}
@@ -132,6 +133,7 @@ function OrderStep({ prisonerId, open, inCustody, onCreated }: { prisonerId: str
   }
 
   const submit = async () => {
+    if (prepare.isPending || !Number.isFinite(fromDatetimeLocal(plannedAt))) return
     try {
       await prepare.mutateAsync({
         prisonerId,
@@ -180,7 +182,7 @@ function OrderStep({ prisonerId, open, inCustody, onCreated }: { prisonerId: str
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
       <div>
-        <Button onClick={submit} disabled={!destinationName.trim() || prepare.isPending}>
+        <Button onClick={submit} disabled={!destinationName.trim() || prepare.isPending || !Number.isFinite(fromDatetimeLocal(plannedAt))}>
           {m.route_procedures_start_the_transfer()}
         </Button>
       </div>
@@ -202,6 +204,7 @@ function ChecklistStep({ transferId, initial, onDone }: { transferId: string; in
   const [value, setValue] = useState<Checklist>(initial)
 
   const submit = async () => {
+    if (save.isPending) return
     try {
       await save.mutateAsync({ id: transferId, checklist: value })
       t.success(m.route_procedures_checklist_saved())
@@ -272,7 +275,7 @@ function DispatchStep({
   }
 
   const submit = async () => {
-    if (!transferId) return
+    if (!transferId || dispatch.isPending || !Number.isFinite(fromDatetimeLocal(departedAt))) return
     try {
       const result = await dispatch.mutateAsync({
         id: transferId,
@@ -362,7 +365,7 @@ function DispatchStep({
         {passphrase.length > 0 && passphrase.length < 8 && <p className="text-xs text-destructive">{m.route_procedures_at_least_8_characters()}</p>}
       </div>
       <div>
-        <Button onClick={submit} disabled={passphrase.length < 8 || passphrase !== again || dispatch.isPending}>
+        <Button onClick={submit} disabled={passphrase.length < 8 || passphrase !== again || dispatch.isPending || !Number.isFinite(fromDatetimeLocal(departedAt))}>
           {m.route_procedures_dispatch_and_save_the_sealed_dossier()}
         </Button>
       </div>

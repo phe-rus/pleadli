@@ -42,6 +42,8 @@ export function useAuthoriseDischarge() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['releases'] })
       queryClient.invalidateQueries({ queryKey: ['gate'] })
+      queryClient.invalidateQueries({ queryKey: ['prisoners'] })
+      queryClient.invalidateQueries({ queryKey: ['custody'] })
       queryClient.invalidateQueries({ queryKey: ['today'] })
     },
   })
@@ -54,6 +56,8 @@ export function useRecordAuthorityEvent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['releases'] })
       queryClient.invalidateQueries({ queryKey: ['remand'] })
+      queryClient.invalidateQueries({ queryKey: ['custody'] })
+      queryClient.invalidateQueries({ queryKey: ['today'] })
       queryClient.invalidateQueries({ queryKey: ['prisoners'] })
     },
   })

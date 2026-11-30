@@ -75,7 +75,7 @@ export function TransferBoard() {
             </div>
           </section>
         ))}
-      <CancelDialog transfer={cancelling} onClose={() => setCancelling(null)} />
+      <CancelDialog key={cancelling?.id ?? 'none'} transfer={cancelling} onClose={() => setCancelling(null)} />
     </div>
   )
 }
@@ -180,7 +180,7 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className={cn('flex flex-col')}>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="truncate">{children}</dd>
+      <dd className="wrap-break-word">{children}</dd>
     </div>
   )
 }
@@ -190,7 +190,7 @@ function CancelDialog({ transfer, onClose }: { transfer: Transfer | null; onClos
   const [reason, setReason] = useState('')
 
   const submit = async () => {
-    if (!transfer) return
+    if (!transfer || cancel.isPending) return
     try {
       await cancel.mutateAsync({ id: transfer.id, reason })
       t.success(m.transfers_transfer_cancelled())

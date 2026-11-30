@@ -52,12 +52,18 @@ export function SentenceForm({ prisonerId, current, adding = false, inForce = []
   }
 
   const submit = async () => {
+    if (setSentence.isPending) return
+    const numbers = [forfeited, credit, ...(!isLife ? [years, months, days] : [])].map(Number)
+    if (numbers.some((n) => !Number.isSafeInteger(n) || n < 0)) {
+      t.error(m.custody_invalid_sentence_numbers())
+      return
+    }
     if (needsRuns && !runs) {
       t.error(m.sentence_choose_how_it_runs())
       return
     }
     const start = fromDateInput(startsOn)
-    if (start == null) {
+    if (start == null || !Number.isFinite(start)) {
       t.error(m.custody_enter_the_date_the_sentence_starts())
       return
     }
@@ -65,9 +71,9 @@ export function SentenceForm({ prisonerId, current, adding = false, inForce = []
       await setSentence.mutateAsync({
         prisonerId,
         instrumentId: instrumentId || null,
-        termYears: Number(years) || 0,
-        termMonths: Number(months) || 0,
-        termDays: Number(days) || 0,
+        termYears: isLife ? 0 : Number(years) || 0,
+        termMonths: isLife ? 0 : Number(months) || 0,
+        termDays: isLife ? 0 : Number(days) || 0,
         isLife,
         startsOn: start,
         remissionForfeitedDays: Number(forfeited) || 0,

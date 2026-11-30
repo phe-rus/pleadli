@@ -3798,4 +3798,9 @@
   "authority_nothing_on_file": "Hakuna kingine kilichohifadhiwa kuihusu.",
   "authority_awaiting_clarification": "Inasubiri ufafanuzi wa kisheria: {note}",
   "authority_resolve_first": "Shughulikia kwanza mamlaka za kuzuilia ambazo ni hai: rekodi jinsi kila moja ilivyoisha, au sahihisha rekodi."
+,
+  "releases_discharge_authorised_for_gate": "Kuachiliwa kumeidhinishwa; kunasubiri kuondoka langoni.",
+  "releases_gate_records_actual_departure": "Lango hurekodi muda halisi wa kuondoka.",
+  "releases_authorise_for_gate": "Idhinisha kuachiliwa",
+  "custody_invalid_sentence_numbers": "Weka namba kamili zisizo hasi za kifungo na muda unaopunguzwa."
 }

@@ -489,6 +489,9 @@ pub async fn dispatch(
     let prisoner = prisoners::get_prisoner_conn(conn, &prisoner_id)
         .await?
         .ok_or(DomainError::NotFound("That prisoner"))?;
+    if prisoner.current_status != "in_custody" {
+        return Err(DomainError::rejected("The person is no longer in custody here. Review the transfer before dispatch."));
+    }
     let episode_id = prisoner.episode_id.clone().unwrap_or_default();
 
     let instruments: Vec<Instrument> = sqlx::query_as::<_, Instrument>(

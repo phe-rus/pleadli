@@ -17,6 +17,8 @@ function invalidateCustody(queryClient: ReturnType<typeof useQueryClient>) {
   queryClient.invalidateQueries({ queryKey: ['prisoners'] })
   queryClient.invalidateQueries({ queryKey: ['today'] })
   queryClient.invalidateQueries({ queryKey: ['legal'] })
+  queryClient.invalidateQueries({ queryKey: ['releases'] })
+  queryClient.invalidateQueries({ queryKey: ['remand'] })
 }
 
 export function useRecordInstrument() {

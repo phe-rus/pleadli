@@ -46,10 +46,8 @@ export function useDossierPreview(id: string) {
 /** A transfer changes what Today owes, the person's status and their file. */
 function useInvalidateTransferViews() {
   const queryClient = useQueryClient()
-  return () => {
-    queryClient.invalidateQueries({ queryKey: ['transfers'] })
-    queryClient.invalidateQueries({ queryKey: ['prisoners'] })
-    queryClient.invalidateQueries({ queryKey: ['today'] })
+  return async () => {
+    await Promise.all(['transfers', 'prisoners', 'today', 'custody', 'releases', 'gate', 'remand', 'property-records'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })))
   }
 }
 

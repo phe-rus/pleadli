@@ -1,11 +1,8 @@
 import { ProcedureShell, type ProcedureStep } from '@/components/procedure'
 import { usePrisoner, prisonerFullName } from '@/features/prisoners'
 import { propertyRecordsForPrisonerOptions, useReturnPropertyRecord } from '@/features/property-records'
-import { facilityProfileOptions } from '@/features/facility'
-import { jurisdictionPack } from '@/features/jurisdiction'
 import { usePermissions } from '@/features/session'
 import { ApiError } from '@/lib/api'
-import { fromDatetimeLocal, toDatetimeLocal } from '@/lib/datetime'
 import { Badge } from '@pleadli/ui/badge'
 import { Button } from '@pleadli/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@pleadli/ui/field'
@@ -19,17 +16,10 @@ import { format } from '@/lib/date'
 import { useMemo, useState } from 'react'
 import { AuthorityPanel } from './authority-panel'
 import { useAuthoriseDischarge, useDischargeCheck, dischargeCheckOptions } from './queries'
-import { isEntitlementRelease, releaseTypeLabel, releaseTypes, type GateCheck } from './schema'
+import { releaseTypeLabel, releaseTypes, type GateCheck } from './schema'
 import { m } from '@/paraglide/messages'
-import { zoneFor } from '@pleadli/ui/lib/institution-zone'
 
 type StepId = 'authority' | 'gates' | 'exception' | 'confirm'
-
-/** The hour at the facility, in its own configured timezone (used for the Uganda s.83 before-noon rule only). */
-function eatHour(ms: number) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zoneFor(ms), hour: '2-digit', hourCycle: 'h23' }).formatToParts(ms)
-  return Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
-}
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -55,7 +45,6 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const { data: prisoner } = usePrisoner(prisonerId)
   const assessmentQuery = useDischargeCheck(prisonerId)
   const propertyQuery = useQuery(propertyRecordsForPrisonerOptions(prisonerId))
-  const profileQuery = useQuery(facilityProfileOptions())
   const returnProperty = useReturnPropertyRecord(prisonerId)
   const createRelease = useAuthoriseDischarge()
   const queryClient = useQueryClient()
@@ -67,7 +56,6 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const [releaseType, setReleaseType] = useState('')
   const [basis, setBasis] = useState('')
   const [orderedBy, setOrderedBy] = useState('')
-  const [releasedAt, setReleasedAt] = useState(() => toDatetimeLocal(Date.now()))
   const [notes, setNotes] = useState('')
   const [reason, setReason] = useState('')
   const [badgeNumber, setBadgeNumber] = useState('')
@@ -78,7 +66,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const blockingUnmet = useMemo(() => (assessment?.gates ?? []).filter((g) => g.blocking && !g.met), [assessment])
   // An active detention authority is a legal fact: it is resolved by recording what happened to it, never by an exception.
   const authorityBlocked = blockingUnmet.some((g) => g.key === 'other_authority')
-  const needsException = blockingUnmet.some((g) => g.key !== 'other_authority')
+  const needsException = !authorityBlocked && blockingUnmet.some((g) => g.key !== 'other_authority')
   const needsOic = needsException
 
   if (!prisoner) {
@@ -102,10 +90,6 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
     )
   }
 
-  const releasedAtMs = fromDatetimeLocal(releasedAt)
-  // The before-noon rule is Uganda's (s.83): shown only when the facility's own jurisdiction pack has it.
-  const dischargeBeforeNoon = profileQuery.data ? jurisdictionPack(profileQuery.data.jurisdiction).dischargeBeforeNoon : false
-  const afterNoon = dischargeBeforeNoon && isEntitlementRelease(releaseType) && Number.isFinite(releasedAtMs) && eatHour(releasedAtMs) >= 12
   const authorityDone = releaseType !== '' && basis.trim() !== ''
   const exceptionDone = (!needsException) || (reason.trim() !== '' && (!needsOic || canAuthorise || (badgeNumber.trim() !== '' && password !== '')))
 
@@ -127,9 +111,10 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const previous = index > 0 ? stepIds[index - 1] : null
   const next = index < stepIds.length - 1 ? stepIds[index + 1] : null
 
-  const readyToSubmit = authorityDone && Boolean(assessment) && exceptionDone && !authorityBlocked
+  const readyToSubmit = authorityDone && Boolean(assessment) && !assessmentQuery.isError && !assessmentQuery.isFetching && exceptionDone && !authorityBlocked
 
   const submit = async () => {
+    if (createRelease.isPending) return
     setFormError(null)
     if (!readyToSubmit) {
       setFormError(authorityBlocked ? m.authority_resolve_first() : needsException ? m.releases_complete_authority_and_exception() : m.releases_complete_authority())
@@ -139,7 +124,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
       await createRelease.mutateAsync({
         prisonerId,
         releaseType,
-        releasedAt: releasedAtMs,
+        releasedAt: Date.now(), // The existing request shape includes this; actual departure is recorded at the gate.
         orderedBy,
         basis,
         notes,
@@ -147,7 +132,8 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
           ? { reason, authoriser: canAuthorise || !needsOic ? null : { badgeNumber: badgeNumber.trim(), password } }
           : null,
       })
-      t.success(m.releases_discharge_recorded())
+      setPassword('')
+      t.success(m.releases_discharge_authorised_for_gate())
       navigate({ to: '/prisoners/$prisonerId', params: { prisonerId } })
     } catch (error) {
       const message = errorMessage(error)
@@ -192,13 +178,13 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
           <h2 className="text-base font-medium">{m.releases_authority_for_the_discharge()}</h2>
           <Field>
             <FieldLabel>{m.releases_release_type()}</FieldLabel>
-            <Select items={releaseTypes} value={releaseType} onValueChange={(value) => setReleaseType(value ?? releaseType)}>
+            <Select items={releaseTypes.filter((r) => r.value !== 'erroneous_release_correction')} value={releaseType} onValueChange={(value) => setReleaseType(value ?? releaseType)}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder={m.releases_select_release_type()} />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {releaseTypes.map((r) => (
+                  {releaseTypes.filter((r) => r.value !== 'erroneous_release_correction').map((r) => (
                     <SelectItem key={r.value} value={r.value}>
                       {r.label}
                     </SelectItem>
@@ -212,24 +198,16 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
             <Input value={basis} onChange={(e) => setBasis(e.target.value)} placeholder={m.releases_order_warrant_or_entitlement_relied_on()} />
             <FieldDescription>{m.releases_for_example_the_court_order_and()}</FieldDescription>
           </Field>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3">
             <Field>
               <FieldLabel>{m.releases_ordered_by_optional()}</FieldLabel>
               <Input value={orderedBy} onChange={(e) => setOrderedBy(e.target.value)} placeholder={m.releases_name_or_court()} />
             </Field>
-            <Field>
-              <FieldLabel>{m.releases_released_at()}</FieldLabel>
-              <Input type="datetime-local" value={releasedAt} onChange={(e) => setReleasedAt(e.target.value)} />
-            </Field>
+            <p className="text-sm text-muted-foreground">{m.releases_gate_records_actual_departure()}</p>
           </div>
           {assessment?.releaseDueOn != null && (
             <p className="text-xs text-muted-foreground">
               {m.releases_computed_entitlement_date_this_is_calcul({ releaseDueOn: format(assessment.releaseDueOn, 'PPP') })}</p>
-          )}
-          {afterNoon && (
-            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
-              {m.releases_s_83_requires_discharge_on_entitlement()}
-            </div>
           )}
           <Field>
             <FieldLabel>{m.releases_notes_optional()}</FieldLabel>
@@ -241,7 +219,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
       {activeId === 'gates' && (
         <div className="flex flex-col gap-4">
           <h2 className="text-base font-medium">{m.releases_gates()}</h2>
-          {!assessment ? (
+          {assessmentQuery.isError ? <p role="alert" className="text-destructive">{errorMessage(assessmentQuery.error)} <Button variant="secondary" size="sm" onClick={() => void assessmentQuery.refetch()}>{m.releases_please_try_again()}</Button></p> : !assessment ? (
             <p className="text-sm text-muted-foreground">{m.releases_checking_the_record()}</p>
           ) : (
             <ul className="flex flex-col gap-2">
@@ -320,7 +298,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
             <dt className="text-muted-foreground">{m.releases_basis()}</dt>
             <dd>{basis || m.releases_not_entered()}</dd>
             <dt className="text-muted-foreground">{m.releases_released_at()}</dt>
-            <dd>{Number.isFinite(releasedAtMs) ? format(releasedAtMs, 'PPp') : m.releases_not_entered()}</dd>
+            <dd>{m.releases_gate_records_actual_departure()}</dd>
             {orderedBy && (
               <>
                 <dt className="text-muted-foreground">{m.releases_ordered_by()}</dt>
@@ -329,9 +307,9 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
             )}
             <dt className="text-muted-foreground">{m.releases_gates()}</dt>
             <dd>
-              {needsException ? (
+              {authorityBlocked ? m.authority_resolve_first() : !assessment ? m.releases_checking() : needsException ? (
                 <span className="flex flex-col gap-1">
-                  {blockingUnmet.map((g) => (
+                  {blockingUnmet.filter((g) => g.key !== 'other_authority').map((g) => (
                     <span key={g.key}>{m.releases_waived_by_exception({ label: g.label })}</span>
                   ))}
                   <span className="text-muted-foreground">{m.releases_reason_label({ reason: reason || m.releases_not_entered() })}</span>
@@ -341,12 +319,11 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
               )}
             </dd>
           </dl>
-          {afterNoon && <Badge variant="outline">{m.releases_after_noon_will_be_noted()}</Badge>}
           {formError && <p className="rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">{formError}</p>}
           {!readyToSubmit && <p className="text-sm text-muted-foreground">{m.releases_some_steps_are_not_finished_yet()}</p>}
           <div>
             <Button onClick={submit} disabled={createRelease.isPending || !readyToSubmit}>
-              {createRelease.isPending ? m.releases_recording() : needsException ? m.releases_discharge_with_exception() : m.releases_record_discharge()}
+              {createRelease.isPending ? m.releases_recording() : m.releases_authorise_for_gate()}
             </Button>
           </div>
         </div>

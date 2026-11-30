@@ -397,6 +397,13 @@ pub async fn set_sentence(
     if input.remand_credit_days < 0 {
         return Err(DomainError::rejected("Remand credit cannot be negative."));
     }
+    if let Some(instrument_id) = input.instrument_id.as_deref() {
+        let valid: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM instruments WHERE id = ? AND prisoner_id = ? AND status != 'superseded')")
+            .bind(instrument_id).bind(&input.prisoner_id).fetch_one(&mut *conn).await?;
+        if !valid {
+            return Err(DomainError::rejected("Choose an instrument belonging to this prisoner that has not been superseded."));
+        }
+    }
     let in_force = list_for_conn(conn, &input.prisoner_id).await?;
     let reason_given = !input.reason.as_deref().unwrap_or("").trim().is_empty();
     // What this write replaces: nothing when another sentence is being added, one when a revision names it,
@@ -410,8 +417,10 @@ pub async fn set_sentence(
             .cloned()
             .ok_or(DomainError::NotFound("That sentence"))?;
         vec![one]
-    } else {
+    } else if in_force.len() <= 1 {
         in_force.clone()
+    } else {
+        return Err(DomainError::rejected("Choose the particular sentence being revised."));
     };
     if !replaced.is_empty() && !reason_given {
         return Err(DomainError::rejected(
