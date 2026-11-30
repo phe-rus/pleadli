@@ -1,4 +1,7 @@
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@pleadli/ui/components/drawer"
+import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Button } from '@pleadli/ui/button'
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@pleadli/ui/components/drawer"
 import { FC, PropsWithChildren, ReactElement } from "react"
 import * as m from '@/paraglide/messages'
 
@@ -40,11 +43,16 @@ export const Createpanel: FC<createPanelProps> = ({
     return (
         <Drawer open={open} onOpenChange={handleOpenChange} swipeDirection="right">
             {trigger && <DrawerTrigger render={trigger} />}
-            <DrawerContent className='bg-card!'>
-                <DrawerHeader className='gap-0!'>
-                    <DrawerTitle>{headings.title}</DrawerTitle>
-                    <DrawerDescription className='md:max-w-sm'>{headings.description}</DrawerDescription>
-                </DrawerHeader>
+            <DrawerContent className='rounded-l-none! rounded-r-[var(--shell-radius)]! border-y-0 border-r-0 border-border/35 bg-card! [--drawer-inset:0px] data-[swipe-axis=x]:[--drawer-content-width:var(--panel-width)] data-[swipe-axis=x]:sm:[--drawer-content-width:var(--panel-width)]'>
+                <div className='panel-header gap-3'>
+                    <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                        <DrawerTitle>{headings.title}</DrawerTitle>
+                        <DrawerDescription>{headings.description}</DrawerDescription>
+                    </div>
+                    <DrawerClose render={<Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={m["window.close"]()} />}>
+                        <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
+                    </DrawerClose>
+                </div>
                 {children}
             </DrawerContent>
         </Drawer>

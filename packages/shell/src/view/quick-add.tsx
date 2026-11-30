@@ -11,11 +11,12 @@ export function SearchButton({ label, hint, onOpen }: { label: string; hint: str
     <button
       type="button"
       onClick={onOpen}
+      aria-label={label}
       className="flex h-7.5 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg bg-foreground/[0.045] px-2.5 text-[0.8125rem] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring/50"
     >
-      <HugeiconsIcon icon={Search01Icon} className="size-3.5 shrink-0" />
-      <span className="flex-1 truncate text-left">{label}</span>
-      <kbd className="font-sans text-[0.6875rem] text-muted-foreground/70">{hint}</kbd>
+      <HugeiconsIcon icon={Search01Icon} className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <kbd className="shrink-0 whitespace-nowrap font-sans text-[0.6875rem] text-muted-foreground/70">{hint}</kbd>
     </button>
   )
 }
@@ -44,12 +45,12 @@ export function QuickAddMenu({
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
         render={
-          <Button size="icon-sm" variant="ghost" aria-label={labels.quickAdd} title={labels.quickAdd} className="size-7.5 shrink-0 cursor-pointer rounded-lg">
+          <Button size="icon-sm" variant="ghost" aria-label={labels.quickAdd} title={labels.quickAdd} className="size-7.5 shrink-0 cursor-pointer rounded-lg bg-foreground/[0.045] hover:bg-foreground/[0.07]">
             <HugeiconsIcon icon={Add01Icon} className="size-4" />
           </Button>
         }
       />
-      <DropdownMenuContent side="bottom" align="end" sideOffset={6} className="w-60">
+      <DropdownMenuContent side="bottom" align="end" sideOffset={6} className="w-60 max-w-[calc(100vw-2rem)]">
         {searchEnabled && (
           <>
             <DropdownMenuGroup>
@@ -67,8 +68,8 @@ export function QuickAddMenu({
           <DropdownMenuLabel>{labels.start}</DropdownMenuLabel>
           {items.map((item) => (
             <DropdownMenuItem key={item.id} onClick={() => onPick(item.id)}>
-              <HugeiconsIcon icon={item.icon} />
-              {item.label}
+              <HugeiconsIcon icon={item.icon} className="shrink-0" />
+              <span className="min-w-0 flex-1 whitespace-normal wrap-break-word">{item.label}</span>
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>

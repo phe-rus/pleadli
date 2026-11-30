@@ -28,9 +28,9 @@ function Row({ fact, copyLabel, copiedLabel }: { fact: RecordFact; copyLabel: st
   const [done, setDone] = useState(false)
   return (
     <>
-      <dt className="m-0 font-medium text-muted-foreground">{fact.label}</dt>
+      <dt className="m-0 min-w-0 wrap-break-word font-medium text-muted-foreground">{fact.label}</dt>
       <dd className="m-0 ms-0 flex min-w-0 items-center gap-2">
-        <span className="min-w-0 truncate">{fact.value}</span>
+        <span className="min-w-0 wrap-break-word">{fact.value}</span>
         {fact.copy && (
           <button
             type="button"
@@ -61,7 +61,7 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
   const columns = facts.filter((c) => c.length > 0)
   return (
     <header className={cn('flex flex-wrap items-start justify-between gap-4', className)}>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="@container flex min-w-0 flex-1 flex-col gap-1.5">
         {crumb && <nav aria-label="breadcrumb" className="text-[0.8125rem] text-muted-foreground">{crumb}</nav>}
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="m-0 min-w-0 wrap-anywhere tracking-tight">{title}</h1>
@@ -69,9 +69,9 @@ export function RecordHeader({ crumb, title, tag, subtitle, facts = [], actions,
         </div>
         {subtitle && <p className="m-0 text-muted-foreground">{subtitle}</p>}
         {columns.length > 0 && (
-          <div className={cn('not-typeset mt-2 grid gap-x-12 gap-y-1 text-sm', columns.length > 1 && 'md:grid-cols-2')}>
+          <div className={cn('not-typeset mt-2 grid gap-x-12 gap-y-1 text-sm', columns.length > 1 && '@2xl:grid-cols-2')}>
             {columns.map((col, i) => (
-              <dl key={i} className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+              <dl key={i} className="m-0 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
                 {col.map((f) => (
                   <Row key={f.label} fact={f} copyLabel={copyLabel} copiedLabel={copiedLabel} />
                 ))}

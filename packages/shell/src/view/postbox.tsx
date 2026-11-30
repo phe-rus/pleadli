@@ -73,14 +73,14 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
   const current = boxes.find((b) => b.id === box)
 
   return (
-    <div data-postbox className="flex h-[calc(100dvh-7.5rem)] min-h-[28rem] w-full flex-col bg-background">
+    <div data-postbox className="@container flex h-full min-h-0 w-full min-w-0 flex-col bg-background">
       <header className="border-b border-border/60 px-4 py-3">
         <h1 className="text-lg font-semibold tracking-tight">{labels.title}</h1>
         <p className="text-xs text-muted-foreground">{labels.intro}</p>
       </header>
       {header}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border/60 px-4">
-        <div role="tablist" aria-label={labels.title} className="flex shrink-0 gap-5">
+        <div role="tablist" aria-label={labels.title} className="flex min-w-0 flex-wrap gap-x-5">
           {boxes.map((b) => {
             const n = unread(b.id)
             const active = box === b.id
@@ -94,7 +94,7 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
                   setBox(b.id)
                   setOpenId(null)
                 }}
-                className={cn('-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 py-3 text-[0.8125rem] outline-none transition-colors focus-visible:text-foreground', active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+                className={cn('-mb-px flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 py-3 text-[0.8125rem] outline-none transition-colors focus-visible:text-foreground', active ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
               >
                 {b.label}
                 {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[0.6875rem] leading-4 text-primary-foreground tabular-nums">{n}</span>}
@@ -102,14 +102,14 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
             )
           })}
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-3 py-1">
-          <p className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground lg:block" title={labels.status}>{labels.status}</p>
+        <div className="flex min-w-0 flex-[1_1_18rem] flex-wrap items-center justify-end gap-2 py-1">
+          <p className="min-w-0 flex-[1_1_10rem] wrap-break-word text-xs text-muted-foreground" title={labels.status}>{labels.status}</p>
           {actions}
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)]">
-        <section className={cn('min-h-0 flex-col border-r border-border/60', open ? 'hidden md:flex' : 'flex')}>
+      <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] @3xl:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)]">
+        <section className={cn('min-h-0 min-w-0 flex-col @3xl:border-r border-border/60', open ? 'hidden @3xl:flex' : 'flex')}>
           <div className="flex items-center gap-2 border-b border-border/60 p-2">
             <input
               type="search"
@@ -134,7 +134,7 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
                   >
                     {m.unread && <span aria-hidden className={cn('absolute top-4 left-2.5 size-2 rounded-full', openId === m.id ? 'bg-primary-foreground' : 'bg-primary')} />}
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className={cn('truncate text-[0.8125rem]', m.unread ? 'font-semibold' : 'font-medium')}>{m.party}</span>
+                      <span className={cn('min-w-0 truncate text-[0.8125rem]', m.unread ? 'font-semibold' : 'font-medium')}>{m.party}</span>
                       <span className={cn('shrink-0 text-xs', openId === m.id ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{day(m.at)}</span>
                     </span>
                     <span className="truncate text-[0.8125rem]">{m.subject}</span>
@@ -146,14 +146,14 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
           )}
         </section>
 
-        <section className={cn('min-h-0 flex-col overflow-y-auto', open ? 'flex' : 'hidden md:flex')} aria-live="polite">
+        <section className={cn('min-h-0 min-w-0 flex-col overflow-y-auto', open ? 'flex' : 'hidden @3xl:flex')} aria-live="polite">
           {open ? (
             <div className="flex flex-col gap-4 p-5">
-              <button type="button" onClick={() => setOpenId(null)} className="w-fit cursor-pointer text-[0.8125rem] text-primary md:hidden">
+              <button type="button" onClick={() => setOpenId(null)} className="w-fit cursor-pointer text-[0.8125rem] text-primary @3xl:hidden">
                 {current?.label}
               </button>
               <header className="flex flex-col gap-2 border-b border-border/60 pb-3">
-                <h2 className="tracking-tight">{open.subject}</h2>
+                <h2 className="wrap-break-word tracking-tight">{open.subject}</h2>
                 <p className="flex flex-wrap items-baseline justify-between gap-2 text-[0.8125rem] text-muted-foreground">
                   <span>
                     {open.from || open.box === 'inbox' ? <>{labels.from ?? 'From'} <span className="text-foreground">{open.from ?? open.party}</span></> : <>{labels.to ?? 'To'} <span className="text-foreground">{open.to ?? open.party}</span></>}
@@ -166,13 +166,13 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
                 </p>
               </header>
               {open.actions && <div className="flex flex-wrap gap-2">{open.actions}</div>}
-              <div className="text-[0.9375rem] leading-relaxed">{open.body}</div>
+              <div className="min-w-0 wrap-break-word text-[0.9375rem] leading-relaxed">{open.body}</div>
               {open.attachments && open.attachments.length > 0 && (
                 <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
                   <p className="text-xs text-muted-foreground">{labels.attachments ?? 'Attachments'}</p>
                   <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
                     {open.attachments.map((a) => (
-                      <li key={a.name} className="rounded-lg bg-foreground/5 px-3 py-1.5 text-[0.8125rem]">
+                      <li key={a.name} className="max-w-full wrap-anywhere rounded-lg bg-foreground/5 px-3 py-1.5 text-[0.8125rem]">
                         {a.name}
                         {a.size && <span className="text-muted-foreground"> · {a.size}</span>}
                       </li>
@@ -183,8 +183,7 @@ export function PostboxView({ labels, messages = [], actions, header, onRead }: 
             </div>
           ) : (
             <div className="m-auto flex max-w-xs flex-col gap-1 p-6 text-center">
-              <p>{labels.select ?? ''}</p>
-              <p className="text-[0.8125rem] text-muted-foreground">{labels.intro}</p>
+              <p>{labels.select ?? labels.title}</p>
             </div>
           )}
         </section>

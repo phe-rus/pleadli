@@ -12,6 +12,7 @@ import { forwardErrorsToLog } from '@/lib/forward-errors-to-log'
 import tailwindcss from '@/routes/styles/globals.css?url'
 import { GooeyToaster } from "@pleadli/ui/goey-toaster"
 import { cn } from '@pleadli/ui/lib/utils'
+import { useWindowMaximized } from '@pleadli/shell/live'
 import { TooltipProvider } from '@pleadli/ui/tooltip'
 import { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
@@ -40,6 +41,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 })
 
 function RootComponent() {
+  const maximized = useWindowMaximized()
   useEffect(() => {
     forwardErrorsToLog()
     return watchWindowErrors()
@@ -48,7 +50,7 @@ function RootComponent() {
   return (
     <>
       <HeadContent />
-      <main className={cn(
+      <main data-window-maximized={maximized} className={cn(
         // The window itself is see-through; this is the window, drawn as DPP
         // draws it: rounded corners and a hairline edge, as a Mac window looks.
         "flex min-h-0 flex-col bg-background h-svh transition-colors overflow-hidden typeset",

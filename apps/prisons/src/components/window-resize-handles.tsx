@@ -1,4 +1,5 @@
 import { cn } from '@pleadli/ui/lib/utils'
+import { useWindowMaximized } from '@pleadli/shell/live'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
@@ -18,7 +19,8 @@ const EDGES = [
  * so we provide our own edge/corner handles via Tauri's startResizeDragging.
  */
 export function WindowResizeHandles() {
-    if (typeof window === 'undefined' || !isTauri()) return null
+    const maximized = useWindowMaximized()
+    if (typeof window === 'undefined' || !isTauri() || maximized) return null
     const frame = getCurrentWindow()
 
     return (

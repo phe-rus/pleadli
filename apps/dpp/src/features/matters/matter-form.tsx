@@ -3,6 +3,7 @@ import { ApiError } from '@/lib/api'
 import * as m from '@/paraglide/messages'
 import { Button } from '@pleadli/ui/button'
 import { Checkbox } from '@pleadli/ui/checkbox'
+import { DrawerFooter } from '@pleadli/ui/drawer'
 import { Input } from '@pleadli/ui/input'
 import { Textarea } from '@pleadli/ui/textarea'
 import { t } from '@pleadli/ui/goey-toaster'
@@ -12,7 +13,7 @@ import { adviceFrom, categoriesFor, categoryLabel, channelLabel, channels, compl
 
 const noon = (day: string) => (day ? new Date(`${day}T12:00:00`).getTime() : undefined)
 const today = () => new Date().toLocaleDateString('en-CA')
-const field = 'flex flex-col gap-1'
+const field = 'flex min-w-0 flex-col gap-1'
 const label = 'text-xs text-muted-foreground'
 const selectClass = 'h-9 rounded-lg border border-input bg-transparent px-2 text-sm'
 
@@ -30,7 +31,7 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind; 
 
   return (
     <form
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4"
+      className="panel-body @container min-w-0"
       onSubmit={(e) => {
         e.preventDefault()
         if (!v.subject.trim()) return
@@ -61,7 +62,7 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind; 
         <span className={label}>{kind === 'complaint' ? m["matter.f.subject_complaint"]() : m["matter.f.subject_advice"]()}</span>
         <Input autoFocus value={v.subject} onChange={(e) => set({ subject: e.target.value })} />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 @lg:grid-cols-2">
         <label className={field}>
           <span className={label}>{m["matter.f.from_role"]()}</span>
           <ChoiceSelect className={selectClass} value={v.fromRole} onChange={(e) => set({ fromRole: e.target.value })}>
@@ -96,7 +97,7 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind; 
         {more ? m["matter.f.fewer"]() : m["matter.f.more"]()}
       </button>
       {more && (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-3 @lg:grid-cols-2">
           <label className={field}>
             <span className={label}>{m["matter.f.police_station"]()}</span>
             <Input value={v.policeStation} onChange={(e) => set({ policeStation: e.target.value })} />
@@ -136,17 +137,17 @@ export function MatterForm({ kind, onDirtyChange, onDone }: { kind: MatterKind; 
             <span className={label}>{m["matter.f.due_on"]()}</span>
             <Input type="date" value={v.dueOn} onChange={(e) => set({ dueOn: e.target.value })} />
           </label>
-          <label className={`${field} sm:col-span-2`}>
+          <label className={`${field} @lg:col-span-2`}>
             <span className={label}>{m["matter.f.details"]()}</span>
             <Textarea rows={4} value={v.details} onChange={(e) => set({ details: e.target.value })} />
           </label>
         </div>
       )}
-      <div className="flex justify-end">
+      <DrawerFooter className="flex-row justify-end">
         <Button type="submit" disabled={!v.subject.trim() || create.isPending}>
           {m["matter.f.save"]()}
         </Button>
-      </div>
+      </DrawerFooter>
     </form>
   )
 }
