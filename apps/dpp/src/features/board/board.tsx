@@ -45,7 +45,7 @@ export function TaskCard({ task, showFile = true, draggable = true }: { task: Ta
 
   return (
     <div
-      draggable={draggable && !open}
+      draggable={draggable && !open && !task.proposed}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/task', task.id)
         e.dataTransfer.effectAllowed = 'move'
@@ -60,7 +60,8 @@ export function TaskCard({ task, showFile = true, draggable = true }: { task: Ta
         <button
           type="button"
           aria-label={done ? m["board.reopen"]() : m["board.mark_done"]()}
-          onClick={() => update.mutate({ id: task.id, change: { status: done ? 'todo' : 'done', keep: true } })}
+          disabled={task.proposed || update.isPending || remove.isPending}
+          onClick={() => update.mutate({ id: task.id, change: { status: done ? 'todo' : 'done' } })}
           className={cn(
             'mt-0.5 flex size-4.5 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 transition-colors',
             done ? 'bg-primary text-primary-foreground ring-primary' : 'ring-border hover:ring-foreground/40',
@@ -68,7 +69,7 @@ export function TaskCard({ task, showFile = true, draggable = true }: { task: Ta
         >
           {done && <HugeiconsIcon icon={Tick02Icon} className="size-3" />}
         </button>
-        <button type="button" onClick={() => setOpen((o) => !o)} className={cn('min-w-0 flex-1 cursor-pointer text-left', done && 'text-muted-foreground line-through')}>
+        <button type="button" onClick={() => { if (!open) setNote(task.note ?? ''); setOpen((o) => !o) }} className={cn('min-w-0 flex-1 cursor-pointer text-left', done && 'text-muted-foreground line-through')}>
           {task.title}
         </button>
       </div>
@@ -90,17 +91,18 @@ export function TaskCard({ task, showFile = true, draggable = true }: { task: Ta
         </div>
       )}
 
-      {task.proposed && !open && (
+      {task.proposed && (
         <div className="flex gap-2 pl-6.5">
-          <Button size="xs" onClick={() => update.mutate({ id: task.id, change: { keep: true } })}>
+          <Button size="xs" disabled={update.isPending || remove.isPending} onClick={() => update.mutate({ id: task.id, change: { keep: true } })}>
             {m["board.keep"]()}
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => remove.mutate(task.id)}>
+          <Button size="xs" variant="ghost" disabled={update.isPending || remove.isPending} onClick={() => remove.mutate(task.id)}>
             {m["board.dismiss"]()}
           </Button>
         </div>
       )}
 
+      {(update.error || remove.error) && <p role="alert" className="text-xs text-destructive">{(update.error ?? remove.error)?.message}</p>}
       {open && (
         <div className="flex flex-col gap-2 pl-6.5">
           <Textarea
@@ -137,13 +139,14 @@ export function AddTask({ fileId, status = 'todo', autoFocus = false }: { fileId
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (!title.trim()) return
+        if (!title.trim() || create.isPending) return
         create.mutate({ title: title.trim(), status, prosecutionFileId: fileId ?? null }, { onSuccess: () => setTitle('') })
       }}
       className="flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-transparent transition-colors focus-within:bg-card focus-within:ring-border/60"
     >
       <HugeiconsIcon icon={Add01Icon} className="size-4 shrink-0 text-muted-foreground" />
       <input
+        disabled={create.isPending}
         value={title}
         autoFocus={autoFocus}
         onChange={(e) => setTitle(e.target.value)}
@@ -151,6 +154,7 @@ export function AddTask({ fileId, status = 'todo', autoFocus = false }: { fileId
         aria-label={m["board.add_placeholder"]()}
         className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
       />
+      {create.error && <p role="alert" className="text-xs text-destructive">{create.error.message}</p>}
     </form>
   )
 }
@@ -179,9 +183,9 @@ export function Board() {
               setOver(null)
               const id = e.dataTransfer.getData('text/task')
               const task = tasks.find((t) => t.id === id)
-              if (task && task.status !== status) {
+              if (task && !task.proposed && task.status !== status && !update.isPending) {
                 const last = Math.max(0, ...column.map((t) => t.position))
-                update.mutate({ id, change: { status, position: last + 1, keep: true } })
+                update.mutate({ id, change: { status, position: last + 1 } })
               }
             }}
             className={cn(

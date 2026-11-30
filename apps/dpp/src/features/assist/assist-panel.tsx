@@ -1,5 +1,6 @@
 import { formatDate } from '@/lib/dates'
-import { useCreateTask } from '@/features/board/queries'
+import { useCapabilities } from '@/features/capabilities'
+import { useTasks, useCreateTask } from '@/features/board/queries'
 import { decisionTypeLabel } from '@/features/decisions/schema'
 import * as m from '@/paraglide/messages'
 import { Add01Icon, AlertCircleIcon, Cancel01Icon, SparklesIcon, Tick02Icon } from '@hugeicons/core-free-icons'
@@ -39,7 +40,9 @@ function Waiting() {
 
 function NextStep({ fileId, step }: { fileId: string; step: BriefBody['nextSteps'][number] }) {
   const create = useCreateTask()
-  const [added, setAdded] = useState(false)
+  const { data: tasks = [] } = useTasks(fileId)
+  const added = tasks.some((task) => task.source === 'assist' && task.title === step.title && task.note === step.why)
+  const caps = useCapabilities()
   return (
     <li className="flex items-start gap-3 rounded-xl bg-card p-3 ring-1 ring-border/60">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -49,7 +52,7 @@ function NextStep({ fileId, step }: { fileId: string; step: BriefBody['nextSteps
       <Button
         size="xs"
         variant={added ? 'ghost' : 'secondary'}
-        disabled={added || create.isPending}
+        disabled={!caps.reviewFiles || added || create.isPending}
         onClick={() =>
           create.mutate(
             {
@@ -58,14 +61,16 @@ function NextStep({ fileId, step }: { fileId: string; step: BriefBody['nextSteps
               note: step.why,
               status: step.who === 'police' ? 'waiting_police' : step.who === 'court' ? 'waiting_court' : 'todo',
               source: 'assist',
+              proposed: true,
             },
-            { onSuccess: () => setAdded(true) },
+
           )
         }
       >
         <HugeiconsIcon icon={added ? Tick02Icon : Add01Icon} />
         {added ? m["assist.on_board"]() : m["assist.add_to_board"]()}
       </Button>
+      {create.error && <p role="alert" className="text-xs text-destructive">{create.error.message}</p>}
     </li>
   )
 }
@@ -78,6 +83,8 @@ export function AssistPanel({ fileId, onClose }: { fileId: string; onClose: () =
   const { data: brief } = useBrief(fileId)
   const request = useRequestBrief(fileId)
   const body = brief?.brief
+  const caps = useCapabilities()
+  if (!caps.reviewFiles) return <p className="p-4 text-muted-foreground">{m['assist.review_access_required']()}</p>
 
   return (
     <aside aria-label={m["assist.title"]()} className="flex h-full w-full flex-col gap-4 overflow-y-auto border-l border-border/60 bg-background p-4 lg:w-[26rem] lg:shrink-0">
@@ -175,7 +182,7 @@ export function AssistPanel({ fileId, onClose }: { fileId: string; onClose: () =
                 <Block title={m["assist.next_steps"]()}>
                   <ul className="flex list-none flex-col gap-2 p-0">
                     {body.nextSteps.map((s, i) => (
-                      <NextStep key={i} fileId={fileId} step={s} />
+                      <NextStep key={`${brief.id}:${i}`} fileId={fileId} step={s} />
                     ))}
                   </ul>
                 </Block>

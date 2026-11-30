@@ -15,13 +15,13 @@ export function useSaveAssistSettings() {
 
 export function useRequestBrief(fileId: string) {
   const queryClient = useQueryClient()
-  return useMutation({ mutationFn: () => requestBrief(fileId, assistContext()), onSuccess: (b) => queryClient.setQueryData(['assist', 'brief', fileId], b) })
+  return useMutation({ mutationFn: () => requestBrief(fileId, assistContext(fileId)), onSuccess: (b) => queryClient.setQueryData(['assist', 'brief', fileId], b) })
 }
 
 export function useArrangeScans(fileId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (attachmentIds: string[]) => arrangeScans(fileId, attachmentIds, assistContext()),
+    mutationFn: (attachmentIds: string[]) => arrangeScans(fileId, attachmentIds, assistContext(fileId)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['file-items', fileId] }),
   })
 }

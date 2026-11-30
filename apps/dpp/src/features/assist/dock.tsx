@@ -130,7 +130,7 @@ function Conversation({ fileId, place }: { fileId: string | null; place: string 
           </div>
         )}
         {plain(messages).map((msg, i) => (
-          <div key={i} className={cn('max-w-[92%] rounded-2xl px-3 py-2', msg.role === 'user' ? 'self-end bg-primary text-primary-foreground' : 'self-start bg-secondary/60')}>
+          <div key={i} className={cn('max-w-[92%] min-w-0 wrap-anywhere rounded-2xl px-3 py-2', msg.role === 'user' ? 'self-end bg-primary text-primary-foreground' : 'self-start bg-secondary/60')}>
             {msg.role === 'user' ? msg.content : <Answer text={msg.content} />}
           </div>
         ))}
@@ -151,7 +151,7 @@ function Conversation({ fileId, place }: { fileId: string | null; place: string 
       {messages.length > 0 && (
         <div className="flex items-center justify-between py-1 text-xs text-muted-foreground">
           <span>{model.current ? m["assist.dock.model"]({ model: model.current }) : ''}</span>
-          <button type="button" onClick={clear} className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground">
+          <button type="button" disabled={isLoading} onClick={clear} className="inline-flex cursor-pointer items-center gap-1 hover:text-foreground">
             <HugeiconsIcon icon={Delete02Icon} className="size-3.5" />
             {m["assist.dock.clear"]()}
           </button>
@@ -169,7 +169,7 @@ function Conversation({ fileId, place }: { fileId: string | null; place: string 
           rows={1}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               send(draft)
             }
@@ -236,8 +236,10 @@ export function AssistHeader() {
  * starts fresh for each file. */
 export function AssistSidePanel() {
   const { fileId, place } = usePlace()
-  const { data: settings } = useAssistSettings()
+  const { data: settings, error: settingsError, isPending: settingsLoading } = useAssistSettings()
   const caps = useCapabilities()
+  if (settingsLoading) return <p className="p-3 text-muted-foreground">{m['assist.thinking']()}</p>
+  if (settingsError) return <p role="alert" className="p-3 text-destructive">{settingsError.message}</p>
   if (!caps.reviewFiles) return <p className="p-3 text-muted-foreground">{m["assist.review_access_required"]()}</p>
   return (
     <div className="flex h-full flex-col gap-3 p-3">

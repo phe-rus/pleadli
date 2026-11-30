@@ -123,6 +123,9 @@ pub async fn create(
     if !["person", "assist", "direction"].contains(&source.as_str()) {
         return invalid("Unknown task source.");
     }
+    if input.proposed && status == "done" {
+        return invalid("A proposed task must be accepted before it can be completed.");
+    }
     let position: f64 = sqlx::query_scalar(
         "SELECT CAST(COALESCE(MAX(position), 0) + 1 AS REAL) FROM tasks WHERE status = ?",
     )
@@ -167,6 +170,9 @@ pub async fn update(
     let status = input.status.unwrap_or(current.status.clone());
     if !STATUSES.contains(&status.as_str()) {
         return invalid("That is not a column on the board.");
+    }
+    if current.proposed && status != current.status && input.keep != Some(true) {
+        return invalid("Accept the proposed task before changing its status.");
     }
     let done_at = if status == "done" {
         current.done_at.or(Some(now()))
