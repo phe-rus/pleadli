@@ -57,13 +57,15 @@ export function RelayPostbox({
   onRead?: (id: string) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const run = async (f?: () => Promise<unknown>) => {
     if (!f || busy) return
     setBusy(true)
+    setError(null)
     try {
       await f()
-    } catch {
-      // The app shows its own error in the status line on the next check.
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
@@ -143,7 +145,7 @@ export function RelayPostbox({
   return (
     <PostboxView
       header={<ReceivingAddress labels={labels.address} address={relay?.ready ? relay.address : null} name={relay?.name} />}
-      labels={{ ...labels.postbox, status: relay?.last.error ? `${status} ${labels.lastError(relay.last.error)}` : status, sent: labels.postbox.sent ?? { label: labels.stage.sent, empty: '' } }}
+      labels={{ ...labels.postbox, status: [status, error, relay?.last.error ? labels.lastError(relay.last.error) : null].filter(Boolean).join(' · '), sent: labels.postbox.sent ?? { label: labels.stage.sent, empty: '' } }}
       messages={messages}
       onRead={onRead}
       actions={

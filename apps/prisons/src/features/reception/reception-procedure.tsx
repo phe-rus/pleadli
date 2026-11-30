@@ -132,7 +132,11 @@ export function ReceptionProcedure() {
     setCurrentState(step)
   }
 
-  const set = <K extends keyof ReceptionDraft>(key: K, value: ReceptionDraft[K]) => setDraft((prev) => ({ ...prev, [key]: value }))
+  const set = <K extends keyof ReceptionDraft>(key: K, value: ReceptionDraft[K]) => setDraft((prev) => {
+    const changed = prev[key] !== value
+    const authorityFields: (keyof ReceptionDraft)[] = ['instrumentKind', 'issuingAuthority', 'instrumentReference', 'issuedOn', 'firstName', 'lastName', 'otherNames', 'nationalId', 'dateOfBirth', 'legalStatus', 'offence', 'isLife', 'termYears', 'termMonths', 'termDays', 'sentenceStartsOn']
+    return { ...prev, [key]: value, ...(changed && authorityFields.includes(key) ? { authenticated: false } : {}) }
+  })
 
   const problems = useMemo(() => problemsFor(draft), [draft])
   const name = fullName(draft)

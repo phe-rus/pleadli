@@ -607,6 +607,7 @@ async fn referral_payload(
     pool: &SqlitePool,
     vault_root: &std::path::Path,
     referral_id: &str,
+    connection_id: &str,
 ) -> Result<(ReferralPayload, Vec<(String, String, String, Vec<u8>)>), DomainError> {
     // Files travel with the record they are attached to (a statement's signed copy, an exhibit's photograph). Each is
     // opened from the sealed vault here, and the package carries its own SHA-256 so DPP checks it on opening.
@@ -645,7 +646,7 @@ async fn referral_payload(
             .await?;
     // A file the DPP returned for further investigation comes back to the same file, not a new one: quote the DPP's
     // own file key from its latest decision notice on this case, if that notice was a return.
-    let notices: Vec<String> = sqlx::query_scalar("SELECT payload FROM exchange_incoming WHERE kind = 'decision_notice' ORDER BY received_at DESC").fetch_all(pool).await?;
+    let notices: Vec<String> = sqlx::query_scalar("SELECT payload FROM exchange_incoming WHERE kind = 'decision_notice' AND connection_id = ? ORDER BY received_at DESC").bind(connection_id).fetch_all(pool).await?;
     let resubmission_of = notices
         .iter()
         .filter_map(|p| serde_json::from_str::<serde_json::Value>(p).ok())
@@ -693,8 +694,8 @@ async fn referral_payload(
         }
         statement_claims.push(StatementClaim {
             key,
+            role: people.iter().find(|p| p.key == person_key).map(|p| p.role.clone()).unwrap_or_else(|| "witness".into()),
             person_key,
-            role: "witness".into(),
             given_at,
             content,
             taken_by,
@@ -803,7 +804,6 @@ pub async fn export_referral(
     referral_id: &str,
     route: &str,
 ) -> Result<(Vec<u8>, String), DomainError> {
-    let station = require_identity(pool).await?;
     let connection: Option<String> = sqlx::query_scalar(
         "SELECT id FROM dpp_connections WHERE status = 'trusted' ORDER BY trusted_at DESC LIMIT 1",
     )
@@ -812,8 +812,23 @@ pub async fn export_referral(
     let connection_id = connection.ok_or_else(|| {
         bad("No DPP office has confirmed this station yet. Connect to an office first.")
     })?;
-    let (office, _) = office_public(pool, &connection_id).await?;
-    let (payload, files) = referral_payload(pool, vault_root, referral_id).await?;
+    export_referral_to(pool, vault_root, referral_id, route, &connection_id).await
+}
+
+/// Seal for the exact connection selected by the carrier, never a second latest-office lookup.
+pub async fn export_referral_to(
+    pool: &SqlitePool,
+    vault_root: &std::path::Path,
+    referral_id: &str,
+    route: &str,
+    connection_id: &str,
+) -> Result<(Vec<u8>, String), DomainError> {
+    let station = require_identity(pool).await?;
+    let (office, status) = office_public(pool, connection_id).await?;
+    if status != "trusted" {
+        return Err(bad("This DPP connection is no longer trusted."));
+    }
+    let (payload, files) = referral_payload(pool, vault_root, referral_id, connection_id).await?;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     let seq: i64 = sqlx::query_scalar("SELECT next_seq_out FROM dpp_connections WHERE id = ?")
         .bind(&connection_id)

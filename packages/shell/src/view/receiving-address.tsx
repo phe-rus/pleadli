@@ -31,10 +31,10 @@ export function ReceivingAddress({ labels, address, name }: { labels: ReceivingA
   }
   return (
     <div data-receiving-address className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/30 px-4 py-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-muted-foreground">{labels.title}</p>
-        <p className="select-all truncate font-mono">{address ?? labels.unknown}</p>
-        {name ? <p className="truncate text-muted-foreground">{name}</p> : null}
+        <p className="select-all wrap-anywhere font-mono">{address ?? labels.unknown}</p>
+        {name ? <p className="wrap-break-word text-muted-foreground">{name}</p> : null}
         <p className="text-muted-foreground">{labels.hint}</p>
       </div>
       {address ? (

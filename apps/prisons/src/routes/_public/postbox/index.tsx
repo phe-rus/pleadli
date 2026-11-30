@@ -1,8 +1,7 @@
 import { m } from '@/paraglide/messages'
-import { getRelay, checkRelay, reopenReceived } from '@/features/relay/data'
-import { RelayPostbox, type RelayLabels, type RelayStatus } from '@pleadli/shell'
+import { checkRelay, reopenReceived } from '@/features/relay/data'
+import { RelayPostbox, type RelayLabels } from '@pleadli/shell'
 import { createFileRoute } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
 import { usePostboxReading } from '@/features/postbox/reading'
 
 export const Route = createFileRoute('/_public/postbox/')({
@@ -46,12 +45,7 @@ const useKinds = (): Record<string, string> => ({
 
 function RouteComponent() {
   const reading = usePostboxReading()
-  const [relay, setRelay] = useState<RelayStatus | null>(null)
   const labels = useLabels()
   const kinds = useKinds()
-  const refresh = useCallback(() => getRelay().then(setRelay).catch(() => setRelay({ ready: false, whyNot: null, address: null, site: '', last: { at: null, error: null }, sent: [], received: [] })), [])
-  useEffect(() => {
-    refresh()
-  }, [refresh])
-  return <RelayPostbox labels={labels} relay={relay} readIds={reading.readIds} onRead={reading.markRead} kindLabels={kinds} onCheck={() => checkRelay().then(setRelay)} onReopen={(id) => reopenReceived(id).then(setRelay)} />
+  return <RelayPostbox labels={{ ...labels, postbox: { ...labels.postbox, status: reading.error ? String(reading.error) : labels.postbox.status } }} relay={reading.relay} readIds={reading.readIds} onRead={reading.markRead} kindLabels={kinds} onCheck={() => checkRelay().then(reading.refresh)} onReopen={(id) => reopenReceived(id).then(reading.refresh)} />
 }

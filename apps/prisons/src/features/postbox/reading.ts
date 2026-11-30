@@ -14,5 +14,5 @@ export function usePostboxReading() {
   const relay = useQuery({ queryKey: ['postbox', 'incoming', officer], queryFn: getRelay, enabled, refetchInterval: 30_000 })
   const mark = useMutation({ mutationFn: (id: string) => api('POST', `/api/prisons/relay/inbox/${encodeURIComponent(id)}/read`, { body: {} }), onSuccess: (_, id) => qc.setQueryData<string[]>(key, (old = []) => [...new Set([...old, id])]) })
   const readIds = new Set(read.data ?? [])
-  return { readIds, unread: (relay.data?.received ?? []).filter((m) => !readIds.has(m.id)).length, markRead: mark.mutate, error: mark.error ?? read.error }
+  return { relay: relay.data ?? null, refresh: () => qc.invalidateQueries({ queryKey: ['postbox'] }), readIds, unread: (relay.data?.received ?? []).filter((m) => !readIds.has(m.id)).length, markRead: mark.mutate, error: mark.error ?? relay.error ?? read.error }
 }

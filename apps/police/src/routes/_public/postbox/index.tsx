@@ -1,5 +1,5 @@
 import * as m from '@/paraglide/messages'
-import { listIncoming, listOutgoing, type Incoming, type Outgoing } from '@/features/exchange/data'
+import { listOutgoing, type Incoming, type Outgoing } from '@/features/exchange/data'
 import { checkRelay, getRelay, type RelayStatus } from '@/features/relay/data'
 import { PostboxView, ReceivingAddress, type PostboxLabels, type PostboxMessage } from '@pleadli/shell'
 import { Button, buttonVariants } from '@pleadli/ui/button'
@@ -55,17 +55,32 @@ function ReceivedContent({ incoming }: { incoming: Incoming }) {
 function RouteComponent() {
   const reading = usePostboxReading()
   const labels = useLabels()
-  const [incoming, setIncoming] = useState<Incoming[]>([])
+  const incoming = reading.incoming
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
   const [relay, setRelay] = useState<RelayStatus | null>(null)
   useEffect(() => {
     // Before the station has an exchange identity these answer with nothing.
-    listIncoming().then(setIncoming).catch(() => {})
-    listOutgoing().then(setOutgoing).catch(() => {})
-    getRelay().then(setRelay).catch(() => {})
+    listOutgoing().then(setOutgoing).catch((e) => setError(String(e)))
+    getRelay().then(setRelay).catch((e) => setError(String(e)))
   }, [])
 
   const stage = (id: string) => relay?.sent.find((x) => x.id === id)
+  const run = async (work: () => Promise<unknown>) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+      await Promise.all([getRelay().then(setRelay), listOutgoing().then(setOutgoing), reading.refresh()])
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const issue = error ?? relay?.last.error ?? (reading.error ? String(reading.error) : null)
   const messages = useMemo<PostboxMessage[]>(
     () => [
       ...incoming.map((i) => {
@@ -89,5 +104,6 @@ function RouteComponent() {
     [incoming, outgoing, relay, reading.readIds],
   )
 
-  return <PostboxView header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />} labels={{ ...labels, status: relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status) }} messages={messages} onRead={reading.markRead} actions={<><Button size="sm" variant="secondary" onClick={() => checkRelay().then(setRelay).then(() => listIncoming().then(setIncoming)).then(() => listOutgoing().then(setOutgoing)).catch(() => {})}>{m['relay.check_now']()}</Button><Link to="/exchange" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['exchange.title']()}</Link></>} />
+  const otherMessages: PostboxMessage[] = (relay?.received ?? []).filter((r) => !incoming.some((i) => i.id === r.id) && (r.invitation || r.status === 'refused')).map((r) => ({ id: r.id, box: 'inbox', unread: !reading.readIds.has(r.id), party: r.from, at: r.arrivedAt, subject: r.invitation ? m['relay.invitation_from']({ office: r.invitation.officeName }) : m['relay.turned_away']({ kind: r.kind, from: r.from }), preview: r.reason ?? '', body: <div className="flex flex-col gap-2"><p>{r.reason ?? m['exchange.plain.invited_by']({ office: r.invitation?.officeName ?? r.from })}</p><Link to="/exchange" className={buttonVariants({ variant: 'secondary', size: 'sm' }) + ' w-fit'}>{m['exchange.title']()}</Link></div> }))
+  return <PostboxView header={<ReceivingAddress labels={{ title: m['relay.address_title'](), hint: m['relay.address_hint'](), copy: m['relay.address_copy'](), copied: m['relay.address_copied'](), unknown: m['relay.address_unknown']() }} address={relay?.ready ? relay.address : null} name={relay?.name} />} labels={{ ...labels, status: issue ?? (relay === null ? m['relay.checking']() : relay.ready ? m['relay.connected']({ address: relay.address ?? '' }) : (relay.whyNot ?? labels.status)) }} messages={[...messages, ...otherMessages]} onRead={reading.markRead} actions={<><Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(checkRelay)}>{m['relay.check_now']()}</Button><Link to="/exchange" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>{m['exchange.title']()}</Link></>} />
 }
