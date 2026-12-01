@@ -13,8 +13,6 @@ import { stationProfileOptions } from '@/features/station-admin/queries'
 import { BinocularsIcon, CellsIcon, Notebook01Icon, SirenIcon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { NavModel, NavRow, QuickAddItem, ShellConfig, ShellLabels } from '@pleadli/shell'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRouterState } from '@tanstack/react-router'
-import { useCases } from '@/features/cases'
 import { CreateFrame, QuickCaseForm } from './quick-add'
 import { useRecordTitle } from './record-title'
 import { HeaderEnd, LicenceBar, StatusBar } from './slots'
@@ -75,26 +73,32 @@ const rowOf = (item: NavItem): NavRow => ({ id: item.to, to: item.to, label: ite
 const useNav = (): NavModel => {
   const mode = useInstallation().data?.mode
   const items = navFor(mode)
-  // The case being worked follows you: it sits under Cases by its reference while it is open.
-  const pathname = useRouterState({ select: (r) => r.location.pathname })
-  const openId = /^\/investigations\/([^/]+)/.exec(pathname)?.[1]
-  const { data: cases } = useCases('')
-  const open = openId ? cases?.find((c) => c.id === openId) : undefined
-  const inSection = (id: string) => items.filter((item) => item.section === id).map(rowOf)
   const today = items.find((item) => item.to === '/' && item.section === 'main')!
-  // One place for every case: where each stands is shown on the case, and filtered on the page.
-  const caseRows: NavRow[] = [
-    { id: 'cases', to: '/investigations', label: m["nav.cases"](), icon: BinocularsIcon, match: ({ pathname }) => pathname === '/investigations' },
-    ...(open ? [{ id: `case:${open.id}`, to: `/investigations/${open.id}`, label: `${m["nav.investigation"]()} ${open.reference.split(" ").slice(-2).join(" ")}`, icon: BinocularsIcon, match: ({ pathname }: { pathname: string }) => pathname.startsWith(`/investigations/${open.id}`) }] : []),
-  ]
-  // The cases sit right after the front desk, where a complaint becomes one; the station stays at the foot.
-  const main = inSection('main').filter((row) => row.to !== '/')
-  main.splice(1, 0, ...caseRows)
+  const at = (to: string): NavRow => {
+    const item = items.find((entry) => entry.to === to)
+    if (!item) throw new Error(`Missing police navigation: ${to}`)
+    return rowOf(item)
+  }
+  if (mode === 'command') {
+    return { today: rowOf(today), sections: sectionsFor(mode).map((section) => ({
+      id: section.id, label: section.label, rows: items.filter((item) => item.section === section.id).map(rowOf),
+    })) }
+  }
   return {
     today: rowOf(today),
     sections: [
-      { id: 'main', rows: main },
-      ...sectionsFor(mode).filter((s) => s.id !== 'cases').map((section) => ({ id: section.id, label: section.label, rows: inSection(section.id) })),
+      { id: 'main', rows: [at('/postbox')] },
+      { id: 'operations', label: m["nav_sections.operations"](), rows: [
+        { ...at('/sd-log'), label: m["nav.station_diary"]() },
+        { ...at('/investigations'), id: 'cases', label: m["nav.investigations"](), match: ({ pathname }) => ['/investigations', '/search/people', '/evidence', '/statements', '/legal-forms', '/referrals', '/medical'].some((path) => pathname === path || pathname.startsWith(path + '/')) },
+        { ...at('/search/custody'), label: m["nav.custody"]() },
+        { ...at('/vehicles'), label: m["nav.traffic"]() },
+      ] },
+      { id: 'administration', label: m["nav_sections.administration"](), rows: [
+        { ...at('/search/files'), match: ({ pathname }) => pathname === '/search/files' || pathname.startsWith('/search/files/') || pathname === '/library' || pathname.startsWith('/library/') },
+        { ...at('/stores'), label: m["nav.resources"](), match: ({ pathname }) => pathname === '/stores' || pathname.startsWith('/stores/') },
+        { ...at('/station/officers'), label: m["nav_sections.station"](), match: ({ pathname }) => ['/station', '/roster', '/reports'].some((path) => pathname === path || pathname.startsWith(path + '/')) },
+      ] },
     ],
   }
 }

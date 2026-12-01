@@ -200,7 +200,9 @@
     "exchange": "Échange avec le parquet",
     "library": "Bibliothèque",
     "investigation": "Enquête",
-    "property": "Biens"
+    "property": "Biens",
+    "traffic": "Circulation",
+    "resources": "Ressources"
   },
   "nav_sections": {
     "front_desk": "Accueil",
@@ -211,7 +213,8 @@
     "command": "Commandement",
     "cells": "Garde à vue",
     "cases": "Enquêtes",
-    "case_papers": "Pièces du dossier"
+    "case_papers": "Pièces du dossier",
+    "operations": "Opérations"
   },
   "attachments": {
     "label": "Pièces jointes",

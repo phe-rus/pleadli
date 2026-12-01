@@ -200,7 +200,9 @@
     "exchange": "DPP exchange",
     "library": "Library",
     "investigation": "Investigation",
-    "property": "Property"
+    "property": "Property",
+    "traffic": "Traffic",
+    "resources": "Resources"
   },
   "nav_sections": {
     "front_desk": "Front desk",
@@ -211,7 +213,8 @@
     "command": "Command",
     "cells": "Custody",
     "cases": "Investigations",
-    "case_papers": "Case papers"
+    "case_papers": "Case papers",
+    "operations": "Operations"
   },
   "attachments": {
     "label": "Attachments",

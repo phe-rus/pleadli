@@ -200,7 +200,9 @@
     "exchange": "Mawasiliano na DPP",
     "library": "Maktaba",
     "investigation": "Uchunguzi",
-    "property": "Mali"
+    "property": "Mali",
+    "traffic": "Trafiki",
+    "resources": "Rasilimali"
   },
   "nav_sections": {
     "front_desk": "Mapokezi",
@@ -211,7 +213,8 @@
     "command": "Kamandi",
     "cells": "Mahabusu",
     "cases": "Uchunguzi",
-    "case_papers": "Nyaraka za kesi"
+    "case_papers": "Nyaraka za kesi",
+    "operations": "Operesheni"
   },
   "attachments": {
     "label": "Viambatisho",
