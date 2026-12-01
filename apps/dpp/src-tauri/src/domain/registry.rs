@@ -62,13 +62,11 @@ async fn add(
     register: &str,
     file_id: &str,
     occurred_at: i64,
-    from_to: Option<&str>,
-    given_to: Option<&str>,
-    staff: Option<&str>,
-    note: Option<&str>,
+    details: (Option<&str>, Option<&str>, Option<&str>, Option<&str>),
     actor: Option<&str>,
     source_key: Option<&str>,
 ) -> Result<(), sqlx::Error> {
+    let (from_to, given_to, staff, note) = details;
     let year = year_of(occurred_at);
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     let number: i64 = sqlx::query_scalar(
@@ -114,10 +112,7 @@ pub async fn sync(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             "incoming",
             &id,
             at,
-            station.as_deref(),
-            None,
-            None,
-            None,
+            (station.as_deref(), None, None, None),
             None,
             Some(&format!("file:{id}")),
         )
@@ -139,10 +134,7 @@ pub async fn sync(pool: &SqlitePool) -> Result<(), sqlx::Error> {
             "outgoing",
             &file,
             at,
-            Some(&recipient),
-            None,
-            None,
-            Some(&how),
+            (Some(&recipient), None, None, Some(&how)),
             by.as_deref(),
             Some(&format!("handover:{id}")),
         )
@@ -255,10 +247,12 @@ pub async fn give_out(
         "movement",
         &input.prosecution_file_id,
         now(),
-        None,
-        Some(&given),
-        staff.as_deref(),
-        clean(input.note).as_deref(),
+        (
+            None,
+            Some(&given),
+            staff.as_deref(),
+            clean(input.note).as_deref(),
+        ),
         Some(by.name.as_str()),
         None,
     )

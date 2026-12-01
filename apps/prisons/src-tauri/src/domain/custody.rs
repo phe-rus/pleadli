@@ -368,7 +368,7 @@ pub async fn receive(
             offence: input.offence.clone(),
             documents_pending: false,
             pending_document_type: None,
-            notes: notes,
+            notes,
         };
         let prisoner =
             prisoners::insert_prisoner(conn, actor, create, &episode_id, "custody.admit").await?;

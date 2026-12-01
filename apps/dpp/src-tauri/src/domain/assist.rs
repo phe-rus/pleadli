@@ -10,6 +10,19 @@
 //! build may take a key from the environment instead (see `load_dev_env`).
 //! Which provider and model answer is `ai.rs`'s business.
 
+type BriefRow = (String, String, i64, Option<String>, Option<String>);
+type EvidenceTextRow = (String, Option<String>, Option<String>, Option<String>);
+type FileTextRow = (
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    i64,
+    String,
+    Option<String>,
+);
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqlitePool;
@@ -518,7 +531,7 @@ fn plain(text: &str) -> String {
 
 /// Everything in the file as plain text, in a fixed order.
 pub(crate) async fn file_text(pool: &SqlitePool, file_id: &str) -> Result<String, DomainError> {
-    let f: (String, Option<String>, Option<String>, Option<String>, Option<String>, i64, String, Option<String>) = sqlx::query_as(
+    let f: FileTextRow = sqlx::query_as(
         "SELECT title, odpp_registration_number, police_reference, police_station, court_case_number, received_at, current_status, notes FROM prosecution_files WHERE id = ?",
     )
     .bind(file_id)
@@ -564,7 +577,7 @@ pub(crate) async fn file_text(pool: &SqlitePool, file_id: &str) -> Result<String
         ));
     }
 
-    let evidence: Vec<(String, Option<String>, Option<String>, Option<String>)> =
+    let evidence: Vec<EvidenceTextRow> =
         sqlx::query_as("SELECT category, description, identification_mark, recovered_from_location FROM evidence_items WHERE prosecution_file_id = ?")
             .bind(file_id)
             .fetch_all(pool)
@@ -720,7 +733,7 @@ pub async fn brief(
 
 /// The last brief written for a file, if any.
 pub async fn latest_brief(pool: &SqlitePool, file_id: &str) -> Result<Option<Brief>, DomainError> {
-    let found: Option<(String, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
+    let found: Option<BriefRow> = sqlx::query_as(
         "SELECT id, model, created_at, requested_by, detail FROM assist_log WHERE prosecution_file_id = ? AND purpose = 'brief' AND ok = 1 ORDER BY created_at DESC LIMIT 1",
     )
     .bind(file_id)

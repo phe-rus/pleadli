@@ -629,6 +629,62 @@ pub async fn attention(pool: &SqlitePool, actor: Option<&Actor>) -> Result<Atten
     Ok(Attention { items, summary })
 }
 
+/// One file's next step, for Assist: what is owed and who holds it, in plain
+/// words and independent of who is signed in.
+pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>, sqlx::Error> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let sql = format!("{FACTS} WHERE f.id = ?1");
+    let Some(facts) = sqlx::query_as::<_, Facts>(sqlx::AssertSqlSafe(sql))
+        .bind(file_id)
+        .fetch_optional(pool)
+        .await?
+    else {
+        return Ok(None);
+    };
+    let mut by_file = extras(pool, now, Some(file_id)).await?;
+    let extra = by_file.remove(file_id).unwrap_or_default();
+    let n = derive(&facts, &extra, None, notice_ms(pool).await?, now);
+    let what = match n.action {
+        Action::Allocate => "the file is to be given out",
+        Action::Read => "the police file is to be read",
+        Action::Decide => "a decision is to be taken",
+        Action::Prepare => "the papers for the decision are to be drafted",
+        Action::Send => "the answer is to be sent",
+        Action::AwaitPolice => "the file is with Police for further investigation",
+        Action::FollowCourt => "the case is before the court",
+        Action::Closed => "nothing further is owed on the file",
+    };
+    let who = match n.holder {
+        Holder::Office => "the office".to_string(),
+        Holder::Officer => n
+            .holder_name
+            .unwrap_or_else(|| "the prosecutor".to_string()),
+        Holder::Director => "the Director of Public Prosecutions".to_string(),
+        Holder::Police => "Police".to_string(),
+        Holder::Nobody => "no one".to_string(),
+    };
+    // Dated things on top of the stage: said, so one next step is not taken for the whole file.
+    let mut also: Vec<&str> = Vec::new();
+    for o in &n.obligations {
+        let word = match o.kind {
+            Kind::Hearing => "a hearing is coming up",
+            Kind::RecordHearing => "a hearing is still to be recorded",
+            Kind::TimeLimit => "a time limit is running",
+            Kind::Task => "a task is open",
+            _ => continue,
+        };
+        if !also.contains(&word) {
+            also.push(word);
+        }
+    }
+    let extra = if also.is_empty() {
+        String::new()
+    } else {
+        format!(" Also: {}.", also.join(", "))
+    };
+    Ok(Some(format!("{what}; it waits on {who}.{extra}")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -789,7 +845,7 @@ mod tests {
         assert!(late.needs_me && late.overdue);
         // A file with Police is never also counted as waiting on a decision.
         assert_eq!(
-            summarise(&[n]).to_decide + summarise(&[late.clone()]).to_send,
+            summarise(&[n]).to_decide + summarise(std::slice::from_ref(&late)).to_send,
             0
         );
         assert_eq!(summarise(&[late]).to_follow_up, 1);
@@ -913,8 +969,10 @@ mod tests {
     #[test]
     fn a_hearing_does_not_wait_for_the_file_to_reach_the_court_stage() {
         let me = person("amy", "prosecutor", false);
-        let mut e = Extras::default();
-        e.hearings = vec![NOW + DAY_MS];
+        let e = Extras {
+            hearings: vec![NOW + DAY_MS],
+            ..Default::default()
+        };
         let n = run(&facts("handover", "sanctioned", Some("amy")), &me, &e, NOW);
         assert!(n
             .obligations
@@ -1074,60 +1132,4 @@ mod tests {
         let n = plain(&x, &person("amy", "prosecutor", false));
         assert_eq!((n.action, n.needs_me), (Action::Decide, true));
     }
-}
-
-/// One file's next step, for Assist: what is owed and who holds it, in plain
-/// words and independent of who is signed in.
-pub async fn describe(pool: &SqlitePool, file_id: &str) -> Result<Option<String>, sqlx::Error> {
-    let now = chrono::Utc::now().timestamp_millis();
-    let sql = format!("{FACTS} WHERE f.id = ?1");
-    let Some(facts) = sqlx::query_as::<_, Facts>(sqlx::AssertSqlSafe(sql))
-        .bind(file_id)
-        .fetch_optional(pool)
-        .await?
-    else {
-        return Ok(None);
-    };
-    let mut by_file = extras(pool, now, Some(file_id)).await?;
-    let extra = by_file.remove(file_id).unwrap_or_default();
-    let n = derive(&facts, &extra, None, notice_ms(pool).await?, now);
-    let what = match n.action {
-        Action::Allocate => "the file is to be given out",
-        Action::Read => "the police file is to be read",
-        Action::Decide => "a decision is to be taken",
-        Action::Prepare => "the papers for the decision are to be drafted",
-        Action::Send => "the answer is to be sent",
-        Action::AwaitPolice => "the file is with Police for further investigation",
-        Action::FollowCourt => "the case is before the court",
-        Action::Closed => "nothing further is owed on the file",
-    };
-    let who = match n.holder {
-        Holder::Office => "the office".to_string(),
-        Holder::Officer => n
-            .holder_name
-            .unwrap_or_else(|| "the prosecutor".to_string()),
-        Holder::Director => "the Director of Public Prosecutions".to_string(),
-        Holder::Police => "Police".to_string(),
-        Holder::Nobody => "no one".to_string(),
-    };
-    // Dated things on top of the stage: said, so one next step is not taken for the whole file.
-    let mut also: Vec<&str> = Vec::new();
-    for o in &n.obligations {
-        let word = match o.kind {
-            Kind::Hearing => "a hearing is coming up",
-            Kind::RecordHearing => "a hearing is still to be recorded",
-            Kind::TimeLimit => "a time limit is running",
-            Kind::Task => "a task is open",
-            _ => continue,
-        };
-        if !also.contains(&word) {
-            also.push(word);
-        }
-    }
-    let extra = if also.is_empty() {
-        String::new()
-    } else {
-        format!(" Also: {}.", also.join(", "))
-    };
-    Ok(Some(format!("{what}; it waits on {who}.{extra}")))
 }

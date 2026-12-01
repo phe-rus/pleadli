@@ -540,7 +540,7 @@ pub async fn record_order(
             issuing_authority: Some(court_name),
             reference: order.reference.clone().or(Some(order.court_number.clone())),
             issued_on: Some(order.issued_at),
-            received_at: received_at,
+            received_at,
             authenticated: true,
             verification_note: Some(note),
             resolves_instrument_id: None,

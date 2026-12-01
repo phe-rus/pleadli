@@ -468,7 +468,8 @@ fn hold_disputed_elements(body: &mut Value) {
     // unresolved or against charging, or while an element is open. The Public
     // Interest Test is left to the prosecutor: a factor that does not arise is
     // often just not assessed.
-    for (outcome, findings, extra) in [("evidentialOutcome", "evidential", open)] {
+    {
+        let (outcome, findings, extra) = ("evidentialOutcome", "evidential", open);
         let unsettled = extra
             || body
                 .get(findings)

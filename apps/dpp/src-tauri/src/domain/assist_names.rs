@@ -12,6 +12,15 @@
 //! described ("the man from Gulu"), is not caught. A model on this computer
 //! sees everything and needs none of this.
 
+type PersonRow = (
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -61,14 +70,7 @@ impl Aliases {
     /// Builds the stand-ins for the people on one file, in a fixed order so the same person has the same stand-in
     /// all through one conversation.
     pub async fn for_file(pool: &SqlitePool, file_id: &str) -> Result<Self, sqlx::Error> {
-        let rows: Vec<(
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        )> = sqlx::query_as(
+        let rows: Vec<PersonRow> = sqlx::query_as(
             "SELECT fp.role, p.first_name, p.last_name, p.other_names, p.national_id, p.phone
                FROM prosecution_file_people fp JOIN people p ON p.id = fp.person_id
               WHERE fp.prosecution_file_id = ? ORDER BY fp.role, fp.created_at, p.id",
@@ -79,16 +81,7 @@ impl Aliases {
         Ok(Self::from_people(rows))
     }
 
-    fn from_people(
-        rows: Vec<(
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-        )>,
-    ) -> Self {
+    fn from_people(rows: Vec<PersonRow>) -> Self {
         let mut a = Self::default();
         let mut counts = std::collections::HashMap::<String, usize>::new();
         let mut ids = 0;
