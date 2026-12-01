@@ -246,9 +246,9 @@ export function ComposedTable({ block }: { block: TableBlock }) {
   const changed = changedCells(block)
   if (visible.length === 0) return null
   return (
-    <figure className="flex flex-col gap-1">
+    <figure className="flex flex-col gap-1 overflow-x-auto print:overflow-visible">
       {block.caption && <figcaption>{block.caption}</figcaption>}
-      <table className="w-full text-xs">
+      <table className="w-full text-xs [overflow-wrap:normal]">
         <thead className="print:table-header-group">
           <tr>
             <th className="w-8 text-left">{m.reports_column_no()}</th>

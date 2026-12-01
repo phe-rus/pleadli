@@ -16,7 +16,7 @@ import { AttestationBlock, ReturnPanel } from './return-panel'
 import { ComposedBody } from './composed-body'
 import { profileEducationLabel, profileNationalityLabel } from './labels'
 import { isRegisterKind, registerDefs } from './registers'
-import { monthlyReturnSchema, type GeneratedReport } from './schema'
+import { composedBodySchema, monthlyReturnSchema, type GeneratedReport } from './schema'
 import { m } from '@/paraglide/messages'
 
 const humanize = (raw: string) => (raw ? raw.charAt(0).toUpperCase() + raw.slice(1).replace(/_/g, ' ') : '')
@@ -209,11 +209,13 @@ function RegisterBody({ kind, body, asAt }: { kind: string; body: unknown; asAt:
 function ReportSheet({ report }: { report: GeneratedReport }) {
   const { document } = report
   const entry = catalogEntry(report.kind)
+  const composed = report.kind === 'composed' ? composedBodySchema.safeParse(document.body) : null
+  const landscape = entry?.landscape || (composed?.success && composed.data.blocks.some((block) => block.type === 'table' && block.columns.filter((column) => column.visible).length > 5))
   const place = [document.issuer.location, document.issuer.region].filter(Boolean).join(', ')
 
   return (
-    <article className="paper mx-auto flex w-full max-w-[210mm] flex-col gap-6 p-10 print:table print:max-w-none print:p-0">
-      {entry?.landscape && <style>{'@media print { @page { size: A4 landscape; margin: 12mm 10mm 18mm } }'}</style>}
+    <article className={`paper mx-auto flex w-full ${landscape ? 'max-w-[297mm]' : 'max-w-[210mm]'} flex-col gap-6 p-10 print:table print:max-w-none print:p-0`}>
+      {landscape && <style>{'@media print { @page { size: A4 landscape; margin: 12mm 10mm 18mm } }'}</style>}
       <div className="paper-body flex flex-col gap-6 print:table-row-group">
         <header className="flex items-start justify-between gap-6 border-b-2 border-black pb-4">
           <div className="flex flex-col gap-1">
