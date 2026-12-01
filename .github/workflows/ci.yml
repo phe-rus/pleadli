@@ -157,6 +157,7 @@ jobs:
     needs: [plan, typecheck, cargo-test, lint]
     if: ${{ !cancelled() && needs.plan.outputs.release == 'true' && needs.typecheck.result != 'failure' && needs.cargo-test.result != 'failure' && needs.lint.result != 'failure' }}
     runs-on: windows-latest
+    timeout-minutes: 60
     concurrency:
       group: desktop-release-${{ matrix.app }}
       cancel-in-progress: false
@@ -243,6 +244,7 @@ jobs:
       # docs/RELEASING.md). The private half lives only in these two secrets.
       - name: Import Windows signing certificate
         id: signing
+        timeout-minutes: 3
         shell: pwsh
         env:
           PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
@@ -263,7 +265,10 @@ jobs:
           }
           Write-Output "Verified publisher SHA256: $($publisher.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256))"
           foreach ($store in @('Root', 'TrustedPublisher')) {
-            $null = Import-Certificate -FilePath $publisherPath -CertStoreLocation "Cert:\CurrentUser\$store"
+            # Use the machine store on the disposable elevated runner: adding
+            # self-signed roots to CurrentUser may display a blocking dialog.
+            & certutil.exe -f -addstore $store $publisherPath
+            if ($LASTEXITCODE -ne 0) { throw "Publisher trust import failed: $store ($LASTEXITCODE)." }
           }
           $config = (Join-Path $env:RUNNER_TEMP "signing.tauri.json") -replace "\\", "/"
           @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } } | ConvertTo-Json -Depth 5 | Set-Content -Path $config -Encoding utf8
@@ -304,6 +309,7 @@ jobs:
           gh release upload "$tag" candidate/SHA256SUMS.txt -R "$RELEASES_REPO" --clobber
 
       - name: Verify native Windows installation and upgrade
+        timeout-minutes: 10
         shell: pwsh
         run: ./toolings/releases/windows-acceptance.ps1 -App '${{ matrix.app }}' -SigningConfig '${{ steps.signing.outputs.config }}'
 
