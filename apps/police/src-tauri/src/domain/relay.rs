@@ -439,10 +439,6 @@ impl Relay {
 
     /// Seals a referral for the confirmed office and queues it. Nothing is
     /// claimed as sent until the relay has it, and a failure stays visible.
-    pub async fn send_referral(&self, referral_id: &str) -> Result<String, DomainError> {
-        self.send_referral_to(referral_id, None).await
-    }
-
     pub async fn send_referral_to(&self, referral_id: &str, selected: Option<&str>) -> Result<String, DomainError> {
         if self.orchestra.relay_access().await.is_none() {
             return Err(DomainError::Invalid(NO_LICENCE.into()));

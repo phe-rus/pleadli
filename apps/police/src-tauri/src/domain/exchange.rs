@@ -798,7 +798,8 @@ async fn referral_payload(
 /// Seals a referral to the one trusted office, for saving as a file or for the
 /// postbox. Returns the package bytes and a file name. Sending twice makes a
 /// second package (a new sequence number), never a silent overwrite.
-pub async fn export_referral(
+#[cfg(test)]
+async fn export_referral(
     pool: &SqlitePool,
     vault_root: &std::path::Path,
     referral_id: &str,
@@ -839,11 +840,11 @@ pub async fn export_referral_to(
     let (payload, files) = referral_payload(pool, vault_root, referral_id, connection_id).await?;
     let mut tx = pleadli_node_core::db::begin_write(pool).await?;
     let seq: i64 = sqlx::query_scalar("SELECT next_seq_out FROM dpp_connections WHERE id = ?")
-        .bind(&connection_id)
+        .bind(connection_id)
         .fetch_one(&mut *tx)
         .await?;
     sqlx::query("UPDATE dpp_connections SET next_seq_out = next_seq_out + 1 WHERE id = ?")
-        .bind(&connection_id)
+        .bind(connection_id)
         .execute(&mut *tx)
         .await?;
     let json = serde_json::to_value(&payload).map_err(|_| bad("Could not build the referral."))?;
@@ -862,7 +863,7 @@ pub async fn export_referral_to(
     .map_err(|e| bad(e.to_string()))?;
     sqlx::query("INSERT INTO exchange_outgoing (id, connection_id, kind, seq, referral_id, payload, prepared_at, exported_at, route) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&header.id)
-        .bind(&connection_id)
+        .bind(connection_id)
         .bind(KIND_REFERRAL)
         .bind(seq)
         .bind(referral_id)
