@@ -43,6 +43,9 @@ export type NavRow = {
   icon: IconSvgElement
   /** Defaults to: the path is this row's path, or lies under it. */
   match?: (location: Location) => boolean
+  disabled?: boolean
+  disabledReason?: string
+  children?: readonly NavRow[]
 }
 export type NavSection = {
   id: string

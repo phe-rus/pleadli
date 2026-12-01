@@ -1,6 +1,6 @@
 import * as m from '@/paraglide/messages'
 import { custodyLimits } from '@/features/custody/schema'
-import { isNavActive, navFor, sectionsFor, type NavItem } from '@/data/navigationItems'
+import { caseFolders, isNavActive, navFor, sectionsFor, type NavItem } from '@/data/navigationItems'
 import { BrandLogo } from '@/features/brand'
 import { CommandMenu } from '@/components/command-menu'
 import { StatusBarLanguageSelect } from '@/features/i18n'
@@ -90,13 +90,16 @@ const useNav = (): NavModel => {
       { id: 'main', rows: [at('/postbox')] },
       { id: 'operations', label: m["nav_sections.operations"](), rows: [
         { ...at('/sd-log'), label: m["nav.station_diary"]() },
-        { ...at('/investigations'), id: 'cases', label: m["nav.investigations"](), match: ({ pathname }) => ['/investigations', '/search/people', '/evidence', '/statements', '/legal-forms', '/referrals', '/medical'].some((path) => pathname === path || pathname.startsWith(path + '/')) },
+        { ...at('/investigations'), id: 'cases', label: m["nav.investigations"](), children: caseFolders.filter((folder) => folder.id !== 'all').map((folder) => ({
+          id: `cases:${folder.id}`, to: `/investigations?view=${folder.id}`, label: folder.label, icon: BinocularsIcon,
+          match: ({ pathname, search }) => pathname === '/investigations' && search.view === folder.id,
+        })), match: ({ pathname }) => ['/investigations', '/search/people', '/evidence', '/statements', '/legal-forms', '/referrals', '/medical'].some((path) => pathname === path || pathname.startsWith(path + '/')) },
         { ...at('/search/custody'), label: m["nav.custody"]() },
         { ...at('/vehicles'), label: m["nav.traffic"]() },
       ] },
       { id: 'administration', label: m["nav_sections.administration"](), rows: [
         { ...at('/search/files'), match: ({ pathname }) => pathname === '/search/files' || pathname.startsWith('/search/files/') || pathname === '/library' || pathname.startsWith('/library/') },
-        { ...at('/stores'), label: m["nav.resources"](), match: ({ pathname }) => pathname === '/stores' || pathname.startsWith('/stores/') },
+        { ...at('/stores'), label: m["nav.resources"](), children: [at('/stores/impounded'), at('/stores/armory')], match: ({ pathname }) => pathname === '/stores' || pathname.startsWith('/stores/') },
         { ...at('/station/officers'), label: m["nav_sections.station"](), match: ({ pathname }) => ['/station', '/roster', '/reports'].some((path) => pathname === path || pathname.startsWith(path + '/')) },
       ] },
     ],

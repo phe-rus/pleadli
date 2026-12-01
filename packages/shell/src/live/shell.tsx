@@ -61,17 +61,30 @@ function Navigator() {
   const counts = config.counts?.() ?? {}
   const labels = useLabels()
 
-  const row = (item: NavRow) => (
-    <SidebarRow
-      key={item.id}
-      icon={item.icon}
-      label={item.label}
-      active={item.match ? item.match(location) : defaultMatch(item, location.pathname)}
-      onOpen={() => go(item.to)}
-      onWarm={() => warm(item.to)}
-      count={counts[item.id]?.value}
-      urgent={counts[item.id]?.urgent}
-    />
+  const row = (item: NavRow): React.ReactNode => (
+    <div key={item.id}>
+      <div className="flex items-center">
+        <div className="min-w-0 flex-1">
+          <SidebarRow
+            icon={item.icon}
+            label={item.label}
+            disabled={item.disabled}
+            disabledReason={item.disabledReason}
+            active={item.match ? item.match(location) : defaultMatch(item, location.pathname)}
+            onOpen={() => go(item.to)}
+            onWarm={() => warm(item.to)}
+            count={counts[item.id]?.value}
+            urgent={counts[item.id]?.urgent}
+          />
+        </div>
+        {!!item.children?.length && (
+          <button type="button" className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-foreground/5" aria-label={item.label} aria-expanded={sections[item.id] ?? false} onClick={() => toggleSection(item.id)}>
+            {sections[item.id] ? '⌄' : '›'}
+          </button>
+        )}
+      </div>
+      {!!item.children?.length && sections[item.id] && <div className="ml-4 border-l border-sidebar-border pl-1">{item.children.map(row)}</div>}
+    </div>
   )
 
   return (

@@ -5,23 +5,26 @@ import type { ReactNode } from 'react'
 
 /** One place in the sidebar. The one in view is a soft tinted pill; a count
  * sits quietly at the end, and turns red only when something is overdue. */
-export function SidebarRow({ icon, label, active, onOpen, onWarm, count, urgent = false }: { icon: IconSvgElement; label: string; active: boolean; onOpen: () => void; /** Called when the pointer arrives or presses, so the page can start loading before the click lands. */ onWarm?: () => void; count?: number; urgent?: boolean }) {
+export function SidebarRow({ icon, label, active, onOpen, onWarm, count, urgent = false, disabled = false, disabledReason }: { icon: IconSvgElement; label: string; active: boolean; onOpen: () => void; /** Called when the pointer arrives or presses, so the page can start loading before the click lands. */ onWarm?: () => void; count?: number; urgent?: boolean; disabled?: boolean; disabledReason?: string }) {
   return (
     <button
       type="button"
-      onClick={onOpen}
-      onPointerEnter={onWarm}
-      onPointerDown={onWarm}
-      onFocus={onWarm}
+      disabled={disabled}
+      title={disabled ? disabledReason : undefined}
+      onClick={disabled ? undefined : onOpen}
+      onPointerEnter={disabled ? undefined : onWarm}
+      onPointerDown={disabled ? undefined : onWarm}
+      onFocus={disabled ? undefined : onWarm}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex h-7.5 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left text-[0.8125rem] outline-none transition-colors duration-(--shell-motion-hover) focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none',
-        active ? 'bg-primary/12 font-medium text-foreground' : 'text-sidebar-foreground hover:bg-foreground/5',
+        disabled && 'opacity-45 cursor-not-allowed',
+        active && !disabled ? 'bg-primary/12 font-medium text-foreground' : 'text-sidebar-foreground hover:bg-foreground/5',
       )}
     >
       <HugeiconsIcon icon={icon} className={cn('size-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {!!count && (
+      {!disabled && !!count && (
         <span className={cn('shrink-0 text-xs tabular-nums', urgent ? 'rounded-full bg-destructive px-1.5 leading-4 font-semibold text-white' : 'text-muted-foreground')}>{count > 999 ? '999+' : count}</span>
       )}
     </button>
