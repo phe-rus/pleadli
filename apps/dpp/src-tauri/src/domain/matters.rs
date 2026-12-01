@@ -600,7 +600,7 @@ pub async fn update(
     v.require_see()?;
     let row = row_of(pool, id).await?;
     require_handle(&row, v)?;
-    if !present(row.clone(), v).identity_withheld == false {
+    if present(row.clone(), v).identity_withheld {
         return Err(DomainError::Forbidden(
             "Who raised this is kept confidential from you.".to_string(),
         ));

@@ -222,7 +222,7 @@ pub fn seal_with_key(key: &[u8; 32], id: &str, plain: &[u8]) -> Vec<u8> {
     let mut nonce = [0u8; 12];
     OsRng.fill_bytes(&mut nonce);
     let ct = ChaCha20Poly1305::new(key.into())
-        .encrypt(Nonce::from_slice(&nonce), Payload { msg: plain, aad: id.as_bytes() })
+        .encrypt(&Nonce::from(nonce), Payload { msg: plain, aad: id.as_bytes() })
         .expect("sealing does not fail");
     let mut out = Vec::with_capacity(SEALED_MAGIC.len() + 12 + ct.len());
     out.extend_from_slice(SEALED_MAGIC);
@@ -235,9 +235,9 @@ pub fn open_with_key(key: &[u8; 32], id: &str, sealed: &[u8]) -> Option<Vec<u8>>
     if sealed.len() < SEALED_MAGIC.len() + 12 + 16 || &sealed[..SEALED_MAGIC.len()] != SEALED_MAGIC {
         return None;
     }
-    let nonce = &sealed[SEALED_MAGIC.len()..SEALED_MAGIC.len() + 12];
+    let nonce: [u8; 12] = sealed[SEALED_MAGIC.len()..SEALED_MAGIC.len() + 12].try_into().ok()?;
     ChaCha20Poly1305::new(key.into())
-        .decrypt(Nonce::from_slice(nonce), Payload { msg: &sealed[SEALED_MAGIC.len() + 12..], aad: id.as_bytes() })
+        .decrypt(&Nonce::from(nonce), Payload { msg: &sealed[SEALED_MAGIC.len() + 12..], aad: id.as_bytes() })
         .ok()
 }
 
