@@ -292,6 +292,10 @@ jobs:
           bun toolings/releases/release.ts artifacts "$RELEASE_APP" candidate "$RELEASE_VERSION"
           gh release upload "$tag" candidate/SHA256SUMS.txt -R "$RELEASES_REPO" --clobber
 
+      - name: Verify native Windows installation and upgrade
+        shell: pwsh
+        run: ./toolings/releases/windows-acceptance.ps1 -App '${{ matrix.app }}' -SigningConfig '${{ steps.signing.outputs.config }}'
+
       - name: Publish validated candidate and advance updater
         shell: bash
         env:
