@@ -24,7 +24,7 @@ export function StationTabs({ active }: { active: StationTab }) {
       label={m["nav_sections.station"]()}
       active={active}
       tabs={[
-        ...(commands ? [{ id: 'supervision' as const, to: '/station/supervision', label: m["station.supervision"]() }] : []),
+        { id: 'supervision', to: '/station/supervision', label: m["station.supervision"](), disabledReason: commands ? undefined : m["station.supervision_restricted"]() },
         { id: 'officers', to: '/station/officers', label: m["common.officers"]() },
         { id: 'roster', to: '/roster', label: m["nav.duty_roster"]() },
         { id: 'armory', to: '/stores/armory', label: m["nav.armory"]() },

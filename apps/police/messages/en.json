@@ -2820,7 +2820,8 @@
     "more": "More"
   },
   "station": {
-    "supervision": "Supervision"
+    "supervision": "Supervision",
+    "supervision_restricted": "Reserved for the officer in charge."
   },
   "supervision": {
     "stage": {

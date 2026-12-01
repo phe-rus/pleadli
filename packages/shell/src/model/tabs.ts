@@ -68,9 +68,9 @@ export function togglePinned(state: WorkspaceState, key: string, rules: Rules): 
   return { ...state, tabs: rest }
 }
 
-export const toggleSection = (state: WorkspaceState, id: string): WorkspaceState => ({
+export const toggleSection = (state: WorkspaceState, id: string, defaultOpen = true): WorkspaceState => ({
   ...state,
-  sections: { ...state.sections, [id]: !(state.sections[id] ?? true) },
+  sections: { ...state.sections, [id]: !(state.sections[id] ?? defaultOpen) },
 })
 
 export const setLeftOpen = (state: WorkspaceState, open: boolean): WorkspaceState => (state.leftOpen === open ? state : { ...state, leftOpen: open })

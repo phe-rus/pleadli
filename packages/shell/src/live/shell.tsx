@@ -1,5 +1,5 @@
 import { useLocation } from '@tanstack/react-router'
-import { Suspense, useEffect, useRef, useState, type FC, type PropsWithChildren } from 'react'
+import { Suspense, useEffect, useRef, useState, type FC, type PropsWithChildren, type ReactNode } from 'react'
 import { shortcut } from '../lib/platform'
 import { isHome, type WorkspaceTab } from '../model'
 import type { NavRow, ShellConfig } from '../types'
@@ -61,7 +61,7 @@ function Navigator() {
   const counts = config.counts?.() ?? {}
   const labels = useLabels()
 
-  const row = (item: NavRow): React.ReactNode => (
+  const row = (item: NavRow): ReactNode => (
     <div key={item.id}>
       <div className="flex items-center">
         <div className="min-w-0 flex-1">
@@ -78,7 +78,7 @@ function Navigator() {
           />
         </div>
         {!!item.children?.length && (
-          <button type="button" className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-foreground/5" aria-label={item.label} aria-expanded={sections[item.id] ?? false} onClick={() => toggleSection(item.id)}>
+          <button type="button" className="shrink-0 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-foreground/5" aria-label={item.label} aria-expanded={sections[item.id] ?? false} onClick={() => toggleSection(item.id, false)}>
             {sections[item.id] ? '⌄' : '›'}
           </button>
         )}

@@ -27,7 +27,7 @@ export type WorkspaceContextValue = {
   /** The tab the current location is open as, derived from the URL, never stored. */
   activeKey: string | null
   sections: Readonly<Record<string, boolean>>
-  toggleSection: (id: string) => void
+  toggleSection: (id: string, defaultOpen?: boolean) => void
   openTab: (tab: WorkspaceTab) => void
   renameTab: (key: string, title: string, subtitle?: string) => void
   closeTab: (key: string) => void
@@ -108,7 +108,7 @@ export const WorkspaceProvider: FC<PropsWithChildren<{ config: ShellConfig; stor
   const closeTab = useCallback((key: string) => update((prev) => closeTabIn(prev, key, rules)), [update, rules])
   const moveTab = useCallback((from: string, to: string) => update((prev) => moveTabIn(prev, from, to)), [update])
   const togglePinned = useCallback((key: string) => update((prev) => togglePinnedIn(prev, key, rules)), [update, rules])
-  const toggleSection = useCallback((id: string) => update((prev) => toggleSectionIn(prev, id)), [update])
+  const toggleSection = useCallback((id: string, defaultOpen = true) => update((prev) => toggleSectionIn(prev, id, defaultOpen)), [update])
   const setRightOpen = useCallback((open: boolean) => update((prev) => setRight(prev, { rightOpen: open })), [update])
   const setRightWidth = useCallback((width: number) => update((prev) => setRight(prev, { rightWidth: width })), [update])
   const toggleRightLocked = useCallback(() => update((prev) => setRight(prev, { rightLocked: !prev.rightLocked })), [update])
