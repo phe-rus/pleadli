@@ -253,7 +253,7 @@
   "nav_work": "Kazi",
   "nav_the_network": "Mtandao",
   "nav_inbox": "Kikasha",
-  "nav_movements": "Mienendo",
+  "nav_movements": "Uhamisho na mienendo",
   "nav_legal": "Sheria",
   "nav_population": "Idadi ya wafungwa",
   "nav_people": "Watu",
@@ -3798,10 +3798,11 @@
   "authority_try_again": "Tafadhali jaribu tena.",
   "authority_nothing_on_file": "Hakuna kingine kilichohifadhiwa kuihusu.",
   "authority_awaiting_clarification": "Inasubiri ufafanuzi wa kisheria: {note}",
-  "authority_resolve_first": "Shughulikia kwanza mamlaka za kuzuilia ambazo ni hai: rekodi jinsi kila moja ilivyoisha, au sahihisha rekodi."
-,
+  "authority_resolve_first": "Shughulikia kwanza mamlaka za kuzuilia ambazo ni hai: rekodi jinsi kila moja ilivyoisha, au sahihisha rekodi.",
   "releases_discharge_authorised_for_gate": "Kuachiliwa kumeidhinishwa; kunasubiri kuondoka langoni.",
   "releases_gate_records_actual_departure": "Lango hurekodi muda halisi wa kuondoka.",
   "releases_authorise_for_gate": "Idhinisha kuachiliwa",
-  "custody_invalid_sentence_numbers": "Weka namba kamili zisizo hasi za kifungo na muda unaopunguzwa."
+  "custody_invalid_sentence_numbers": "Weka namba kamili zisizo hasi za kifungo na muda unaopunguzwa.",
+  "nav_prison": "Gereza",
+  "nav_permission_required": "Haipatikani kwa ruhusa zako za sasa."
 }

@@ -1662,7 +1662,7 @@
   "nav_work": "Work",
   "nav_the_network": "The network",
   "nav_inbox": "Inbox",
-  "nav_movements": "Gate",
+  "nav_movements": "Movements",
   "nav_legal": "Legal",
   "nav_population": "Population",
   "nav_people": "People",
@@ -3798,10 +3798,11 @@
   "authority_try_again": "Please try again.",
   "authority_nothing_on_file": "Nothing else is on file for it.",
   "authority_awaiting_clarification": "Awaiting legal clarification: {note}",
-  "authority_resolve_first": "Resolve the active detention authorities first: record how each ended, or correct the record."
-,
+  "authority_resolve_first": "Resolve the active detention authorities first: record how each ended, or correct the record.",
   "releases_discharge_authorised_for_gate": "Discharge authorised; awaiting departure at the gate.",
   "releases_gate_records_actual_departure": "The gate records the actual departure time.",
   "releases_authorise_for_gate": "Authorise discharge",
-  "custody_invalid_sentence_numbers": "Enter whole, non-negative numbers for the sentence and credit."
+  "custody_invalid_sentence_numbers": "Enter whole, non-negative numbers for the sentence and credit.",
+  "nav_prison": "Prison",
+  "nav_permission_required": "Not available with your current permissions."
 }

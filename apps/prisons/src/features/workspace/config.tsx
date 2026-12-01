@@ -8,7 +8,7 @@ import { prisonerFolder, prisonersOptions } from '@/features/prisoners'
 import { facilityProfileOptions } from '@/features/facility'
 import { useHqConfig, usePermissions, useSession, useSignOut } from '@/features/session'
 import { m } from '@/paraglide/messages'
-import { Add01Icon, ArrowDataTransferHorizontalIcon, DashboardBrowsingIcon, DoorOpenIcon, Folder01Icon, GavelIcon, HandshakeIcon, Login02Icon, Mail01Icon, Medicine01Icon, MoreHorizontalIcon, Mortarboard01Icon, Notification01Icon, PrisonerIcon, Shield01Icon, UserGroupIcon, FileEditIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, ArrowDataTransferHorizontalIcon, DashboardBrowsingIcon, DoorOpenIcon, Folder01Icon, HandshakeIcon, Login02Icon, Mail01Icon, Medicine01Icon, MoreHorizontalIcon, Mortarboard01Icon, Notification01Icon, PrisonerIcon, Shield01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
 import type { NavModel, NavRow, QuickAddItem, ShellConfig, ShellLabels } from '@pleadli/shell'
 import { useGo, useWorkspace } from '@pleadli/shell'
 import { useQuery } from '@tanstack/react-query'
@@ -91,41 +91,46 @@ const canSeePrisonersNow = (isHeadOffice: boolean, session: unknown, can: (permi
 function useNav(): NavModel {
   const { data: hqConfig } = useHqConfig()
   const isHeadOffice = hqConfig?.isHeadOffice ?? false
-  const { can, session } = usePermissions()
+  const { can } = usePermissions()
   const areas = useMemo(() => {
-    const flat = visibleNav(isHeadOffice, session?.permissions).flatMap((item) => [item, ...(item.children ?? [])])
+    const flat = visibleNav(isHeadOffice, undefined).flatMap((item) => [item, ...(item.children ?? [])])
     return new Map(flat.filter((item) => item.to).map((item) => [item.to!, item]))
-  }, [isHeadOffice, session?.permissions])
+  }, [isHeadOffice])
 
   const sections: NavModel['sections'] = []
-  const open = (...perms: string[]) => !session || perms.some((p) => can(p))
-  const row = (to: string, label: string, icon: NavRow['icon'], id = to, match?: NavRow['match']): NavRow => ({ id, to, label, icon, match: match ?? (({ pathname }) => isAt(pathname, to)) })
-
+  const open = (...perms: string[]) => perms.length === 0 || perms.some((p) => can(p))
+  const row = (to: string, label: string, icon: NavRow['icon'], perms: readonly string[] = [], match?: NavRow['match']): NavRow => ({
+    id: to, to, label, icon, disabled: !open(...perms), disabledReason: m.nav_permission_required(),
+    match: match ?? (({ pathname }) => isAt(pathname, to)),
+  })
+  const population = row('/prisoners', m.nav_prisoners(), PrisonerIcon, ['prisoner.read'], ({ pathname }) => isAt(pathname, '/prisoners') || isAt(pathname, '/legal'))
+  population.children = ['remand', 'convicted'].map((view) => ({
+    ...row('/prisoners', view === 'remand' ? m.folder_remand() : m.folder_convicted(), PrisonerIcon, ['prisoner.read']),
+    id: 'population:' + view, to: '/prisoners?view=' + view,
+    match: ({ pathname, search }) => isAt(pathname, '/prisoners') && search.view === view,
+  }))
+  sections.push({ id: 'main', rows: [row('/postbox', m.nav_postbox(), Mail01Icon), row('/inbox', m.nav_inbox(), Notification01Icon)] })
   if (isHeadOffice) {
-    sections.push({ id: 'main', rows: [row('/postbox', m.nav_postbox(), Mail01Icon), row('/inbox', m.nav_inbox(), Notification01Icon)] })
     for (const group of groups.hq) {
-      const rows = group.paths.flatMap((to) => (areas.has(to) ? [areas.get(to)!] : [])).map((item): NavRow => row(item.to!, sidebarName(item.to!, item.label, true), item.icon))
+      const rows = group.paths.flatMap((to) => (areas.has(to) ? [areas.get(to)!] : [])).map((item): NavRow => row(item.to!, sidebarName(item.to!, item.label, true), item.icon, item.requires))
       if (rows.length > 0) sections.push({ id: group.id, label: group.label(), rows })
     }
   } else {
-    // A prison's sidebar follows its responsibilities: the Station, then the custodial work, the services that keep
-    // people well and occupied, and the administration behind them.
-    sections.push({ id: 'station', rows: [row('/postbox', m.nav_postbox(), Mail01Icon), row('/inbox', m.nav_inbox(), Notification01Icon)] })
-    const custodial: NavRow[] = []
-    if (open('custody.admit')) custodial.push(row('/procedures/reception', m.nav_reception(), Login02Icon, '/procedures/reception', ({ pathname }) => isAt(pathname, '/procedures')))
-    if (canSeePrisonersNow(isHeadOffice, session, can)) custodial.push(row('/prisoners', m.nav_prisoners(), PrisonerIcon))
-    if (open('prisoner.read')) custodial.push(row('/legal', m.nav_sentences(), GavelIcon), row('/movements', m.nav_gate(), ArrowDataTransferHorizontalIcon))
-    if (custodial.length) sections.push({ id: 'custodial', label: m.nav_section_custodial(), rows: custodial })
-    const services: NavRow[] = []
-    if (open('security.manage', 'security.review')) services.push(row('/security', m.nav_security(), Shield01Icon))
-    if (open('health.read')) services.push(row('/health', m.nav_health(), Medicine01Icon))
-    if (open('prisoner.read')) services.push(row('/visits', m.nav_welfare(), HandshakeIcon, '/visits', ({ pathname }) => isAt(pathname, '/visits') || isAt(pathname, '/requests')), row('/rehabilitation', m.nav_rehabilitation(), Mortarboard01Icon))
-    if (services.length) sections.push({ id: 'services', label: m.nav_section_prison_services(), rows: services })
-    const admin: NavRow[] = []
-    if (open('document.read', 'prisoner.read')) admin.push(row('/documents', m.nav_documents(), Folder01Icon, '/documents', ({ pathname }) => isAt(pathname, '/documents') || isAt(pathname, '/library')))
-    if (open('report.read')) admin.push(row('/reports', m.nav_registers(), FileEditIcon))
-    admin.push(row('/officers', m.nav_personnel(), UserGroupIcon))
-    sections.push({ id: 'administration', label: m.nav_section_administration(), rows: admin })
+    sections.push({ id: 'custodial', label: m.nav_section_custodial(), rows: [
+      row('/procedures/reception', m.nav_reception(), Login02Icon, ['custody.admit'], ({ pathname }) => isAt(pathname, '/procedures/reception')),
+      population,
+      row('/movements', m.nav_movements(), ArrowDataTransferHorizontalIcon, ['prisoner.read'], ({ pathname }) => isAt(pathname, '/movements') || (isAt(pathname, '/procedures') && !isAt(pathname, '/procedures/reception'))),
+    ] })
+    sections.push({ id: 'services', label: m.nav_section_prison_services(), rows: [
+      row('/security', m.nav_security(), Shield01Icon, ['security.manage', 'security.review']),
+      row('/health', m.nav_health(), Medicine01Icon, ['health.read']),
+      row('/visits', m.nav_welfare(), HandshakeIcon, ['prisoner.read'], ({ pathname }) => isAt(pathname, '/visits') || isAt(pathname, '/requests')),
+      row('/rehabilitation', m.nav_rehabilitation(), Mortarboard01Icon, ['prisoner.read']),
+    ] })
+    sections.push({ id: 'administration', label: m.nav_section_administration(), rows: [
+      row('/documents', m.nav_documents(), Folder01Icon, ['document.read', 'prisoner.read'], ({ pathname }) => isAt(pathname, '/documents') || isAt(pathname, '/library')),
+      row('/officers', m.nav_prison(), UserGroupIcon, [], ({ pathname }) => isAt(pathname, '/officers') || isAt(pathname, '/reports')),
+    ] })
   }
   return { today: { id: '/', to: '/', label: m.shell_today(), icon: DashboardBrowsingIcon, match: ({ pathname }) => pathname === '/' }, sections }
 }

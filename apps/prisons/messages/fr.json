@@ -2271,7 +2271,7 @@
   "nav_work": "Travail",
   "nav_the_network": "Le réseau",
   "nav_inbox": "Boîte de réception",
-  "nav_movements": "Porte",
+  "nav_movements": "Mouvements",
   "nav_legal": "Juridique",
   "nav_population": "Population",
   "nav_people": "Personnes",
@@ -3798,10 +3798,11 @@
   "authority_try_again": "Veuillez réessayer.",
   "authority_nothing_on_file": "Rien d'autre n'est au dossier à son sujet.",
   "authority_awaiting_clarification": "En attente d'éclaircissement juridique : {note}",
-  "authority_resolve_first": "Réglez d'abord les titres de détention actifs : enregistrez comment chacun a pris fin, ou corrigez le dossier."
-,
+  "authority_resolve_first": "Réglez d'abord les titres de détention actifs : enregistrez comment chacun a pris fin, ou corrigez le dossier.",
   "releases_discharge_authorised_for_gate": "Libération autorisée ; départ en attente au poste de garde.",
   "releases_gate_records_actual_departure": "Le poste de garde enregistre l’heure réelle du départ.",
   "releases_authorise_for_gate": "Autoriser la libération",
-  "custody_invalid_sentence_numbers": "Saisissez des nombres entiers positifs ou nuls pour la peine et le crédit."
+  "custody_invalid_sentence_numbers": "Saisissez des nombres entiers positifs ou nuls pour la peine et le crédit.",
+  "nav_prison": "Prison",
+  "nav_permission_required": "Non disponible avec vos autorisations actuelles."
 }
