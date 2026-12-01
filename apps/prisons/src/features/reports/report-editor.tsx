@@ -7,7 +7,7 @@ import { Button, buttonVariants } from '@pleadli/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@pleadli/ui/dialog'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Input } from '@pleadli/ui/input'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router'
 import { formatDistanceToNowStrict } from 'date-fns/formatDistanceToNowStrict'
 import { useEffect, useRef, useState } from 'react'
 import { m } from '@/paraglide/messages'
@@ -76,6 +76,12 @@ function Editor({ draft }: { draft: Draft }) {
       return false
     }
   }
+
+  useBlocker({
+    shouldBlockFn: async () => !(await persist()),
+    enableBeforeUnload: dirty,
+    disabled: !dirty,
+  })
 
   // Save shortly after the last change, and keep no more than one save waiting.
   useEffect(() => {

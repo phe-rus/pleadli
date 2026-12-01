@@ -30,6 +30,7 @@ export const custodyStatuses = [
 ] as const
 
 export function custodyStatusLabel(status: string) {
+  if (status === 'in_transit') return m.prisoners_in_transit()
   return custodyStatuses.find((s) => s.value === status)?.label ?? status
 }
 

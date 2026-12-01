@@ -1,6 +1,6 @@
 # 0.1.8 correction checkpoint — 1 December 2026
 
-Partial correction; publication remains blocked by unresolved or unverified lint results.
+Initial checkpoint and subsequent corrections are recorded below. The final follow-up supersedes the earlier local lint holds; institutional acceptance remains partial.
 
 Inspected failed Actions run 46413449384. Baseline unchanged and no lint allowances added. Corrected DPP row type complexity, registry helper argument count, a single-element loop, cloned-reference test input, default-field test initialisation and placement of production code after tests. Corrected two Prisons redundant field initialisers. Police lint regressions and DPP/Prisons deprecation regressions remain unresolved.
 
@@ -19,3 +19,11 @@ Police was handled separately after the initial checkpoint. Its completed diagno
 After committing the Police correction separately, DPP was checked alone. Shared records encryption now converts checked 12-byte arrays into nonces instead of calling deprecated `Nonce::from_slice`. The algorithm, associated data, nonce bytes and sealed-file layout remain unchanged. A redundant double-negation/comparison in DPP's confidential-matter update guard was simplified without changing its truth value.
 
 `OPENSSL_NO_VENDOR=1 CARGO_BUILD_JOBS=2 cargo clippy --offline --manifest-path apps/dpp/src-tauri/Cargo.toml --all-targets --message-format=json` completed successfully after both corrections. The unchanged ratchet passed; its two remaining deprecation warnings come from the existing interchange envelope conversions and are within the established baseline. The earlier DPP structural corrections also passed this check. `git diff --check` passed and all three Tauri versions remain 0.1.8. No runtime tests or further desktop acceptance were performed in this follow-up. Prisons lint verification is next; no release marker has been used.
+
+## Prisons and release follow-up
+
+Prisons completed the same offline, all-targets Clippy check successfully. Its unchanged ratchet passed, including the earlier redundant-field corrections and shared nonce correction. All three updater preflights confirmed 0.1.8 is newer than their published 0.1.7 feeds; no 0.1.8 release tags existed at inspection. Twelve release-tooling and ratchet tests passed. Prisons i18n generation and TypeScript check passed.
+
+Actual Tauri desktop interaction as Nakato Grace (Records) reached Reception and Reports. A new editable admission-register draft was composed from the three retained fictional records for November 2026, with a demonstration title and caption; no judicial authority or signature was created. Navigating away before the 1.5-second autosave lost edits. The report editor now saves before route navigation and blocks leaving if saving fails. Changing its title and navigating away after 100 ms preserved the title in the list and on reopening. The save-failure branch remains untested. The shared custody-status label now translates `in_transit` using existing messages. Screenshots are in `/tmp/018-prisons-{admission-draft,report-verified}.png`.
+
+This desktop uses the preserved 29 November debug binary with the current frontend. It does not qualify the current Rust backend, installer, actual admission, transfer receipt or discharge. The new report remains a draft; no issued document or Word/PDF export was produced in this follow-up. The `:all` commit requests the existing sequential test, lint and Windows release pipeline. Triggering it is not evidence of publication or complete institutional acceptance. Versions remain 0.1.8 and the lint baseline is unchanged.
