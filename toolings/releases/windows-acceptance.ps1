@@ -6,6 +6,17 @@ $ErrorActionPreference = 'Stop'
 $config = Get-Content "apps/$App/src-tauri/tauri.conf.json" -Raw | ConvertFrom-Json
 $signer = (Get-Content $SigningConfig -Raw | ConvertFrom-Json).bundle.windows.certificateThumbprint
 if (-not $signer) { throw 'Expected publisher identity is missing.' }
+# The signing PFX is imported into My by CI, which does not establish trust.
+# Trust only the checked-in public publisher certificate, on this disposable runner.
+$publisherPath = (Resolve-Path 'www/public/pleadli-code-signing.cer').Path
+$publisher = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($publisherPath)
+if ($publisher.Thumbprint -ne $signer) { throw 'Published publisher certificate does not match the configured signing identity.' }
+$expectedSha256 = '71F3E63A81908517989A94737FB101B5ADF4B63D1BB0515F659458BA05E6'
+if ($publisher.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256) -ne $expectedSha256) { throw 'Published publisher certificate fingerprint has changed.' }
+foreach ($store in @('Root', 'TrustedPublisher')) {
+  $null = Import-Certificate -FilePath $publisherPath -CertStoreLocation "Cert:\CurrentUser\$store"
+}
+
 $previous = Get-Content 'previous-feed/latest.json' -Raw | ConvertFrom-Json
 $previousUrl = $previous.platforms.'windows-x86_64-msi'.url
 if (-not $previousUrl -or -not $previousUrl.StartsWith("https://github.com/phe-rus/pleadli-releases/releases/download/$App-v")) { throw 'Previous MSI URL is missing or unexpected.' }
@@ -18,8 +29,10 @@ $executable = Join-Path $installDir "$App.exe"
 $profile = Join-Path $env:APPDATA $config.identifier
 
 function Install-Msi($Installer, $Label) {
-  $signature = Get-AuthenticodeSignature $Installer
-  if ($signature.SignerCertificate.Thumbprint -ne $signer -or $signature.Status -notin @('Valid', 'NotTrusted')) { throw "MSI $Label publisher signature is invalid or unexpected." }
+  $signature = Get-AuthenticodeSignature -LiteralPath $Installer
+  $actualSigner = $signature.SignerCertificate.Thumbprint
+  Write-Output "MSI $Label signature: $($signature.Status); signer: $actualSigner; expected: $signer; $($signature.StatusMessage)"
+  if ($actualSigner -ne $signer -or $signature.Status -ne 'Valid') { throw "MSI $Label publisher signature is invalid or unexpected: $($signature.StatusMessage)" }
   $log = Join-Path $env:RUNNER_TEMP "$App-$Label-install.log"
   $process = Start-Process msiexec.exe -ArgumentList @('/i', "`"$Installer`"", '/qn', '/norestart', "INSTALLDIR=`"$installDir`"", '/L*v', "`"$log`"") -Wait -PassThru
   if ($process.ExitCode -notin @(0, 3010)) { throw "MSI $Label installation failed: $($process.ExitCode). Log: $log" }
