@@ -1,0 +1,39 @@
+{
+  "surface": "Actual Tauri desktop with current Prisons backend",
+  "recordedAt": "2026-12-01T03:39:14.327Z",
+  "checks": {
+    "ordinary": {
+      "choice": [
+        "Accept\nThe instrument is verified. Receive the person."
+      ],
+      "messages": [
+        "Verify the admission instrument and identity first. Pending paperwork does not replace custody authority."
+      ],
+      "blocked": [
+        "Accept and receive"
+      ]
+    },
+    "pending": {
+      "choice": [
+        "Accept, document pending\nThe admission instrument is verified. Supplementary paperwork is still due."
+      ],
+      "messages": [
+        "Verify the admission instrument and identity first. Pending paperwork does not replace custody authority."
+      ],
+      "blocked": [
+        "Accept, document pending"
+      ]
+    },
+    "rectify": {
+      "choice": [
+        "Accept: error on the instrument to be corrected\nA clerical error on the warrant is not a ground to refuse (s.58(4)). Receive the person and take up the correction. Describe the error in the instrument step."
+      ],
+      "messages": [
+        "Verify the admission instrument and identity first. Pending paperwork does not replace custody authority."
+      ],
+      "blocked": [
+        "Accept: error on the instrument to be corrected"
+      ]
+    }
+  }
+}
