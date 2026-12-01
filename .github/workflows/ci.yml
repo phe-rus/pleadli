@@ -258,6 +258,10 @@ jobs:
           @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = "sha256"; timestampUrl = "http://timestamp.digicert.com" } } } | ConvertTo-Json -Depth 5 | Set-Content -Path $config -Encoding utf8
           "config=$config" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
+      - name: Prepare verified NSIS tools
+        shell: pwsh
+        run: ./toolings/releases/prepare-nsis.ps1
+
       - name: Build and upload draft artifacts
         uses: tauri-apps/tauri-action@v0
         env:

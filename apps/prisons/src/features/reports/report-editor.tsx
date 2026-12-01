@@ -56,6 +56,7 @@ function Editor({ draft }: { draft: Draft }) {
   const [savedAt, setSavedAt] = useState<number | null>(draft.updatedAt)
   const [confirmIssue, setConfirmIssue] = useState(false)
   const [removing, setRemoving] = useState<string | null>(null)
+  const [preview, setPreview] = useState(false)
   const savedJson = useRef(JSON.stringify({ title: draft.title, blocks: draft.blocks }))
   const dirty = JSON.stringify({ title, blocks }) !== savedJson.current
 
@@ -121,13 +122,19 @@ function Editor({ draft }: { draft: Draft }) {
 
   return (
     <article className="page">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link to="/reports" className={buttonVariants({ size: 'sm', variant: 'ghost' })}>
           <HugeiconsIcon icon={ArrowLeft01Icon} />
           {m.reports_all_reports()}
         </Link>
         <div className="flex items-center gap-3">
           <p aria-live="polite">{editable ? status : m.reports_read_only()}</p>
+          {editable && <Button variant="secondary" onClick={() => setPreview((value) => !value)}>{preview ? m.paper_edit() : m.paper_preview()}</Button>}
+          <Button variant="secondary" disabled={!title.trim() || blocks.length === 0 || save.isPending} onClick={async () => {
+            if (!(await persist())) return
+            setPreview(true)
+            requestAnimationFrame(() => requestAnimationFrame(() => window.print()))
+          }}>{m.paper_print()}</Button>
           {editable && (
             <Button disabled={blocks.length === 0 || !title.trim() || issue.isPending} onClick={() => setConfirmIssue(true)}>
               {m.reports_issue()}
@@ -136,7 +143,7 @@ function Editor({ draft }: { draft: Draft }) {
         </div>
       </div>
 
-      {editable ? (
+      {editable && !preview ? (
         <>
           <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder={m.reports_untitled()} aria-label={m.reports_title()} className="h-10 text-lg font-semibold" />
 
@@ -177,7 +184,9 @@ function Editor({ draft }: { draft: Draft }) {
           </div>
         </>
       ) : (
-        <div className="paper mx-auto flex w-full max-w-[210mm] flex-col gap-4 p-10">
+        <div className="paper mx-auto flex w-full max-w-[297mm] flex-col gap-4 p-10 print:max-w-none print:p-0">
+          {blocks.some((block) => block.type === 'table' && block.columns.filter((column) => column.visible).length > 5) && <style>{'@media print { @page { size: A4 landscape; margin: 12mm 10mm 18mm } }'}</style>}
+          <p className="font-semibold">{m.reports_draft_print_notice()}</p>
           <h1>{title}</h1>
           <ComposedBody body={{ blocks }} />
         </div>
