@@ -881,17 +881,22 @@
       "recent": "Recent",
       "postbox": "Postbox",
       "courts": "Courts",
-      "registry": "Office registry",
+      "registry": "Registry",
       "library": "Library",
       "prosecutions": "Prosecutions",
       "complaints": "Complaints",
       "office": "Office",
-      "advisory": "Legal advisory"
+      "advisory": "Legal advisory",
+      "for_perusal": "For perusal",
+      "under_review": "Under review",
+      "restricted": "Not available with your current permissions."
     },
     "section": {
       "files": "Files",
       "office": "Office",
-      "work": "Prosecution work"
+      "work": "Prosecution work",
+      "prosecution_services": "Prosecution services",
+      "administration": "Administration"
     }
   },
   "next": {

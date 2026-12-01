@@ -881,17 +881,22 @@
       "recent": "Za karibuni",
       "postbox": "Sanduku la posta",
       "courts": "Mahakama",
-      "registry": "Rejista ya ofisi",
+      "registry": "Masjala",
       "library": "Maktaba",
       "prosecutions": "Mashtaka",
       "complaints": "Malalamiko",
       "office": "Ofisi",
-      "advisory": "Ushauri wa kisheria"
+      "advisory": "Ushauri wa kisheria",
+      "for_perusal": "Kwa uchunguzi",
+      "under_review": "Inachunguzwa",
+      "restricted": "Haipatikani kwa ruhusa zako za sasa."
     },
     "section": {
       "files": "Majalada",
       "office": "Ofisi",
-      "work": "Kazi ya mashtaka"
+      "work": "Kazi ya mashtaka",
+      "prosecution_services": "Huduma za mashtaka",
+      "administration": "Utawala"
     }
   },
   "next": {

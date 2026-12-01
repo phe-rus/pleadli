@@ -39,6 +39,7 @@ export function ProsecutionsPage() {
           <p>{m["prosecutions.about"]({ count: rows.length })}</p>
         </div>
         <div className="page-actions">
+          <Link to="/calendar" className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-secondary">{m["nav.item.calendar"]()}</Link>
           <div role="radiogroup" aria-label={m["files.scope.label"]()} className="flex rounded-[10px] bg-secondary p-[3px]">
             {([['mine', m["files.scope.mine"]({ count: mineCount })], ['office', m["files.scope.office"]({ count: rows.length })]] as const).map(([id, label]) => (
               <button key={id} type="button" role="radio" aria-checked={(id === 'mine') === mine} onClick={() => setScope(id)} className={cn('cursor-pointer rounded-lg px-3.5 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50', (id === 'mine') === mine ? 'bg-background font-semibold shadow-xs' : 'text-muted-foreground')}>

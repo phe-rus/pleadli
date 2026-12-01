@@ -881,17 +881,22 @@
       "recent": "Récents",
       "postbox": "Boîte postale",
       "courts": "Tribunaux",
-      "registry": "Registre du bureau",
+      "registry": "Greffe",
       "library": "Bibliothèque",
       "prosecutions": "Poursuites",
       "complaints": "Plaintes",
       "office": "Bureau",
-      "advisory": "Conseils juridiques"
+      "advisory": "Conseils juridiques",
+      "for_perusal": "Pour examen",
+      "under_review": "En cours d’examen",
+      "restricted": "Non disponible avec vos autorisations actuelles."
     },
     "section": {
       "files": "Dossiers",
       "office": "Bureau",
-      "work": "Travail du parquet"
+      "work": "Travail du parquet",
+      "prosecution_services": "Services de poursuite",
+      "administration": "Administration"
     }
   },
   "next": {

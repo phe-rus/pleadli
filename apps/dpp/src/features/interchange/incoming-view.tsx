@@ -148,6 +148,7 @@ export function IncomingView() {
           <p>{m["inbox.subtitle"]({ count: items.length, urgent: items.filter((i) => i.urgent).length })}</p>
         </div>
         <div className="page-actions">
+          <Button size="sm" variant="secondary" render={<Link to="/registry" />}>{m["nav.item.registry"]()}</Button>
           {caps.registerFiles && <ImportButton onImported={(o) => o.packageId && void navigate({ to: '/incoming/$packageId', params: { packageId: o.packageId } })} />}
           {caps.registerFiles && <PanelButton label={m["interchange.in.paper_arrived"]()} title={m["interchange.in.paper_arrived"]()} description={m["interchange.in.paper_arrived_desc"]()} variant="secondary">
             {({ close, setDirty }) => (

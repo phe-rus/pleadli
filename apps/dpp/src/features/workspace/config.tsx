@@ -70,14 +70,41 @@ const useLabels = (): ShellLabels => ({
 const idOf = (item: NavItem) => `${item.to}${item.search ? `?${new URLSearchParams(item.search)}` : ''}`
 const rowOf = (item: NavItem): NavRow => ({ id: idOf(item), to: idOf(item), label: item.label(), icon: item.icon, match: ({ pathname, search }) => isNavActive(item, pathname, search) })
 
-/** The sidebar as data: Today at the top, then Inbox, Files, Diary and Registry. */
+/** The office's places remain stable across roles; only existing authority determines access. */
 const useNav = (): NavModel => {
-  const today = dppNav.find((item) => item.to === '/')!
   const caps = useCapabilities()
-  // Complaints and legal advice are the work of those who prosecute, register or head the office; a technical administrator is not offered them.
   const mayHandleMatters = caps.registerFiles || caps.reviewFiles || caps.approveDirectorDecisions
-  const listed = dppNav.filter((item) => item.section === 'work' && (mayHandleMatters || (item.to !== '/complaints' && item.to !== '/advisory')))
-  return { today: rowOf(today), sections: [{ id: 'work', rows: listed.map(rowOf) }] }
+  const at = (to: string): NavRow => {
+    const item = dppNav.find((entry) => entry.to === to && !entry.search)
+    if (!item) throw new Error(`Missing DPP navigation: ${to}`)
+    return rowOf(item)
+  }
+  const matches = (...paths: string[]): NavRow['match'] => ({ pathname }) => paths.some((path) => pathname === path || pathname.startsWith(path + '/'))
+  const shortcutLabels: Record<string, string> = {
+    kind_perusal: m["nav.item.for_perusal"](),
+    active: m["nav.item.under_review"](),
+    returned: m["nav.item.returned"](),
+  }
+  const children = ['kind_perusal', 'active', 'returned'].flatMap((view) => {
+    const item = dppNav.find((entry) => entry.to === '/files' && entry.search?.view === view)
+    return item ? [{ ...rowOf(item), label: shortcutLabels[view] }] : []
+  })
+  return {
+    today: at('/'),
+    sections: [
+      { id: 'main', rows: [at('/postbox')] },
+      { id: 'prosecution-services', label: m["nav.section.prosecution_services"](), rows: [
+        { ...at('/registry'), label: m["nav.item.registry"](), match: matches('/registry', '/incoming', '/complaints') },
+        { ...at('/files'), children, match: matches('/files', '/review', '/material', '/decisions', '/cases', '/board') },
+        { ...at('/prosecutions'), match: matches('/prosecutions', '/calendar', '/court-matters') },
+        { ...at('/advisory'), disabled: !mayHandleMatters, disabledReason: m["nav.item.restricted"]() },
+      ] },
+      { id: 'administration', label: m["nav.section.administration"](), rows: [
+        { ...at('/documents'), match: matches('/documents', '/library') },
+        { ...at('/capacity'), label: m["nav.item.office"](), match: matches('/capacity', '/reports', '/connections', '/courts', '/people') },
+      ] },
+    ],
+  }
 }
 
 /** Open work is counted; what is closed is not, as a Mac counts unread mail and not the archive. */

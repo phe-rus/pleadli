@@ -152,7 +152,13 @@ export function RegisterPage({ register }: { register: RegisterId }) {
           <Button size="sm" variant="secondary" onClick={() => window.print()}>
             {m["registers.print_today"]()}
           </Button>
-          <Button size="sm" render={<Link to="/incoming" />}>
+          <Button size="sm" variant="secondary" render={<Link to="/incoming" />}>
+            {m["nav.item.inbox"]()}
+          </Button>
+          {(caps.registerFiles || caps.reviewFiles || caps.approveDirectorDecisions) && <Button size="sm" variant="secondary" render={<Link to="/complaints" />}>
+            {m["nav.item.complaints"]()}
+          </Button>}
+          <Button size="sm" render={<Link to="/incoming" />} disabled={!caps.registerFiles}>
             {m["registers.receive_file"]()}
           </Button>
         </div>
