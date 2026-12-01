@@ -1,3 +1,6 @@
+import { usePermissions } from '@/features/session'
+import { Link } from '@tanstack/react-router'
+import { buttonVariants } from '@pleadli/ui/button'
 import { TodayBoard, UpcomingVisits } from './visit-board'
 import { VisitDetailDialog } from './visit-detail'
 import { VisitRulesCard } from './visit-rules-card'
@@ -17,6 +20,7 @@ const time = (ms: number | null) => (ms ? format(ms, 'PPp') : '·')
  * or ends refused, cancelled or as a no show. */
 export function VisitsPage() {
   const { data: visits } = useVisits()
+  const { can } = usePermissions()
   const [status, setStatus] = useState<string>('all')
   const [type, setType] = useState<string>('all')
   const [openId, setOpenId] = useState<string | null>(null)
@@ -85,6 +89,9 @@ export function VisitsPage() {
         <div>
           <h1>{m.route_visits_visits()}</h1>
           <p className="md:max-w-lg">{m.route_visits_who_is_expected_today_who_is()}</p>
+        </div>
+        <div className="page-actions">
+          {can('request.read') && <Link to="/requests" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>{m.nav_requests()}</Link>}
         </div>
       </header>
 

@@ -1,3 +1,4 @@
+import { usePermissions } from '@/features/session'
 import { useLegalOverview } from '@/features/legal/queries'
 import { bailNeedsAction } from '@/features/remand/schema'
 import { admissionInstrumentLabel, custodyStatusLabel, pendingDocumentTypeLabel, prisonerFullName, prisonerStatusLabel, type Prisoner } from './schema'
@@ -22,6 +23,7 @@ import { m } from '@/paraglide/messages'
  */
 export function PrisonersPage({ openId, view }: { openId?: string; view?: string }) {
   const navigate = useNavigate()
+  const { can } = usePermissions()
   const { data: everyone } = usePrisoners('')
   const folder = prisonerFolder(view)
   const { data: legal } = useLegalOverview()
@@ -111,9 +113,10 @@ export function PrisonersPage({ openId, view }: { openId?: string; view?: string
           <p className="md:max-w-md">{folder.note()}</p>
         </div>
         <div className="page-actions">
-          <Link to="/procedures/reception" className={buttonVariants({ size: 'sm' })}>
+          <Link to="/legal" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>{m.nav_sentences()}</Link>
+          {can('custody.admit') && <Link to="/procedures/reception" className={buttonVariants({ size: 'sm' })}>
             {m.route_prisoners_receive_someone()}
-          </Link>
+          </Link>}
         </div>
       </header>
 

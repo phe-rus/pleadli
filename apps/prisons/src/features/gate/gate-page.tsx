@@ -41,6 +41,7 @@ export function GatePage() {
           <p className="md:max-w-xl">{m.gate_intro()}</p>
         </div>
         <div className="page-actions">
+          {can('court.manage') && <Link to="/court-orders" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>{m.nav_court_orders()}</Link>}
           <Link to="/procedures/receive" className={buttonVariants({ size: 'sm' })}>
             {m.route_movements_receive_a_transfer()}
           </Link>

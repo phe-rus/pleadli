@@ -124,12 +124,12 @@ function useNav(): NavModel {
     sections.push({ id: 'services', label: m.nav_section_prison_services(), rows: [
       row('/security', m.nav_security(), Shield01Icon, ['security.manage', 'security.review']),
       row('/health', m.nav_health(), Medicine01Icon, ['health.read']),
-      row('/visits', m.nav_welfare(), HandshakeIcon, ['prisoner.read'], ({ pathname }) => isAt(pathname, '/visits') || isAt(pathname, '/requests')),
+      row(can('prisoner.read') ? '/visits' : '/requests', m.nav_welfare(), HandshakeIcon, ['prisoner.read', 'request.read'], ({ pathname }) => isAt(pathname, '/visits') || isAt(pathname, '/requests')),
       row('/rehabilitation', m.nav_rehabilitation(), Mortarboard01Icon, ['prisoner.read']),
     ] })
     sections.push({ id: 'administration', label: m.nav_section_administration(), rows: [
       row('/documents', m.nav_documents(), Folder01Icon, ['document.read', 'prisoner.read'], ({ pathname }) => isAt(pathname, '/documents') || isAt(pathname, '/library')),
-      row('/officers', m.nav_prison(), UserGroupIcon, [], ({ pathname }) => isAt(pathname, '/officers') || isAt(pathname, '/reports')),
+      row(can('accounts.manage') ? '/officers' : can('report.read') ? '/reports' : can('report.generate') ? '/reports/new' : '/officers', m.nav_prison(), UserGroupIcon, ['accounts.manage', 'report.read', 'report.generate'], ({ pathname }) => isAt(pathname, '/officers') || isAt(pathname, '/reports')),
     ] })
   }
   return { today: { id: '/', to: '/', label: m.shell_today(), icon: DashboardBrowsingIcon, match: ({ pathname }) => pathname === '/' }, sections }

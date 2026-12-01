@@ -10,7 +10,8 @@ import { ShieldKeyIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { DataTable, selectColumn, type DataTableColumnDef } from '@pleadli/forms-tables'
 import { Badge } from '@pleadli/ui/badge'
-import { Button } from '@pleadli/ui/button'
+import { Button, buttonVariants } from '@pleadli/ui/button'
+import { Link } from '@tanstack/react-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@pleadli/ui/tabs'
 import { format } from '@/lib/date'
 import { useMemo, useState } from 'react'
@@ -33,6 +34,10 @@ export function OfficersPage() {
               : m.route_officers_officer_accounts_for_this_facility_accou()}
           </p>
         </div>
+        {!config?.isHeadOffice && <div className="page-actions">
+          {can('report.read') && <Link to="/reports" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>{m.nav_registers()}</Link>}
+          {can('report.generate') && <Link to="/reports/new" className={buttonVariants({ size: 'sm', variant: 'secondary' })}>{m.nav_reports_new()}</Link>}
+        </div>}
       </header>
 
       {session &&
