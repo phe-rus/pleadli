@@ -63,8 +63,14 @@ function RouteComponent() {
     <article className="page">
       <header className="page-header">
         <div>
-          <h1>{m["nav.item.workload"]()}</h1>
+          <h1>{m["nav.item.office"]()}</h1>
           <p>{m["workload.subtitle"]()}</p>
+        </div>
+        <div className="page-actions flex-wrap">
+          <Link to="/reports" className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-secondary">{m["nav.item.statistics"]()}</Link>
+          <Link to="/connections" className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-secondary">{m["nav.item.police_stations"]()}</Link>
+          <Link to="/courts" className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-secondary">{m["nav.item.courts"]()}</Link>
+          <Link to="/people" className="rounded-lg px-3 py-2 text-sm font-medium hover:bg-secondary">{m["nav.item.people"]()}</Link>
         </div>
       </header>
 

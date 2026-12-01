@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { closeTab, initialState, jumpTarget, moveTab, openTab, parseWorkspace, serializeWorkspace, shortcutFor, togglePinned, type Rules, type WorkspaceState, type WorkspaceTab } from '../src/model'
+import { closeTab, initialState, jumpTarget, moveTab, openTab, parseWorkspace, serializeWorkspace, shortcutFor, togglePinned, toggleSection, type Rules, type WorkspaceState, type WorkspaceTab } from '../src/model'
 
 const home: WorkspaceTab = { key: 'overview', kind: 'overview', title: 'Today', to: '/', pinned: true }
 const rules: Rules = { home }
@@ -128,5 +128,20 @@ describe('Prisons side panel kept as an option', () => {
     expect(locked.rightOpen).toBe(true)
     expect(locked.rightWidth).toBe(560)
     expect(parseWorkspace(JSON.stringify({ rightOpen: true, rightLocked: false }), rules, { resolves }).rightOpen).toBe(true)
+  })
+})
+
+
+describe('selective navigation shortcuts', () => {
+  test('collapsed shortcuts open on the first click and close on the second', () => {
+    const initial = initialState(rules)
+    const opened = toggleSection(initial, 'cases', false)
+    expect(opened.sections.cases).toBe(true)
+    expect(toggleSection(opened, 'cases', false).sections.cases).toBe(false)
+    expect(toggleSection(initial, 'operations').sections.operations).toBe(false)
+  })
+  test('shortcut expansion survives workspace persistence', () => {
+    const opened = toggleSection(initialState(rules), 'resources', false)
+    expect(parseWorkspace(serializeWorkspace(opened), rules, { resolves }).sections.resources).toBe(true)
   })
 })
