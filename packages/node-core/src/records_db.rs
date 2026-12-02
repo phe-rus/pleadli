@@ -593,7 +593,20 @@ pub async fn sync(
             let skip: Vec<&str> = root.title_cols.iter().chain(root.reference_cols.iter()).chain(layout.hidden_cols.iter()).copied().collect();
             render_markdown(&reference, &title, &tables, layout.open_tables, &skip)
         };
-        files.push(RecordFile { path: MD_FILE.into(), bytes: md.into_bytes(), sealed: false });
+        // A generated readable copy is not permission to overwrite an officer's
+        // external edit. Internal sealed state still advances independently.
+        let paper_unchanged = match existing.as_deref() {
+            None => true,
+            Some(folder) => match manifest.as_ref().and_then(|m| m.files.iter().find(|e| e.path == MD_FILE)) {
+                Some(entry) => std::fs::read(folder.join(MD_FILE))
+                    .map(|bytes| records::sha256_hex(&bytes) == entry.sha256)
+                    .unwrap_or(false),
+                None => !folder.join(MD_FILE).exists(),
+            },
+        };
+        if paper_unchanged {
+            files.push(RecordFile { path: MD_FILE.into(), bytes: md.into_bytes(), sealed: false });
+        }
 
         let header = RecordHeader {
             format_version: FORMAT_VERSION,
@@ -1021,6 +1034,32 @@ mod tests {
         // Recovering again changes nothing.
         let twice = recover(&fresh, &vault_b, &records, &fresh_data, &rk, &[]).await.unwrap();
         assert_eq!(twice.rows_restored, 0);
+    }
+
+    #[tokio::test]
+    async fn synchronisation_preserves_an_externally_changed_or_removed_readable_paper() {
+        let (data, vault_a, root) = (scratch(), scratch(), scratch());
+        let pool = pool_with_schema().await;
+        seed(&pool, &vault_a).await;
+        sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        let folder = records::locate(&root).remove("c1").unwrap();
+        let paper = folder.join(MD_FILE);
+        std::fs::write(&paper, b"Institution's amended paper").unwrap();
+        sqlx::query("UPDATE cases SET summary='Corrected summary' WHERE id='c1'").execute(&pool).await.unwrap();
+        sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        assert_eq!(std::fs::read(&paper).unwrap(), b"Institution's amended paper");
+        let scan = records::scan(&root).unwrap();
+        assert!(scan.records.iter().find(|r| r.header.id == "c1").unwrap().modified.contains(&MD_FILE.to_string()));
+        std::fs::remove_file(&paper).unwrap();
+        sqlx::query("UPDATE cases SET summary='Another correction' WHERE id='c1'").execute(&pool).await.unwrap();
+        sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        assert!(!paper.exists());
+        let scan = records::scan(&root).unwrap();
+        assert!(scan.records.iter().find(|r| r.header.id == "c1").unwrap().missing.contains(&MD_FILE.to_string()));
+        let rk = open_keys(&root, "police", &data, None).unwrap();
+        let sealed = std::fs::read(folder.join(DATA_FILE)).unwrap();
+        let plain = open_with_key(&rk, "c1", &sealed).unwrap();
+        assert!(String::from_utf8(plain).unwrap().contains("Another correction"));
     }
 
     #[tokio::test]
