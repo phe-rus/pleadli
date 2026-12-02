@@ -534,9 +534,14 @@ pub async fn sync(
                 let name = text(a, "file_name").unwrap_or_else(|| aid.clone());
                 let rel = attachment_path(&aid, &name, restricted);
                 attach_hash.push_str(&aid);
-                let have = manifest.as_ref().map(|m| m.files.iter().any(|e| e.path == rel)).unwrap_or(false)
-                    && existing.as_deref().map(|f| f.join(&rel).is_file()).unwrap_or(false);
-                if have {
+                // A listed attachment is already institutional work. Its absence is a
+                // reconciliation issue, not permission to recreate it from the vault.
+                // Keep the manifest entry so the scan continues to report the missing paper.
+                if manifest.as_ref().is_some_and(|m| m.files.iter().any(|e| e.path == rel)) {
+                    continue;
+                }
+                // Never overwrite a file independently placed at the intended path.
+                if existing.as_deref().is_some_and(|f| f.join(&rel).exists()) {
                     continue;
                 }
                 let path = vault_root.join(&stored);
@@ -1016,6 +1021,34 @@ mod tests {
         // Recovering again changes nothing.
         let twice = recover(&fresh, &vault_b, &records, &fresh_data, &rk, &[]).await.unwrap();
         assert_eq!(twice.rows_restored, 0);
+    }
+
+    #[tokio::test]
+    async fn synchronisation_does_not_recreate_or_overwrite_an_institutions_attachment() {
+        let (data, vault_a, root) = (scratch(), scratch(), scratch());
+        let pool = pool_with_schema().await;
+        seed(&pool, &vault_a).await;
+        sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        let folder = records::locate(&root).remove("c1").unwrap();
+        let rel = attachment_path("att-1", "motorcycle.pdf", false);
+        let file = folder.join(&rel);
+        let original = std::fs::read(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        sqlx::query("UPDATE cases SET summary='Corrected summary' WHERE id='c1'").execute(&pool).await.unwrap();
+        let report = sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        assert_eq!(report.attachments_sealed, 0);
+        assert!(!file.exists(), "a missing paper must not be silently recreated");
+        let scan = records::scan(&root).unwrap();
+        assert!(scan.records.iter().find(|r| r.header.id == "c1").unwrap().missing.contains(&rel));
+
+        let mut changed = original;
+        changed.push(1);
+        std::fs::write(&file, &changed).unwrap();
+        sqlx::query("UPDATE cases SET summary='Another correction' WHERE id='c1'").execute(&pool).await.unwrap();
+        sync(&pool, &vault_a, &root, &data, &layout(), None).await.unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), changed);
+        let scan = records::scan(&root).unwrap();
+        assert!(scan.records.iter().find(|r| r.header.id == "c1").unwrap().modified.contains(&rel));
     }
 
     #[tokio::test]
