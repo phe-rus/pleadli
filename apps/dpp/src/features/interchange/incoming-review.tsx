@@ -79,6 +79,7 @@ export function IncomingReview({ id }: { id: string }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Tag tone="neutral">{roleLabels[person.role] ?? person.role}</Tag>
                   <strong>{person.lastName}, {person.firstName}</strong>
+                  {person.role === 'accused' && isUnder18(person.dateOfBirth) && <Tag tone="open">{m["interchange.review.juvenile"]()}</Tag>}
                   {person.nationalId && <span className="text-muted-foreground">{m["interchange.review.nin"]({ nin: person.nationalId })}</span>}
                 </div>
                 {match && !decided && caps.registerFiles && (
@@ -239,4 +240,15 @@ export function IncomingReview({ id }: { id: string }) {
       {decided && p.prosecutionFileId && <p><Link to="/files/$fileId" params={{ fileId: p.prosecutionFileId }} className="text-primary">{m["interchange.open_file"]()}</Link></p>}
     </article>
   )
+}
+
+/** True when a `YYYY-MM-DD` date of birth makes the person under 18 today. Unknown or unreadable is not a child. */
+function isUnder18(dateOfBirth?: string | null) {
+  if (!dateOfBirth) return false
+  const born = new Date(`${dateOfBirth}T00:00:00`)
+  if (Number.isNaN(born.getTime())) return false
+  const now = new Date()
+  let age = now.getFullYear() - born.getFullYear()
+  if (now.getMonth() < born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() < born.getDate())) age -= 1
+  return age >= 0 && age < 18
 }

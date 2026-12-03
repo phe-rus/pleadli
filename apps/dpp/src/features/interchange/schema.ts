@@ -72,6 +72,7 @@ const personSchema = z.object({
   phone: z.string().nullable().optional(),
   nationalId: z.string().nullable().optional(),
   address: z.string().nullable().optional(),
+  dateOfBirth: z.string().nullable().optional(),
 })
 
 export const incomingDetailSchema = incomingSummarySchema.extend({

@@ -776,6 +776,7 @@
       "name_differs": "Nom différent",
       "name_differs_body": "La transmission nomme le poste « {named} », mais la connexion a été confirmée sous le nom « {confirmed} ».",
       "nin": "NIN {nin}",
+      "juvenile": "Mineur",
       "no_files": "Aucun fichier n'accompagnait cette transmission.",
       "not_trusted": "Non fiable",
       "not_trusted_body": "La connexion avec ce poste n'est plus approuvée ; cet envoi ne peut donc pas être accepté.",

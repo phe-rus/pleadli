@@ -28,6 +28,10 @@ pub struct PersonClaim {
     pub phone: Option<String>,
     pub national_id: Option<String>,
     pub address: Option<String>,
+    /// The person's date of birth as `YYYY-MM-DD`, when the sender holds it. Lets the office see that an accused is a
+    /// child. Added after the first version: an older reader ignores it, and it is left out when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_of_birth: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]

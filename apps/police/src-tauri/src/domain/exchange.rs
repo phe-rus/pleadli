@@ -28,6 +28,7 @@ type PersonRow = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 type ExhibitRow = (String, String, Option<String>, i64, Option<String>);
 type ExamRow = (
@@ -669,7 +670,7 @@ async fn referral_payload(
         });
 
     let people: Vec<PersonRow> = sqlx::query_as(
-        "SELECT p.id, cp.role, p.first_name, p.last_name, p.other_names, p.phone, p.national_id, p.address FROM case_people cp JOIN people p ON p.id = cp.person_id WHERE cp.case_id = ? ORDER BY cp.created_at",
+        "SELECT p.id, cp.role, p.first_name, p.last_name, p.other_names, p.phone, p.national_id, p.address, p.date_of_birth FROM case_people cp JOIN people p ON p.id = cp.person_id WHERE cp.case_id = ? ORDER BY cp.created_at",
     )
     .bind(&case_id)
     .fetch_all(pool)
@@ -677,7 +678,7 @@ async fn referral_payload(
     let people: Vec<PersonClaim> = people
         .into_iter()
         .map(
-            |(key, role, first_name, last_name, other_names, phone, national_id, address)| {
+            |(key, role, first_name, last_name, other_names, phone, national_id, address, date_of_birth)| {
                 PersonClaim {
                     key,
                     role: claim_role(&role).into(),
@@ -687,6 +688,7 @@ async fn referral_payload(
                     phone,
                     national_id,
                     address,
+                    date_of_birth,
                 }
             },
         )

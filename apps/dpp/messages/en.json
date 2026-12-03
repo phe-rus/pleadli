@@ -776,6 +776,7 @@
       "name_differs": "Name differs",
       "name_differs_body": "The referral names the station “{named}”, but the connection was confirmed as “{confirmed}”.",
       "nin": "NIN {nin}",
+      "juvenile": "Juvenile",
       "no_files": "No files came with this referral.",
       "not_trusted": "Not trusted",
       "not_trusted_body": "This station's connection is no longer trusted, so this cannot be accepted.",
