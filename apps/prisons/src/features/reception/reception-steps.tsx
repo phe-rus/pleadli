@@ -69,6 +69,7 @@ export function PersonStep({ draft, set }: StepProps) {
         <TextField label={m.reception_date_of_birth()} type="date" value={draft.dateOfBirth} onChange={(v) => set('dateOfBirth', v)} autoComplete="bday" />
         <SelectField label={m.reception_sex()} value={draft.sex} onChange={(v) => set('sex', v)} options={prisonerSexes} placeholder={m.reception_select_sex()} />
       </div>
+      <JuvenileNotice dateOfBirth={draft.dateOfBirth} />
       <div className="grid gap-3 sm:grid-cols-2">
         <SelectField label={m.reception_nationality()} value={draft.nationality} onChange={(v) => set('nationality', v)} options={nationalities} placeholder={m.reception_select_nationality()} />
         <SelectField label={m.reception_education_level()} value={draft.educationLevel} onChange={(v) => set('educationLevel', v)} options={educationLevels} placeholder={m.reception_select_level()} />
@@ -327,5 +328,22 @@ export function StepHeading({ title, description }: { title: string; description
       <h2 className="text-base font-medium">{title}</h2>
       <p className="text-sm text-muted-foreground md:max-w-xl">{description}</p>
     </div>
+  )
+}
+
+/** A date of birth that makes the person under 18 gets one plain line where it is typed. Refusing stays
+ * Records' decision; this only means nobody has to notice the age alone. */
+function JuvenileNotice({ dateOfBirth }: { dateOfBirth: string }) {
+  if (!dateOfBirth) return null
+  const born = new Date(`${dateOfBirth}T00:00:00`)
+  if (Number.isNaN(born.getTime())) return null
+  const now = new Date()
+  let age = now.getFullYear() - born.getFullYear()
+  if (now.getMonth() < born.getMonth() || (now.getMonth() === born.getMonth() && now.getDate() < born.getDate())) age -= 1
+  if (age < 0 || age >= 18) return null
+  return (
+    <p role="alert" className="rounded-xl bg-destructive/[0.06] p-3 text-sm font-medium text-destructive ring-1 ring-destructive/20">
+      {m.reception_juvenile_notice({ age })}
+    </p>
   )
 }

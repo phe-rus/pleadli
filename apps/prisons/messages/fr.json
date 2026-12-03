@@ -2561,6 +2561,7 @@
   "reception_do_not_receive_the_person_record": "Ne pas recevoir la personne. Consigner le motif.",
   "reception_severely_tortured_and_in_bad_health": "Gravement torturé et en mauvaise santé (art. 58(3))",
   "reception_a_juvenile_sent_to_an_adult": "Un mineur envoyé dans une prison pour adultes (art. 58(7))",
+  "reception_juvenile_notice": "Cette personne a {age} ans, moins de 18 ans. Un mineur ne doit pas être reçu dans une prison pour adultes (art. 58(7)). Vérifiez la date de naissance ; si elle est exacte, utilisez le motif de refus à l'étape Décision.",
   "reception_instrument_defective_or_particulars_do_n": "Pièce défectueuse ou mentions non concordantes",
   "reception_other_ground": "Autre motif",
   "reception_spouse": "Conjoint",

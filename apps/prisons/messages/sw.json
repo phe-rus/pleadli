@@ -2191,6 +2191,7 @@
   "reception_do_not_receive_the_person_record": "Usimpokee mtu huyo. Rekodi sababu.",
   "reception_severely_tortured_and_in_bad_health": "Ameteswa vibaya na yuko katika hali mbaya ya afya (kifungu cha 58(3))",
   "reception_a_juvenile_sent_to_an_adult": "Mtoto aliyepelekwa gereza la watu wazima (kifungu cha 58(7))",
+  "reception_juvenile_notice": "Mtu huyu ana umri wa miaka {age}, chini ya 18. Mtoto hapaswi kupokelewa gereza la watu wazima (kifungu cha 58(7)). Angalia tarehe ya kuzaliwa; ikiwa ni sahihi, tumia sababu ya kukataa katika hatua ya Uamuzi.",
   "reception_instrument_defective_or_particulars_do_n": "Hati ina kasoro au taarifa hazilingani",
   "reception_other_ground": "Sababu nyingine",
   "reception_spouse": "Mwenzi",

@@ -1954,6 +1954,7 @@
   "reception_do_not_receive_the_person_record": "Do not receive the person. Record the ground.",
   "reception_severely_tortured_and_in_bad_health": "Severely tortured and in bad health (s.58(3))",
   "reception_a_juvenile_sent_to_an_adult": "A juvenile sent to an adult prison (s.58(7))",
+  "reception_juvenile_notice": "This person is {age}, under 18. A juvenile should not be received into an adult prison (s.58(7)). Check the date of birth; if it is right, use the refusal ground in the Decision step.",
   "reception_instrument_defective_or_particulars_do_n": "Instrument defective or particulars do not match",
   "reception_other_ground": "Other ground",
   "reception_spouse": "Spouse",
