@@ -41,7 +41,7 @@ export function useGateAction<T>(path: (v: T) => string, body: (v: T) => object 
   return useMutation({
     mutationFn: (v: T) => api('POST', path(v), { body: body(v) }),
     onSuccess: async () => {
-      for (const key of ['gate', 'security', 'prisoners', 'today', 'releases', 'court-productions']) await qc.invalidateQueries({ queryKey: [key] })
+      for (const key of ['gate', 'security', 'prisoners', 'today', 'releases', 'court-productions', 'custody', 'legal', 'remand']) await qc.invalidateQueries({ queryKey: [key] })
     },
   })
 }
