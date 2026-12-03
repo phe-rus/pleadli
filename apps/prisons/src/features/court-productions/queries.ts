@@ -31,6 +31,9 @@ export function useCreateCourtProduction() {
       queryClient.invalidateQueries({ queryKey: ['court-productions', 'remand'] })
       queryClient.invalidateQueries({ queryKey: ['today'] })
       queryClient.invalidateQueries({ queryKey: ['legal'] })
+      // The profile's court position and open duties come from these.
+      queryClient.invalidateQueries({ queryKey: ['custody'] })
+      queryClient.invalidateQueries({ queryKey: ['prisoners'] })
     },
   })
 }
