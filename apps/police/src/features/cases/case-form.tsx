@@ -166,8 +166,6 @@ export function CaseForm({ case: existingCase, start, onSuccess, onDirtyChange }
           )}
         </form.AppField>
 
-        {!existingCase && <FieldDescription>{m["cases.reference_hint"]()}</FieldDescription>}
-
         <form.AppField name="summary">{(f) => <f.textarea label={m["common.summary"]()} />}</form.AppField>
 
         <form.AppField name="incidentId">
