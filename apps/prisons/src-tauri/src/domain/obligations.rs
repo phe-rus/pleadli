@@ -153,6 +153,15 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
     .await?
     .into_iter()
     .collect();
+    // Held but with no location recorded ("Not placed" on the file): nothing else asks Welfare or Records to say where a newly convicted person is housed.
+    let unplaced: HashSet<String> = sqlx::query_scalar(
+        "SELECT p.id FROM prisoners p WHERE p.current_status = 'in_custody'
+         AND (p.current_location IS NULL OR TRIM(p.current_location) = '')",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
     let bail_waiting: HashSet<String> = sqlx::query_scalar(
         "SELECT DISTINCT c.prisoner_id FROM court_productions c JOIN prisoners p ON p.id = c.prisoner_id
          WHERE c.outcome = 'bail_granted' AND c.production_date >= p.admitted_at",
@@ -303,6 +312,21 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                     id: Some(p.id.clone()),
                 }),
                 resolvable: true,
+            });
+        }
+
+        if p.status == "convicted" && unplaced.contains(&p.id) {
+            out.push(Obligation {
+                key: format!("place:{}", p.id),
+                kind: "place".into(),
+                group: "due",
+                prisoner_id: Some(p.id.clone()),
+                prisoner_name: Some(name.clone()),
+                title: "Place this person".into(),
+                detail: Some("Convicted and held, but not yet placed in a unit or cell. Open the file and record where the person is held.".into()),
+                due_at: None,
+                procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
+                resolvable: false,
             });
         }
 
