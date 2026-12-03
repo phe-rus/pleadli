@@ -3508,6 +3508,7 @@
   "appeal_allowed": "Imekubaliwa",
   "appeal_varied": "Imebadilishwa",
   "appeal_withdrawn": "Imeondolewa",
+  "appeal_enter_order": "Weka amri ya mahakama: hukumu iliyorekebishwa au amri ya kuachiliwa",
   "reception_accept_rectify": "Kubali: kosa kwenye hati linalohitaji kusahihishwa",
   "reception_accept_rectify_hint": "Kosa la kiuandishi kwenye kibali si sababu ya kukataa (k.58(4)). Pokea mtu na ufuatilie marekebisho. Eleza kosa kwenye hatua ya hati.",
   "reception_describe_the_instrument_error": "Eleza kosa kwenye hati (kwenye hatua ya hati) ili lisahihishwe",

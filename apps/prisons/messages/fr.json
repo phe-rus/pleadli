@@ -603,6 +603,7 @@
   "appeal_allowed": "Accueilli",
   "appeal_varied": "Modifié",
   "appeal_withdrawn": "Retiré",
+  "appeal_enter_order": "Saisir l'ordonnance du tribunal : une peine révisée ou un ordre de libération",
   "reception_accept_rectify": "Accepter : erreur sur le titre à corriger",
   "reception_accept_rectify_hint": "Une erreur matérielle sur le mandat n'est pas un motif de refus (art. 58(4)). Recevez la personne et engagez la correction. Décrivez l'erreur à l'étape du titre.",
   "reception_describe_the_instrument_error": "Décrivez l'erreur sur le titre (à l'étape du titre) pour qu'elle puisse être corrigée",

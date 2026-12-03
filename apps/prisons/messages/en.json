@@ -3745,6 +3745,7 @@
   "appeal_allowed": "Allowed",
   "appeal_varied": "Varied",
   "appeal_withdrawn": "Withdrawn",
+  "appeal_enter_order": "Enter the court's order: a revised sentence or a release order",
   "reception_accept_rectify": "Accept: error on the instrument to be corrected",
   "reception_accept_rectify_hint": "A clerical error on the warrant is not a ground to refuse (s.58(4)). Receive the person and take up the correction. Describe the error in the instrument step.",
   "reception_describe_the_instrument_error": "Describe the error on the instrument (in the instrument step) so it can be corrected",

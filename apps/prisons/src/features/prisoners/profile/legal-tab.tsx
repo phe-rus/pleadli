@@ -169,7 +169,15 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
             empty={m.appeal_none()}
             columns={[
               { header: m.appeal_lodged_on(), cell: (x) => format(x.lodgedOn, 'd MMM yyyy') },
-              { header: m.appeal_court(), cell: (x) => x.court ?? <Dash /> },
+              {
+                header: m.appeal_court(),
+                cell: (x) => (
+                  <div>
+                    <div>{x.court ?? <Dash />}</div>
+                    {x.reference && <div className="text-xs text-muted-foreground">{x.reference}</div>}
+                  </div>
+                ),
+              },
               { header: m.appeal_against(), cell: (x) => appealAgainstLabel(x.against) },
               { header: m.prisoners_status(), cell: (x) => <Badge variant={x.status === 'open' ? 'outline' : 'secondary'}>{appealStatusLabel(x.status)}</Badge> },
               {
@@ -180,7 +188,9 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
                       {(close) => <DecideAppealForm appealId={x.id} lodgedOn={x.lodgedOn} onSuccess={close} />}
                     </FormDrawer>
                   ) : (
-                    <span className="text-xs text-muted-foreground">{x.decidedBy ?? ''}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {x.status === 'varied' || x.status === 'allowed' ? m.appeal_enter_order() : (x.decidedBy ?? '')}
+                    </span>
                   ),
               },
             ]}
