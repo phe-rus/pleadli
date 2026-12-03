@@ -345,7 +345,7 @@ export function PrisonerDocument({
         {paperOpen && <PrisonerRecordPaper prisonerId={prisonerId} />}
       </PaperWindow>
 
-      <Createpanel open={courtOpen} onOpenChange={setCourtOpen} isDirty={courtDirty} headings={{ title: m.file_add_court_date(), description: m.prisoners_180_days_high_court_offence_art() }}>
+      <Createpanel open={courtOpen} onOpenChange={setCourtOpen} isDirty={courtDirty} headings={{ title: m.file_add_court_date(), description: prisoner.status !== 'unconvicted' ? '' : prisoner.highCourtOnlyOffence ? m.prisoners_180_days_high_court_offence_art() : m.prisoners_60_days_art_23_6() }}>
         <CourtProductionForm prisonerId={prisonerId} onSuccess={() => setCourtOpen(false)} onDirtyChange={setCourtDirty} />
       </Createpanel>
     </article>
