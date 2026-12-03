@@ -18,12 +18,12 @@ export const appealAgainstLabel = (v: string) => againstOptions().find((o) => o.
 export const appealStatusLabel = (v: string) =>
   ({ open: m.appeal_open(), dismissed: m.appeal_dismissed(), allowed: m.appeal_allowed(), varied: m.appeal_varied(), withdrawn: m.appeal_withdrawn() })[v] ?? v
 
-function useAppealMutation<T>(run: (v: T) => Promise<unknown>, done?: () => void) {
+function useAppealMutation<T>(run: (v: T) => Promise<unknown>, done?: () => void, message: () => string = m.appeal_recorded) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: run,
     onSuccess: async () => {
-      t.success(m.appeal_recorded())
+      t.success(message())
       for (const key of ['custody', 'prisoners', 'today', 'legal']) await qc.invalidateQueries({ queryKey: [key] })
       done?.()
     },
@@ -65,6 +65,7 @@ export function DecideAppealForm({ appealId, onSuccess }: { appealId: string; on
   const save = useAppealMutation(
     () => api('POST', `/api/prisons/appeals/${appealId}/decide`, { body: { status, decidedOn: fromDateInput(decided) ?? Date.now(), note: note || null } }),
     onSuccess,
+    m.appeal_decision_recorded,
   )
   return (
     <form className="panel-body" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined) }}>

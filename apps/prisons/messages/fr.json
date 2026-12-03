@@ -591,6 +591,7 @@
   "appeal_note": "Note",
   "appeal_record": "Consigner",
   "appeal_recorded": "Appel consigné",
+  "appeal_decision_recorded": "Décision consignée",
   "appeal_could_not": "Impossible de consigner",
   "appeal_record_decision": "Consigner la décision",
   "appeal_decision": "Ce que le tribunal a décidé",

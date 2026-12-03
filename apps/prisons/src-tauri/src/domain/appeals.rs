@@ -140,6 +140,12 @@ pub async fn decide(
             "That appeal is already decided.",
         ));
     }
+    // A court cannot decide an appeal before it was lodged. Same day is fine.
+    if input.decided_on < before.lodged_on {
+        return Err(DomainError::rejected(
+            "The decision date is before the appeal was lodged. Check the date.",
+        ));
+    }
     sqlx::query("UPDATE appeals SET status = ?, decided_on = ?, decided_by = ?, note = COALESCE(?, note) WHERE id = ?")
         .bind(&input.status)
         .bind(input.decided_on)
@@ -163,13 +169,13 @@ pub async fn decide(
     Ok(after)
 }
 
-/// Appeals the court allowed or varied for someone still held, where no sentence has been revised and no
+/// Appeals the court allowed or varied for someone still held, where no sentence has been entered since the appeal was entered (a revision) and no
 /// discharge recorded since. The court's order is the authority; until it is entered, custody still rests on the old warrant.
 pub async fn awaiting_order(pool: &SqlitePool) -> Result<Vec<Appeal>, sqlx::Error> {
     sqlx::query_as::<_, Appeal>(
         "SELECT a.* FROM appeals a JOIN prisoners p ON p.id = a.prisoner_id
          WHERE a.status IN ('allowed', 'varied') AND p.current_status = 'in_custody'
-           AND NOT EXISTS (SELECT 1 FROM sentences s WHERE s.prisoner_id = a.prisoner_id AND s.created_at >= a.decided_on)
+           AND NOT EXISTS (SELECT 1 FROM sentences s WHERE s.prisoner_id = a.prisoner_id AND s.created_at >= a.created_at)
            AND NOT EXISTS (SELECT 1 FROM discharge_orders d WHERE d.prisoner_id = a.prisoner_id AND d.state = 'authorised')",
     )
     .fetch_all(pool)
