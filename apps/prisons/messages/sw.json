@@ -1015,6 +1015,7 @@
   "custody_remission_forfeited_days": "Msamaha uliopotezwa (siku)",
   "custody_days_of_remission_lost_to_a": "Siku za msamaha zilizopotezwa kutokana na uamuzi wa kinidhamu (kifungu cha 85).",
   "custody_warrant_it_comes_from": "Hati ya kifungo inakotoka",
+  "sentence_warrant_missing_hint": "Hakuna hati ya hukumu kwenye faili bado. Unaweza kuhifadhi adhabu sasa; rekodi hati chini ya Kisheria itakapofika na uiunganishe hapa.",
   "custody_reason_for_the_change": "Sababu ya mabadiliko",
   "custody_required_the_earlier_entry_is_kept": "Inahitajika. Ingizo la awali linahifadhiwa, likiwekwa alama kuwa limechukuliwa nafasi.",
   "custody_record_sentence": "Rekodi adhabu",

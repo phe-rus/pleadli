@@ -950,6 +950,7 @@
   "custody_remission_forfeited_days": "Remise de peine perdue (jours)",
   "custody_days_of_remission_lost_to_a": "Jours de remise perdus à la suite d'une décision disciplinaire (art. 85).",
   "custody_warrant_it_comes_from": "Mandat dont elle provient",
+  "sentence_warrant_missing_hint": "Aucun mandat de condamnation au dossier. Vous pouvez enregistrer la peine maintenant ; enregistrez le mandat sous Juridique à son arrivée et liez-le ici.",
   "custody_reason_for_the_change": "Motif de la modification",
   "custody_required_the_earlier_entry_is_kept": "Obligatoire. L'entrée précédente est conservée, marquée comme remplacée.",
   "custody_record_sentence": "Enregistrer la peine",

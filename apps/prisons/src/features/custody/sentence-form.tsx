@@ -166,6 +166,7 @@ export function SentenceForm({ prisonerId, current, adding = false, inForce = []
           placeholder={m.custody_choose()}
         />
       )}
+      {!usable.some((i) => i.kind === 'warrant_of_conviction') && <p className="text-sm text-muted-foreground">{m.sentence_warrant_missing_hint()}</p>}
       {current && !adding && <AreaField label={m.custody_reason_for_the_change()} value={reason} onChange={change(setReason)} description={m.custody_required_the_earlier_entry_is_kept()} />}
       <DrawerFooter>
         <Button type="submit" disabled={setSentence.isPending}>

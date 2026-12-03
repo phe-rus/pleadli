@@ -162,6 +162,14 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
     .await?
     .into_iter()
     .collect();
+    // Prisoners with a warrant of conviction on file (one that has not been superseded).
+    let with_conviction_warrant: HashSet<String> = sqlx::query_scalar(
+        "SELECT DISTINCT prisoner_id FROM instruments WHERE kind = 'warrant_of_conviction' AND status != 'superseded'",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
     let bail_waiting: HashSet<String> = sqlx::query_scalar(
         "SELECT DISTINCT c.prisoner_id FROM court_productions c JOIN prisoners p ON p.id = c.prisoner_id
          WHERE c.outcome = 'bail_granted' AND c.production_date >= p.admitted_at",
@@ -220,6 +228,21 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                 title: format!("Documents pending: {}", pending_label(p.pending_document_type.as_deref())),
                 detail: Some("Custody continues. Chase the issuing court or police and record the instrument when it arrives.".into()),
                 due_at: Some(p.admitted_at + PENDING_INSTRUMENT_CHASE_DAYS * DAY_MS),
+                procedure: Some(Procedure { kind: "instrument".into(), id: Some(p.id.clone()) }),
+                resolvable: false,
+            });
+        }
+
+        if p.status == "convicted" && sentence.is_some() && !with_conviction_warrant.contains(&p.id) {
+            out.push(Obligation {
+                key: format!("warrant_missing:{}", p.id),
+                kind: "instrument".into(),
+                group: "due",
+                prisoner_id: Some(p.id.clone()),
+                prisoner_name: Some(name.clone()),
+                title: "Warrant of conviction not on file".into(),
+                detail: Some("The sentence is recorded without the warrant it comes from. Record the warrant when it arrives and link it to the sentence.".into()),
+                due_at: None,
                 procedure: Some(Procedure { kind: "instrument".into(), id: Some(p.id.clone()) }),
                 resolvable: false,
             });

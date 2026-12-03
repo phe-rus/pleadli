@@ -321,6 +321,7 @@
   "custody_remission_forfeited_days": "Remission forfeited (days)",
   "custody_days_of_remission_lost_to_a": "Days of remission lost to a disciplinary finding (s.85).",
   "custody_warrant_it_comes_from": "Warrant it comes from",
+  "sentence_warrant_missing_hint": "No warrant of conviction is on file yet. You can save the sentence now; record the warrant under Legal when it arrives and link it here.",
   "custody_reason_for_the_change": "Reason for the change",
   "custody_required_the_earlier_entry_is_kept": "Required. The earlier entry is kept, marked superseded.",
   "custody_record_sentence": "Record sentence",
