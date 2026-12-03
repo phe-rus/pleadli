@@ -87,14 +87,14 @@ export function AccessPane() {
           </p>
         ) : (
         <div role="table" className="flex flex-col divide-y divide-border/60 border-y border-border/60">
-          <div role="row" className="grid grid-cols-[1fr_repeat(3,minmax(5.5rem,7.5rem))] items-end gap-2 py-2 text-xs font-medium text-muted-foreground">
+          <div role="row" className="grid grid-cols-[minmax(9rem,1fr)_repeat(3,minmax(4.25rem,5.5rem))] items-end gap-2 py-2 text-xs font-medium text-muted-foreground">
             <span role="columnheader" />
             {ROLE_KEYS.map((r) => (
               <span key={r} role="columnheader" className="text-balance break-words text-center">{roleText[r]()}</span>
             ))}
           </div>
           {CAPABILITY_KEYS.map((c) => (
-            <div key={c} role="row" className="grid grid-cols-[1fr_repeat(3,minmax(5.5rem,7.5rem))] items-center gap-2 py-3">
+            <div key={c} role="row" className="grid grid-cols-[minmax(9rem,1fr)_repeat(3,minmax(4.25rem,5.5rem))] items-center gap-2 py-3">
               <div role="rowheader" className="flex min-w-0 flex-col">
                 <span className="text-sm font-medium">{capabilityText[c].label()}</span>
                 <span className="text-xs text-muted-foreground">{capabilityText[c].hint()}</span>
