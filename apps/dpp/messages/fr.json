@@ -797,6 +797,7 @@
       "sent": "Envoyé",
       "sent_value": "{date}, envoi n° {seq}",
       "sha": "Code de contrôle",
+      "technical": "Détails techniques",
       "signature_checked": "Vérifié : cela vient bien de ce poste, seul ce bureau peut l'ouvrir et rien n'a été modifié en route. Le contenu reste la version du poste.",
       "signed_by": "Envoyé par",
       "statements": "Déclarations",

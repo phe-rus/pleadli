@@ -171,14 +171,17 @@ export function IncomingReview({ id }: { id: string }) {
             { label: m["interchange.review.signed_by"](), value: p.stationName },
             { label: m["interchange.review.sent"](), value: m["interchange.review.sent_value"]({ date: formatDate(p.sentAt, 'datetime'), seq: p.seq }) },
           ],
-          [
-            { label: m["interchange.review.fingerprint"](), value: <span className="font-mono text-xs">{p.senderFingerprint}</span>, copy: p.senderFingerprint },
-            { label: m["interchange.review.sha"](), value: <span className="font-mono text-xs" title={p.packageSha256}>{p.packageSha256}</span>, copy: p.packageSha256 },
-          ],
         ]}
       />
       <section aria-label={m["interchange.review.origin"]()} className="mb-4 flex flex-col gap-1.5 text-sm text-muted-foreground">
         <p className="m-0">{m["interchange.review.signature_checked"]()}</p>
+        <details className="text-xs">
+          <summary className="w-fit cursor-pointer">{m["interchange.review.technical"]()}</summary>
+          <dl className="mt-2 grid gap-1">
+            <div><dt className="inline">{m["interchange.review.fingerprint"]()}: </dt><dd className="inline font-mono select-all">{p.senderFingerprint}</dd></div>
+            <div><dt className="inline">{m["interchange.review.sha"]()}: </dt><dd className="inline font-mono break-all select-all">{p.packageSha256}</dd></div>
+          </dl>
+        </details>
         {p.nameDiffers && <p className="m-0 flex items-center gap-2"><Tag tone="urgent">{m["interchange.review.name_differs"]()}</Tag> {m["interchange.review.name_differs_body"]({ named: payload.stationName, confirmed: p.stationName ?? "" })}</p>}
         {p.missingBefore > 0 && <p className="m-0 flex items-center gap-2"><Tag tone="open">{m["interchange.review.gap"]()}</Tag> {p.missingBefore === 1 ? m["interchange.review.gap_one"]() : m["interchange.review.gap_many"]({ count: p.missingBefore })}</p>}
         {p.connectionState !== 'trusted' && <p className="m-0 flex items-center gap-2"><Tag tone="urgent">{m["interchange.review.not_trusted"]()}</Tag> {m["interchange.review.not_trusted_body"]()}</p>}

@@ -797,6 +797,7 @@
       "sent": "Sent",
       "sent_value": "{date}, package {seq}",
       "sha": "Check code",
+      "technical": "Technical details",
       "signature_checked": "Checked: this really came from that station, only this office can open it, and nothing was changed on the way. What it says is still the station's account.",
       "signed_by": "Sent by",
       "statements": "Statements",
