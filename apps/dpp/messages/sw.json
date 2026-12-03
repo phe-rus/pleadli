@@ -1519,6 +1519,7 @@
     "edit": "Badilisha",
     "first_password": "Nenosiri la kwanza",
     "first_pin": "PIN ya kwanza",
+    "access_summary": "Ruhusa: {role}",
     "flag": {
       "admin_only": "Ni msimamizi tu anayeweza kuonyesha nani ni Mkurugenzi.",
       "is_dpp": "{head}",

@@ -1519,6 +1519,7 @@
     "edit": "Change",
     "first_password": "First password",
     "first_pin": "First PIN",
+    "access_summary": "Access: {role}",
     "flag": {
       "admin_only": "Only an administrator can mark who is the Director.",
       "is_dpp": "{head}",

@@ -526,7 +526,7 @@ export function PeoplePane() {
               <Row
                 aligned
                 title={p.name}
-                summary={[p.rank, roleLabel(p.role), p.isDpp ? m["staff.flag.is_dpp"]({ head: serviceNames().head }) : null].filter(Boolean).join(' · ')}
+                summary={[p.rank, m["staff.access_summary"]({ role: roleLabel(p.role) }), p.isDpp ? m["staff.flag.is_dpp"]({ head: serviceNames().head }) : null].filter(Boolean).join(' · ')}
                 trailing={
                   <span className="flex items-center gap-2">
                     {!p.active && <Tag tone="neutral">{m["staff.inactive"]()}</Tag>}

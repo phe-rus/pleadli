@@ -1519,6 +1519,7 @@
     "edit": "Modifier",
     "first_password": "Premier mot de passe",
     "first_pin": "Premier code PIN",
+    "access_summary": "Accès : {role}",
     "flag": {
       "admin_only": "Seul un administrateur peut indiquer qui est le Directeur.",
       "is_dpp": "{head}",
