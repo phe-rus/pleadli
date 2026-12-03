@@ -1864,7 +1864,7 @@ async fn create_brief(
     State(s): State<AppState>,
     Json(r): Json<BriefRequest>,
 ) -> ApiResult<assist::Brief> {
-    require_power(&s, Capability::ReviewFiles).await?;
+    let who = require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         assist::brief(
             &s.pool,
@@ -1872,6 +1872,7 @@ async fn create_brief(
             &r.context,
             r.model.as_deref(),
             actor_name(&s).as_deref(),
+            Some(who.id.as_str()),
         )
         .await?,
     ))
@@ -1900,7 +1901,7 @@ async fn arrange_scans(
     State(s): State<AppState>,
     Json(r): Json<ArrangeRequest>,
 ) -> ApiResult<assist::Arranged> {
-    require_power(&s, Capability::ReviewFiles).await?;
+    let who = require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         assist::arrange(
             &s.pool,
@@ -1910,9 +1911,30 @@ async fn arrange_scans(
             &r.context,
             r.model.as_deref(),
             actor_name(&s).as_deref(),
+            Some(who.id.as_str()),
         )
         .await?,
     ))
+}
+
+async fn get_my_key(State(s): State<AppState>) -> ApiResult<assist::MyKey> {
+    let who = require_power(&s, Capability::ReviewFiles).await?;
+    Ok(Json(assist::my_key(&s.pool, &who.id).await?))
+}
+
+#[derive(Deserialize)]
+struct MyKeyInput {
+    key: String,
+}
+
+async fn put_my_key(State(s): State<AppState>, Json(input): Json<MyKeyInput>) -> ApiResult<assist::MyKey> {
+    let who = require_power(&s, Capability::ReviewFiles).await?;
+    Ok(Json(assist::set_my_key(&s.pool, &who.id, &input.key).await?))
+}
+
+async fn delete_my_key(State(s): State<AppState>) -> ApiResult<assist::MyKey> {
+    let who = require_power(&s, Capability::ReviewFiles).await?;
+    Ok(Json(assist::remove_my_key(&s.pool, &who.id).await?))
 }
 
 async fn assist_log(State(s): State<AppState>) -> ApiResult<Vec<assist::LogEntry>> {
@@ -1967,9 +1989,9 @@ async fn assist_chat(
     State(s): State<AppState>,
     Json(input): Json<ChatInput>,
 ) -> ApiResult<ChatReply> {
-    require_power(&s, Capability::ReviewFiles).await?;
+    let who = require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
-        pipeline::chat(&s.pool, input, actor_name(&s).as_deref()).await?,
+        pipeline::chat(&s.pool, input, actor_name(&s).as_deref(), Some(who.id.as_str())).await?,
     ))
 }
 
@@ -2014,7 +2036,7 @@ async fn create_proposal(
     State(s): State<AppState>,
     Json(r): Json<ProposeRequest>,
 ) -> ApiResult<Proposal> {
-    require_power(&s, Capability::ReviewFiles).await?;
+    let who = require_power(&s, Capability::ReviewFiles).await?;
     Ok(Json(
         pipeline::propose(
             &s.pool,
@@ -2022,6 +2044,7 @@ async fn create_proposal(
             r.stage.as_deref(),
             &r.context,
             actor_name(&s).as_deref(),
+            Some(who.id.as_str()),
         )
         .await?,
     ))
@@ -2530,6 +2553,7 @@ pub fn router(
         )
         .route("/assist/brief", get(latest_brief).post(create_brief))
         .route("/assist/arrange", post(arrange_scans))
+        .route("/assist/my-key", get(get_my_key).put(put_my_key).delete(delete_my_key))
         .route("/assist/log", get(assist_log))
         .route("/assist/models", get(assist_models))
         .route("/assist/local", get(local_status))

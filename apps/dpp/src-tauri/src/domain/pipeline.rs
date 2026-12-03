@@ -338,6 +338,7 @@ pub async fn propose(
     stage: Option<&str>,
     country: &CountryContext,
     actor: Option<&str>,
+    officer: Option<&str>,
 ) -> Result<Proposal, DomainError> {
     let stage = match stage {
         Some(s) => s.to_string(),
@@ -385,7 +386,7 @@ pub async fn propose(
         _ => {}
     }
 
-    let e = assist::engine(pool).await?;
+    let e = assist::engine(pool, officer).await?;
     let (system, file) = full_context(pool, file_id, country).await?;
     let (ask, schema) = match stage.as_str() {
         "review" => ("Review this file against the Evidential Test and, if it is passed, the Public Interest Test. Give a finding for every criterion. Then go through each element in the office's legal guide for this offence and say whether the papers show it, naming the paper and page. Read the accused's statement and every defence account against each element: if any paper disputes an element (for example the accused says he found the thing, or was elsewhere), record it in against and do not mark the element shown, mark it unclear. Where an element is not shown, put it in missing.".to_string(), review_schema()),
@@ -1010,11 +1011,12 @@ pub async fn chat(
     pool: &SqlitePool,
     input: ChatInput,
     actor: Option<&str>,
+    officer: Option<&str>,
 ) -> Result<ChatReply, DomainError> {
     if input.messages.is_empty() {
         return invalid("Say something first.");
     }
-    let e = assist::engine_for(pool, input.model.as_deref()).await?;
+    let e = assist::engine_for(pool, officer, input.model.as_deref()).await?;
     let mut system = match &input.file_id {
         Some(id) => {
             let (system, file) = full_context(pool, id, &input.context).await?;

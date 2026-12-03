@@ -58,6 +58,10 @@ pub struct AssistSettings {
     pub laws_token_set: bool,
     /// Names, ID numbers and phone numbers are swapped for stand-ins before text goes to an online model.
     pub hide_names: bool,
+    /// Whether an officer may use their own provider key.
+    pub allow_own_keys: bool,
+    /// Who has set an own key (names only, never the key), so the office knows where case text can go.
+    pub own_key_holders: Vec<String>,
     pub acknowledged_by: Option<String>,
     pub acknowledged_at: Option<i64>,
     /// Ready to use: on, acknowledged, and a key is there.
@@ -77,6 +81,7 @@ pub struct AssistSettingsInput {
     /// The Laws.Africa token; same rules as the key.
     pub laws_token: Option<String>,
     pub hide_names: Option<bool>,
+    pub allow_own_keys: Option<bool>,
     #[serde(default)]
     pub acknowledge: bool,
 }
@@ -93,11 +98,12 @@ struct Row {
     auto_model: bool,
     laws_token: Option<String>,
     hide_names: bool,
+    allow_own_keys: bool,
 }
 
 async fn row(pool: &SqlitePool) -> Result<Row, sqlx::Error> {
     let found: Option<Row> = sqlx::query_as(
-        "SELECT mode, provider, model, api_key, acknowledged_by, acknowledged_at, base_url, auto_model, laws_token, hide_names FROM assist_settings WHERE id = 'this'",
+        "SELECT mode, provider, model, api_key, acknowledged_by, acknowledged_at, base_url, auto_model, laws_token, hide_names, allow_own_keys FROM assist_settings WHERE id = 'this'",
     )
     .fetch_optional(pool)
     .await?;
@@ -112,6 +118,7 @@ async fn row(pool: &SqlitePool) -> Result<Row, sqlx::Error> {
         auto_model: true,
         laws_token: None,
         hide_names: true,
+        allow_own_keys: false,
     }))
 }
 
@@ -163,6 +170,8 @@ pub async fn settings(pool: &SqlitePool) -> Result<AssistSettings, sqlx::Error> 
             || std::env::var("LAWS_AFRICA_TOKEN")
                 .is_ok_and(|t| !t.is_empty() && cfg!(debug_assertions)),
         hide_names: r.hide_names,
+        allow_own_keys: r.allow_own_keys,
+        own_key_holders: own_key_holders(pool).await?,
         acknowledged_by: r.acknowledged_by,
         acknowledged_at: r.acknowledged_at,
         ready,
@@ -221,6 +230,7 @@ pub async fn save_settings(
     };
     let auto_model = input.auto_model.unwrap_or(r.auto_model);
     let hide_names = input.hide_names.unwrap_or(r.hide_names);
+    let allow_own_keys = input.allow_own_keys.unwrap_or(r.allow_own_keys);
     let (by, at) = if input.acknowledge {
         (Some(actor.to_string()), Some(now()))
     } else if input.mode == "off" {
@@ -229,11 +239,11 @@ pub async fn save_settings(
         (r.acknowledged_by, r.acknowledged_at)
     };
     sqlx::query(
-        "INSERT INTO assist_settings (id, mode, provider, model, api_key, acknowledged_by, acknowledged_at, base_url, auto_model, laws_token, hide_names, updated_at)
-         VALUES ('this', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO assist_settings (id, mode, provider, model, api_key, acknowledged_by, acknowledged_at, base_url, auto_model, laws_token, hide_names, allow_own_keys, updated_at)
+         VALUES ('this', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET mode = excluded.mode, provider = excluded.provider, model = excluded.model, api_key = excluded.api_key,
            acknowledged_by = excluded.acknowledged_by, acknowledged_at = excluded.acknowledged_at, base_url = excluded.base_url,
-           auto_model = excluded.auto_model, laws_token = excluded.laws_token, hide_names = excluded.hide_names, updated_at = excluded.updated_at",
+           auto_model = excluded.auto_model, laws_token = excluded.laws_token, hide_names = excluded.hide_names, allow_own_keys = excluded.allow_own_keys, updated_at = excluded.updated_at",
     )
     .bind(&input.mode)
     .bind(&provider)
@@ -245,16 +255,18 @@ pub async fn save_settings(
     .bind(auto_model)
     .bind(&laws_token)
     .bind(hide_names)
+    .bind(allow_own_keys)
     .bind(now())
     .execute(pool)
     .await?;
     let _ = super::audit::log(
         pool,
         super::audit::Entry::new("assist_settings_changed").detail(format!(
-            "mode {}, provider {provider}, model {}, names {}",
+            "mode {}, provider {provider}, model {}, names {}, own keys {}",
             input.mode,
             if auto_model { "automatic" } else { &model },
-            if hide_names { "hidden" } else { "shown" }
+            if hide_names { "hidden" } else { "shown" },
+            if allow_own_keys { "allowed" } else { "not allowed" }
         )),
     )
     .await;
@@ -339,15 +351,47 @@ pub async fn aliases_for(
     Ok(super::assist_names::Aliases::for_file(pool, file_id).await?)
 }
 
-pub async fn engine_for(pool: &SqlitePool, chosen: Option<&str>) -> Result<Engine, DomainError> {
-    let mut e = engine(pool).await?;
+pub async fn engine_for(
+    pool: &SqlitePool,
+    officer: Option<&str>,
+    chosen: Option<&str>,
+) -> Result<Engine, DomainError> {
+    let mut e = engine(pool, officer).await?;
     if let Some(model) = chosen.map(str::trim).filter(|m| !m.is_empty()) {
         e.fixed_model = Some(model.to_string());
     }
     Ok(e)
 }
 
-pub async fn engine(pool: &SqlitePool) -> Result<Engine, DomainError> {
+/// The key one officer's call will use, and whose it is: their own (when the office allows it and they have set
+/// one for this provider), else the office's, else a development key in a debug build.
+async fn key_for(
+    pool: &SqlitePool,
+    r: &Row,
+    officer: Option<&str>,
+) -> Result<(Option<String>, &'static str), sqlx::Error> {
+    if r.allow_own_keys {
+        if let Some(id) = officer {
+            let own: Option<String> = sqlx::query_scalar(
+                "SELECT api_key FROM assist_officer_keys WHERE officer_id = ? AND provider = ?",
+            )
+            .bind(id)
+            .bind(&r.provider)
+            .fetch_optional(pool)
+            .await?;
+            if own.is_some() {
+                return Ok((own, "own"));
+            }
+        }
+    }
+    Ok(match (&r.api_key, env_key(&r.provider)) {
+        (Some(k), _) => (Some(k.clone()), "office"),
+        (None, Some(k)) => (Some(k), "office"),
+        _ => (None, "none"),
+    })
+}
+
+pub async fn engine(pool: &SqlitePool, officer: Option<&str>) -> Result<Engine, DomainError> {
     let r = row(pool).await?;
     if r.mode == "off" {
         return Err(DomainError::Forbidden(
@@ -359,7 +403,7 @@ pub async fn engine(pool: &SqlitePool) -> Result<Engine, DomainError> {
             "An administrator must first confirm where Assist sends the file.".into(),
         ));
     }
-    let key = r.api_key.clone().or_else(|| env_key(&r.provider));
+    let (key, _) = key_for(pool, &r, officer).await?;
     let key = match (key, r.provider.as_str(), &r.base_url) {
         (Some(k), _, _) => k,
         (None, "openai_compatible", Some(_)) => String::new(),
@@ -380,6 +424,91 @@ pub async fn engine(pool: &SqlitePool) -> Result<Engine, DomainError> {
         base_url: r.base_url,
         fixed_model: fixed,
     })
+}
+
+// ------------------------------------------------------------ officers' own keys
+
+/// What one officer sees about their own key. The key itself is never in this.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MyKey {
+    /// The office allows officers to use their own key.
+    pub allowed: bool,
+    pub provider: String,
+    pub set: bool,
+    pub hint: Option<String>,
+    /// Which key this officer's next call uses: `own`, `office` or `none`.
+    pub using: String,
+}
+
+pub async fn my_key(pool: &SqlitePool, officer: &str) -> Result<MyKey, sqlx::Error> {
+    let r = row(pool).await?;
+    let own: Option<String> = sqlx::query_scalar(
+        "SELECT api_key FROM assist_officer_keys WHERE officer_id = ? AND provider = ?",
+    )
+    .bind(officer)
+    .bind(&r.provider)
+    .fetch_optional(pool)
+    .await?;
+    let (_, using) = key_for(pool, &r, Some(officer)).await?;
+    Ok(MyKey {
+        allowed: r.allow_own_keys,
+        provider: r.provider,
+        set: own.is_some(),
+        hint: own.as_deref().map(hint),
+        using: using.to_string(),
+    })
+}
+
+/// Save an officer's own key for the provider the office uses. Refused while the office does not allow own keys.
+pub async fn set_my_key(
+    pool: &SqlitePool,
+    officer: &str,
+    key: &str,
+) -> Result<MyKey, DomainError> {
+    let r = row(pool).await?;
+    if !r.allow_own_keys {
+        return Err(DomainError::Forbidden(
+            "The office has not allowed officers to use their own key.".into(),
+        ));
+    }
+    let key = key.trim();
+    if key.len() < 8 || key.chars().any(char::is_whitespace) {
+        return invalid("That does not look like a provider key.");
+    }
+    sqlx::query(
+        "INSERT INTO assist_officer_keys (officer_id, provider, api_key, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(officer_id, provider) DO UPDATE SET api_key = excluded.api_key, created_at = excluded.created_at",
+    )
+    .bind(officer)
+    .bind(&r.provider)
+    .bind(key)
+    .bind(now())
+    .execute(pool)
+    .await?;
+    let _ = super::audit::log(
+        pool,
+        super::audit::Entry::new("assist_own_key_set").detail(format!("provider {}", r.provider)),
+    )
+    .await;
+    Ok(my_key(pool, officer).await?)
+}
+
+pub async fn remove_my_key(pool: &SqlitePool, officer: &str) -> Result<MyKey, sqlx::Error> {
+    sqlx::query("DELETE FROM assist_officer_keys WHERE officer_id = ?")
+        .bind(officer)
+        .execute(pool)
+        .await?;
+    my_key(pool, officer).await
+}
+
+/// Names of the officers who have set an own key (never the keys).
+async fn own_key_holders(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT s.name FROM assist_officer_keys k JOIN staff s ON s.id = k.officer_id ORDER BY s.name",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// The provider's own model list, marked with what automatic choice would use.
@@ -671,8 +800,9 @@ pub async fn brief(
     context: &CountryContext,
     model: Option<&str>,
     actor: Option<&str>,
+    officer: Option<&str>,
 ) -> Result<Brief, DomainError> {
-    let e = engine_for(pool, model).await?;
+    let e = engine_for(pool, officer, model).await?;
     let text = file_text(pool, file_id).await?;
     let guide = super::guide::context_for_file(pool, file_id, &context.code).await?;
     let guide = if guide.is_empty() {
@@ -813,11 +943,12 @@ pub async fn arrange(
     context: &CountryContext,
     model: Option<&str>,
     actor: Option<&str>,
+    officer: Option<&str>,
 ) -> Result<Arranged, DomainError> {
     if attachment_ids.is_empty() {
         return invalid("Choose the scans to read.");
     }
-    let e = engine_for(pool, model).await?;
+    let e = engine_for(pool, officer, model).await?;
     let mut parts = vec![Part::Text(format!(
         "These are {} scanned or photographed documents from one criminal case file. Split them into the separate documents they contain \
          (each statement, report, form, letter or exhibit list is one document), in the order they appear. For each, give where it sits \
@@ -1016,5 +1147,110 @@ mod online_tests {
             "openai_compatible",
             Some("http://[::1]:11434/v1")
         )));
+    }
+}
+
+#[cfg(test)]
+mod own_key_tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    async fn pool() -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        for (id, name) in [("a", "Amy Nabirye"), ("b", "Ben Okello")] {
+            sqlx::query("INSERT INTO staff (id, name, role, created_at, updated_at) VALUES (?, ?, 'prosecutor', 1, 1)")
+                .bind(id)
+                .bind(name)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        pool
+    }
+
+    async fn configure(pool: &SqlitePool, allow_own_keys: bool) {
+        save_settings(
+            pool,
+            AssistSettingsInput {
+                mode: "institution_key".into(),
+                provider: Some("gemini".into()),
+                model: None,
+                auto_model: None,
+                base_url: None,
+                api_key: Some("office-key-0001".into()),
+                laws_token: None,
+                hide_names: None,
+                allow_own_keys: Some(allow_own_keys),
+                acknowledge: true,
+            },
+            "Admin",
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_own_key_is_refused_while_the_office_has_not_allowed_it() {
+        let pool = pool().await;
+        configure(&pool, false).await;
+        let err = set_my_key(&pool, "a", "personal-key-1111").await.unwrap_err();
+        assert!(matches!(err, DomainError::Forbidden(_)));
+        assert!(!my_key(&pool, "a").await.unwrap().set);
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn an_officer_uses_their_own_key_and_another_officer_keeps_the_office_key() {
+        let pool = pool().await;
+        configure(&pool, true).await;
+        let mine = set_my_key(&pool, "a", "personal-key-1111").await.unwrap();
+        assert!(mine.set && mine.using == "own");
+        assert_eq!(mine.hint.as_deref(), Some("…1111"));
+        assert_eq!(my_key(&pool, "b").await.unwrap().using, "office");
+        assert_eq!(engine(&pool, Some("a")).await.unwrap().key, "personal-key-1111");
+        assert_eq!(engine(&pool, Some("b")).await.unwrap().key, "office-key-0001");
+        assert_eq!(engine(&pool, None).await.unwrap().key, "office-key-0001");
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn switching_own_keys_off_makes_a_stored_key_unusable_and_removing_it_deletes_it() {
+        let pool = pool().await;
+        configure(&pool, true).await;
+        set_my_key(&pool, "a", "personal-key-1111").await.unwrap();
+        configure(&pool, false).await;
+        assert_eq!(engine(&pool, Some("a")).await.unwrap().key, "office-key-0001");
+        configure(&pool, true).await;
+        let gone = remove_my_key(&pool, "a").await.unwrap();
+        assert!(!gone.set && gone.using == "office");
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn the_office_sees_who_holds_an_own_key_by_name_and_never_the_key() {
+        let pool = pool().await;
+        configure(&pool, true).await;
+        set_my_key(&pool, "b", "personal-key-2222").await.unwrap();
+        let s = settings(&pool).await.unwrap();
+        assert_eq!(s.own_key_holders, vec!["Ben Okello".to_string()]);
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(!json.contains("personal-key-2222") && !json.contains("office-key-0001"));
+        let mine = serde_json::to_string(&my_key(&pool, "b").await.unwrap()).unwrap();
+        assert!(!mine.contains("personal-key-2222"));
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_key_that_is_not_a_key_is_refused() {
+        let pool = pool().await;
+        configure(&pool, true).await;
+        assert!(set_my_key(&pool, "a", "short").await.is_err());
+        assert!(set_my_key(&pool, "a", "has a space inside").await.is_err());
+        pool.close().await;
     }
 }
