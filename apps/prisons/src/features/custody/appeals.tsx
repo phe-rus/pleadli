@@ -58,10 +58,13 @@ export function LodgeAppealForm({ prisonerId, onSuccess }: { prisonerId: string;
 }
 
 /** What the court decided. The decision changes nothing by itself: the court's order is entered where it belongs (a revised sentence, a release order). */
-export function DecideAppealForm({ appealId, onSuccess }: { appealId: string; onSuccess?: () => void }) {
+export function DecideAppealForm({ appealId, lodgedOn, onSuccess }: { appealId: string; lodgedOn: number; onSuccess?: () => void }) {
   const [status, setStatus] = useState('')
   const [decided, setDecided] = useState(toDateInput(Date.now()))
   const [note, setNote] = useState('')
+  const decidedMs = fromDateInput(decided)
+  // The same rule the server applies: a court cannot decide an appeal before it was lodged.
+  const dateError = decidedMs !== null && decidedMs < lodgedOn ? m.appeal_decided_before_lodged() : undefined
   const save = useAppealMutation(
     () => api('POST', `/api/prisons/appeals/${appealId}/decide`, { body: { status, decidedOn: fromDateInput(decided) ?? Date.now(), note: note || null } }),
     onSuccess,
@@ -80,12 +83,11 @@ export function DecideAppealForm({ appealId, onSuccess }: { appealId: string; on
           { value: 'withdrawn', label: m.appeal_withdrawn() },
         ]}
         placeholder={m.custody_choose()}
-        description={m.appeal_decision_hint()}
       />
-      <TextField label={m.appeal_decided_on()} type="date" value={decided} onChange={setDecided} />
+      <TextField label={m.appeal_decided_on()} type="date" value={decided} onChange={setDecided} error={dateError} />
       <AreaField label={m.appeal_note()} value={note} onChange={setNote} />
       <DrawerFooter>
-        <Button type="submit" disabled={!status || save.isPending}>{m.appeal_record()}</Button>
+        <Button type="submit" disabled={!status || !!dateError || save.isPending}>{m.appeal_record_decision()}</Button>
       </DrawerFooter>
     </form>
   )

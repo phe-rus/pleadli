@@ -177,7 +177,7 @@ export function LegalTab({ prisonerId }: { prisonerId: string }) {
                 cell: (x) =>
                   x.status === 'open' ? (
                     <FormDrawer label={m.appeal_record_decision()} add={false} title={m.appeal_record_decision()} description={m.appeal_decision_hint()}>
-                      {(close) => <DecideAppealForm appealId={x.id} onSuccess={close} />}
+                      {(close) => <DecideAppealForm appealId={x.id} lodgedOn={x.lodgedOn} onSuccess={close} />}
                     </FormDrawer>
                   ) : (
                     <span className="text-xs text-muted-foreground">{x.decidedBy ?? ''}</span>

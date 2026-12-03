@@ -3502,6 +3502,7 @@
   "appeal_decision": "Mahakama iliamua nini",
   "appeal_decision_hint": "Uamuzi hauathiri chochote hadi amri ya mahakama iingizwe: kifungo kilichorekebishwa, au amri ya kuachiliwa kwa Lango.",
   "appeal_decided_on": "Iliamuliwa tarehe",
+  "appeal_decided_before_lodged": "Tarehe hii ni kabla rufaa haijawasilishwa. Angalia tarehe.",
   "appeal_open": "Inaendelea",
   "appeal_dismissed": "Imetupwa",
   "appeal_allowed": "Imekubaliwa",

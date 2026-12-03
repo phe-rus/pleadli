@@ -3739,6 +3739,7 @@
   "appeal_decision": "What the court decided",
   "appeal_decision_hint": "The decision changes nothing until the court's order is entered: a revised sentence, or a release order for the Gate.",
   "appeal_decided_on": "Decided on",
+  "appeal_decided_before_lodged": "This is before the appeal was lodged. Check the date.",
   "appeal_open": "Open",
   "appeal_dismissed": "Dismissed",
   "appeal_allowed": "Allowed",

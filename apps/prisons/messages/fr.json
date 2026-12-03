@@ -597,6 +597,7 @@
   "appeal_decision": "Ce que le tribunal a décidé",
   "appeal_decision_hint": "La décision ne change rien tant que l'ordonnance du tribunal n'est pas saisie : une peine révisée, ou un ordre de libération pour la Porte.",
   "appeal_decided_on": "Décidé le",
+  "appeal_decided_before_lodged": "Cette date précède le dépôt de l'appel. Vérifiez la date.",
   "appeal_open": "En cours",
   "appeal_dismissed": "Rejeté",
   "appeal_allowed": "Accueilli",
