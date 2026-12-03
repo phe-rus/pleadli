@@ -3112,6 +3112,8 @@
   "file_status_remand_past": "Mahabusu tangu {since} · siku {day}, imepita kikomo cha siku {limit}",
   "file_status_next_court": "Mahakamani {when}",
   "file_status_no_court": "Hakuna tarehe ya mahakama",
+  "file_status_leaving": "Anaondoka: hakuna tarehe nyingine ya mahakama inayohitajika",
+  "file_status_bail_waiting": "Dhamana imetolewa, anasubiri kuachiliwa",
   "file_status_serving": "Anatumikia {term} · kuachiliwa {date}",
   "file_status_serving_life": "Anatumikia kifungo cha maisha",
   "file_status_convicted_no_sentence": "Amehukumiwa · adhabu haijaandikwa",

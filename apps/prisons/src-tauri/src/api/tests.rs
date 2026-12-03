@@ -849,6 +849,45 @@ async fn an_unknown_release_type_cannot_discharge_a_prisoner() {
 }
 
 #[tokio::test]
+async fn bail_granted_is_not_release_and_a_discharge_ends_the_remaining_court_date() {
+    let h = harness().await;
+    let admin = bootstrap(&h).await;
+    let records = account(&h, &admin, "REC-BW", "records").await;
+    let gate = account(&h, &admin, "GATE-BW", "gate").await;
+    let (_, created) = send(&h.router, Call::new(Method::POST, "/api/prisons/receptions").token(&records).body(reception_body(json!([])))).await;
+    let id = created["prisoner"]["id"].as_str().unwrap().to_string();
+    let now = chrono::Utc::now().timestamp_millis();
+
+    // A hearing today grants bail; nothing else is scheduled and nobody has been discharged.
+    let (_, p) = send(&h.router, Call::new(Method::POST, "/api/prisons/court-productions").token(&records).body(json!({ "prisonerId": id, "courtReference": "CRB 7/2026", "productionDate": now - 3_600_000, "productionMethod": "physical" }))).await;
+    let pid = p["id"].as_str().unwrap().to_string();
+    let (status, departed) = send(&h.router, Call::new(Method::POST, &format!("/api/prisons/court-productions/{pid}/depart")).token(&gate)).await;
+    assert_eq!(status, StatusCode::OK, "{departed}");
+    let (status, outcome_body) = send(&h.router, Call::new(Method::PUT, &format!("/api/prisons/court-productions/{}/outcome", p["id"].as_str().unwrap())).token(&records).body(json!({ "outcome": "bail_granted", "notes": "", "nextDate": null }))).await;
+    assert_eq!(status, StatusCode::OK, "{outcome_body}");
+
+    // Bail granted is not release: the person is still held with no date, so the prompt stays, worded for what is true.
+    let due = crate::domain::obligations::derive(&h.node.pool, now).await.unwrap();
+    assert!(due.iter().any(|o| o.kind == "no_court_date" && o.title == "Bail granted, waiting for release"), "a person held after bail is granted stays flagged");
+
+    // A court date still ahead, then the discharge is authorised: the prompt goes quiet at once.
+    let (_, ahead) = send(&h.router, Call::new(Method::POST, "/api/prisons/court-productions").token(&records).body(json!({ "prisonerId": id, "courtReference": "CRB 7/2026", "productionDate": now + 86_400_000, "productionMethod": "physical" }))).await;
+    let ahead_id = ahead["id"].as_str().unwrap().to_string();
+    let (status, order) = send(&h.router, Call::new(Method::POST, "/api/prisons/discharge-orders").token(&records).body(json!({ "prisonerId": id, "releaseType": "bail", "releasedAt": now, "orderedBy": "Court" }))).await;
+    assert_eq!(status, StatusCode::OK, "{order}");
+    let due = crate::domain::obligations::derive(&h.node.pool, now).await.unwrap();
+    assert!(!due.iter().any(|o| o.kind == "no_court_date" && o.prisoner_id.as_deref() == Some(id.as_str())), "an authorised discharge needs no next date");
+
+    // Leaving at the gate cancels the date that was still only scheduled, and says why.
+    let path = format!("/api/prisons/discharge-orders/{}/execute", order["id"].as_str().unwrap());
+    let (status, _) = send(&h.router, Call::new(Method::POST, &path).token(&gate).body(json!({ "releasedAt": now }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (state, note): (String, Option<String>) = sqlx::query_as("SELECT state, outcome_notes FROM court_productions WHERE id = ?").bind(&ahead_id).fetch_one(&h.node.pool).await.unwrap();
+    assert_eq!(state, "cancelled");
+    assert_eq!(note.as_deref(), Some("Person discharged."));
+}
+
+#[tokio::test]
 async fn discharge_closes_the_stay_once_and_a_repeat_leaves_no_extra_records() {
     let h = harness().await;
     let admin = bootstrap(&h).await;

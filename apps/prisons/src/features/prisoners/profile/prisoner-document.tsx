@@ -7,6 +7,7 @@ import { Createpanel } from '@/components/create-panel'
 import { Group, GroupRow } from '@pleadli/ui/grouped'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@pleadli/ui/dropdown-menu'
 import { useHealthEventsForPrisoner } from '@/features/health-events'
+import { useGateDischarges } from '@/features/gate/queries'
 import { UniformChip } from '@/features/numbering'
 import { ObligationQueue } from '@/features/obligations'
 import { usePrisonerPhotos, useSavePrisonerPhoto } from '@/features/prisoner-photos'
@@ -55,12 +56,22 @@ function lookup(list: readonly { value: string; label: string }[], value: string
   return value ? (list.find((item) => item.value === value)?.label ?? value) : null
 }
 
+/** Where a person with no next court date stands. A discharge waiting at the gate needs no date. Bail granted is not
+ * release (sureties or terms may be unmet), so that person is still flagged, worded as waiting for release. */
+function useLeaving(prisonerId: string, admittedAt: number): 'discharge' | 'bail' | null {
+  const { data: productions } = useCourtProductionsForPrisoner(prisonerId)
+  const { data: discharges } = useGateDischarges()
+  if ((discharges ?? []).some((d) => d.prisonerId === prisonerId)) return 'discharge'
+  return productions.some((p) => p.outcome === 'bail_granted' && p.productionDate >= admittedAt) ? 'bail' : null
+}
+
 /** Where this person stands, in one sentence, the way an officer would say
  * it at the gate: on remand since when, which day of which limit, next in
  * court; or serving what, out when. Red only for what the law has passed. */
 function StatusLine({ prisonerId }: { prisonerId: string }) {
   const { data: file } = usePrisonerFile(prisonerId)
   const { prisoner, clocks, sentence } = file
+  const leaving = useLeaving(prisonerId, prisoner.admittedAt)
   const now = Date.now()
   const since = format(prisoner.admittedAt, 'd MMM yyyy')
   if (prisoner.currentStatus !== 'in_custody') return <p className="text-muted-foreground">{custodyStatusLabel(prisoner.currentStatus)}</p>
@@ -69,7 +80,7 @@ function StatusLine({ prisonerId }: { prisonerId: string }) {
   if (prisoner.status === 'unconvicted') {
     const lead = leadBailMatter(clocks.mandatoryBail)
     parts.push(lead ? { text: `${m.file_status_remand_since({ since })}. ${bailStateText(lead)}`, urgent: bailNeedsAction(lead) } : { text: m.file_status_remand_since({ since }) })
-    parts.push(file.nextCourtAt ? { text: m.file_status_next_court({ when: format(file.nextCourtAt, 'EEE d MMM, p') }) } : { text: m.file_status_no_court(), urgent: true })
+    parts.push(file.nextCourtAt ? { text: m.file_status_next_court({ when: format(file.nextCourtAt, 'EEE d MMM, p') }) } : leaving === 'discharge' ? { text: m.file_status_leaving() } : leaving === 'bail' ? { text: m.file_status_bail_waiting(), urgent: true } : { text: m.file_status_no_court(), urgent: true })
   } else if (prisoner.status === 'convicted') {
     if (clocks.isLife) parts.push({ text: m.file_status_serving_life() })
     else if (clocks.reviewRequired) parts.push({ text: m.file_status_serving({ term: sentenceTermText(sentence ?? { termYears: 0, termMonths: 0, termDays: 0, isLife: false } as never), date: releaseDueText(clocks) }), urgent: true })
@@ -155,13 +166,14 @@ function FileFacts({ prisonerId }: { prisonerId: string }) {
   const { data: file } = usePrisonerFile(prisonerId)
   const { prisoner, clocks, stays } = file
   const remand = prisoner.status === 'unconvicted'
+  const leaving = useLeaving(prisonerId, prisoner.admittedAt)
   const openStay = stays.find((s) => s.exitedAt == null)
   const age = ageOn(prisoner.dateOfBirth)
   const dash = <span className="text-muted-foreground">·</span>
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <Group title={m.file_legal()}>
-        {remand && <GroupRow label={m.file_next_court()} value={file.nextCourtAt ? format(file.nextCourtAt, 'd MMM yyyy, p') : <span className="text-destructive">{m.prisoners_none_scheduled()}</span>} />}
+        {remand && <GroupRow label={m.file_next_court()} value={file.nextCourtAt ? format(file.nextCourtAt, 'd MMM yyyy, p') : leaving === 'discharge' ? <span className="text-muted-foreground">{m.file_status_leaving()}</span> : <span className="text-destructive">{leaving === 'bail' ? m.file_status_bail_waiting() : m.prisoners_none_scheduled()}</span>} />}
         {remand && clocks.mandatoryBail.map((x) => <GroupRow key={x.proceedingId} label={`${m.bail_threshold()} (${x.reference})`} detail={bailStateText(x)} value={dateOnly(x.thresholdOn)} />)}
         {!remand && file.sentence && <GroupRow label={m.prisoners_sentence()} detail={m.prisoners_runs_from() + ' ' + format(file.sentence.startsOn, 'd MMM yyyy')} value={sentenceTermText(file.sentence)} />}
         {!remand && <GroupRow label={m.file_release_due()} value={clocks.isLife ? m.file_status_serving_life() : releaseDueText(clocks)} />}

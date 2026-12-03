@@ -143,8 +143,19 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
             .collect();
     // Who has a court date ahead. A remand prisoner with none is one the
     // court system has lost track of: the prison is the only one who knows.
+    // A person whose discharge is authorised and waiting at the gate needs no next date. Bail granted is not release:
+    // sureties or terms may still be unmet, so that person stays flagged (worded as waiting for release, below).
     let with_court_date: HashSet<String> = sqlx::query_scalar(
-        "SELECT DISTINCT prisoner_id FROM court_productions WHERE state = 'scheduled'",
+        "SELECT prisoner_id FROM court_productions WHERE state = 'scheduled'
+         UNION SELECT prisoner_id FROM discharge_orders WHERE state = 'authorised'",
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    let bail_waiting: HashSet<String> = sqlx::query_scalar(
+        "SELECT DISTINCT c.prisoner_id FROM court_productions c JOIN prisoners p ON p.id = c.prisoner_id
+         WHERE c.outcome = 'bail_granted' AND c.production_date >= p.admitted_at",
     )
     .fetch_all(pool)
     .await?
@@ -177,8 +188,12 @@ pub async fn derive(pool: &SqlitePool, now: i64) -> Result<Vec<Obligation>, sqlx
                     group: "exception",
                     prisoner_id: Some(p.id.clone()),
                     prisoner_name: Some(name.clone()),
-                    title: "On remand with no court date".into(),
-                    detail: Some(format!("Held {} days with nothing in the court diary. Ask the court for the next date and record it.", clocks.days_held)),
+                    title: if bail_waiting.contains(&p.id) { "Bail granted, waiting for release".into() } else { "On remand with no court date".into() },
+                    detail: Some(if bail_waiting.contains(&p.id) {
+                        format!("Held {} days since admission. Bail was granted but the person is still in custody: record the discharge once the terms are met, or the next court date.", clocks.days_held)
+                    } else {
+                        format!("Held {} days with nothing in the court diary. Ask the court for the next date and record it.", clocks.days_held)
+                    }),
                     due_at: Some(p.admitted_at),
                     procedure: Some(Procedure { kind: "file".into(), id: Some(p.id.clone()) }),
                     resolvable: true,

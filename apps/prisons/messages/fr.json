@@ -182,6 +182,8 @@
   "file_status_remand_past": "En détention préventive depuis le {since} · jour {day}, au-delà de la limite de {limit} jours",
   "file_status_next_court": "Audience {when}",
   "file_status_no_court": "Aucune date d'audience",
+  "file_status_leaving": "Sortie en cours : pas de nouvelle date d’audience nécessaire",
+  "file_status_bail_waiting": "Caution accordée, en attente de libération",
   "file_status_serving": "Purge {term} · libération prévue le {date}",
   "file_status_serving_life": "Purge une peine à perpétuité",
   "file_status_convicted_no_sentence": "Condamné · peine non enregistrée",

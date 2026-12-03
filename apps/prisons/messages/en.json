@@ -3112,6 +3112,8 @@
   "file_status_remand_past": "On remand since {since} · day {day}, mandatory bail threshold of {limit} days reached",
   "file_status_next_court": "In court {when}",
   "file_status_no_court": "No court date",
+  "file_status_leaving": "Discharge authorised: no further court date needed",
+  "file_status_bail_waiting": "Bail granted, waiting for release",
   "file_status_serving": "Serving {term} · release due {date}",
   "file_status_serving_life": "Serving life",
   "file_status_convicted_no_sentence": "Convicted · sentence not recorded",

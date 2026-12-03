@@ -887,6 +887,26 @@ pub async fn execute_discharge(
         .execute(&mut *conn)
         .await?;
     sqlx::query("UPDATE discharge_orders SET state = 'executed', release_id = ?, executed_by = ?, executed_at = ? WHERE id = ?").bind(&release.id).bind(&actor.name).bind(released_at).bind(order_id).execute(&mut *conn).await?;
+    // A person who has left needs no court date: any that is still only scheduled is cancelled, on the record.
+    let open_dates: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM court_productions WHERE prisoner_id = ? AND state = 'scheduled' AND departed_at IS NULL",
+    )
+    .bind(&order.prisoner_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for date_id in open_dates {
+        sqlx::query("UPDATE court_productions SET state = 'cancelled', outcome_notes = ? WHERE id = ?")
+            .bind("Person discharged.")
+            .bind(&date_id)
+            .execute(&mut *conn)
+            .await?;
+        audit::record(
+            conn,
+            actor,
+            AuditEntry::new("court.cancelled", "court_production", Some(&date_id)).reason("Person discharged."),
+        )
+        .await?;
+    }
     Ok(release)
 }
 
