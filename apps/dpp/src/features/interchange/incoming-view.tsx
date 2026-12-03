@@ -7,7 +7,8 @@ import { Tag } from '@/components/status-tag'
 import { ApiError } from '@/lib/api'
 import { Button } from '@pleadli/ui/button'
 import { t } from '@pleadli/ui/goey-toaster'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { getRelay } from '@/features/relay/data'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { saveFile } from './data'
 import { ClockChip, KindChip, kindBarColour, kindWord } from '@/components/file-chips'
@@ -32,15 +33,21 @@ function OutgoingRow({ item }: { item: Outgoing }) {
     onSuccess: (saved) => saved && t.success(m["interchange.out.saved"]()),
     onError: (e) => t.error(m["interchange.out.save_failed"](), { description: e instanceof ApiError ? e.message : typeof e === 'string' ? e : m["common.try_again"]() }),
   })
+  // A package id exists as soon as the notice is queued for the postbox. It has only left once the
+  // postbox says so, the same test the Postbox page uses, so a queued notice is never shown as sent.
+  const relay = useQuery({ queryKey: ['relay-status'], queryFn: getRelay, refetchInterval: 15_000 })
+  const stage = item.relayPackageId ? relay.data?.sent.find((x) => x.id === item.relayPackageId)?.stage : undefined
+  const delivered = !!item.relayPackageId && !!relay.data && !['queued', 'attention'].includes(stage ?? '')
+  const saved = !item.relayPackageId && !!item.exportedAt
   return (
     <Row
       title={`${outgoingKindLabels[item.kind] ?? item.kind}: ${item.summary.replace(/^[^:]+: /, '')}`}
-      summary={`${m["interchange.out.to"]({ station: item.stationName ?? m["interchange.a_station"]() })}${item.policeReference ? `. ${item.policeReference}` : ''}. ${m["interchange.out.prepared"]({ date: formatDate(item.preparedAt, 'datetime') })}${item.exportedAt ? `. ${m[item.relayPackageId ? "interchange.out.sent_on" : "interchange.out.saved_on"]({ date: formatDate(item.exportedAt, 'datetime') })}` : ''}.`}
+      summary={`${m["interchange.out.to"]({ station: item.stationName ?? m["interchange.a_station"]() })}${item.policeReference ? `. ${item.policeReference}` : ''}. ${m["interchange.out.prepared"]({ date: formatDate(item.preparedAt, 'datetime') })}${item.exportedAt && (delivered || saved) ? `. ${m[delivered ? "interchange.out.sent_on" : "interchange.out.saved_on"]({ date: formatDate(item.exportedAt, 'datetime') })}` : ''}.`}
       trailing={
         <>
-          <Tag tone={item.exportedAt ? 'done' : 'open'}>{item.relayPackageId ? m["interchange.out.sent_postbox"]() : item.exportedAt ? m["interchange.out.saved_to_send"]() : m["interchange.out.not_sent"]()}</Tag>
+          <Tag tone={delivered || saved ? 'done' : 'open'}>{delivered ? m["interchange.out.sent_postbox"]() : saved ? m["interchange.out.saved_to_send"]() : m["interchange.out.not_sent"]()}</Tag>
           <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate()}>
-            {item.relayPackageId ? m["interchange.out.save_copy"]() : item.exportedAt ? m["interchange.out.save_again"]() : m["interchange.out.save"]()}
+            {delivered ? m["interchange.out.save_copy"]() : saved ? m["interchange.out.save_again"]() : m["interchange.out.save"]()}
           </Button>
         </>
       }
