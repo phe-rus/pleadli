@@ -1,9 +1,9 @@
 import * as m from '@/paraglide/messages'
 import { format } from '@/lib/date'
 import { Badge } from '@pleadli/ui/badge'
-import { exportReferral, savePackage } from '@/features/exchange/data'
+import { exportReferral, listIncoming, savePackage } from '@/features/exchange/data'
 import { sendByPostbox } from '@/features/relay/data'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useReferrals } from '@/features/referrals'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Button } from '@pleadli/ui/button'
@@ -35,6 +35,25 @@ const obligationLine = (o: Obligation): string => {
     case 'witnesses': return m['attention.stand.witnesses']({ count: o.count, names, due })
     case 'exhibits': return m['attention.stand.exhibits']({ names })
   }
+}
+
+/** The DPP's own written reasons, read from the notice already stored on this computer. Nothing is invented: no reasons, no block. */
+function DppReasons({ sourceId }: { sourceId: string | null }) {
+  const { data } = useQuery({ queryKey: ['exchange', 'incoming'], queryFn: listIncoming, enabled: !!sourceId })
+  const notice = data?.find((i) => i.id === sourceId)
+  let reasons = ''
+  try {
+    reasons = notice ? String(JSON.parse(notice.payload).reasons ?? '').trim() : ''
+  } catch {
+    reasons = ''
+  }
+  if (!reasons) return null
+  return (
+    <blockquote className="mt-1 border-l-2 pl-3 text-xs">
+      <p className="font-medium">{m['attention.stand.their_reasons']()}</p>
+      <p className="whitespace-pre-line text-muted-foreground">{reasons}</p>
+    </blockquote>
+  )
 }
 
 /** How the file leaves the station: as a sealed file saved to carry by hand, or sent through the postbox. */
@@ -93,6 +112,7 @@ export function CaseStandingCard({ caseId }: { caseId: string }) {
           {s.obligations.map((o, i) => (
             <li key={`${o.kind}-${i}`} className={o.urgent ? 'text-xs font-medium text-destructive' : 'text-xs'}>
               {obligationLine(o)}
+              {o.kind === 'declined' && <DppReasons sourceId={o.sourceId} />}
             </li>
           ))}
         </ul>
