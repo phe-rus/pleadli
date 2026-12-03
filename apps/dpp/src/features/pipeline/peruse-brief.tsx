@@ -39,7 +39,7 @@ export function PeruseBrief({ fileId, rail }: { fileId: string; rail?: boolean }
   const evidence = [...((body.evidential as { finding?: string; note?: string }[] | undefined) ?? [])].map((f) => f.note).filter(Boolean) as string[]
 
   return (
-    <div className={cn('flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border/60', rail ? 'bg-card lg:sticky lg:top-4 lg:self-start' : 'bg-secondary/50')}>
+    <div className={cn('flex flex-col gap-3 rounded-2xl p-4 ring-1 ring-border/60', rail ? 'bg-card @4xl:sticky @4xl:top-4 @4xl:self-start' : 'bg-secondary/50')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <HugeiconsIcon icon={SparklesIcon} className="size-4 text-primary" />

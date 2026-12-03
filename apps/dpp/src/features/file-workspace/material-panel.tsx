@@ -107,8 +107,8 @@ export function MaterialPanel({ fileId, aside }: { fileId: string; aside?: React
           {aside}
         </div>
       ) : (
-        <div className={cn('grid grid-cols-1 gap-6', aside ? 'lg:grid-cols-[14rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[14rem_1fr]')}>
-          <nav aria-label={m["paper.binder.papers"]()} className="flex flex-col gap-3 lg:sticky lg:top-4 lg:self-start">
+        <div className="@container"><div className={cn('grid grid-cols-1 gap-6', aside ? '@4xl:grid-cols-[14rem_minmax(0,1fr)_19rem]' : '@2xl:grid-cols-[14rem_1fr]')}>
+          <nav aria-label={m["paper.binder.papers"]()} className="flex flex-col gap-3 @4xl:sticky @4xl:top-4 @4xl:self-start">
             <h3 className="px-2 text-xs font-semibold tracking-wide text-muted-foreground">{m["peruse.from_police"]({ count: scans.length + charges.length + statements.length + evidence.length })}</h3>
             <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={m["peruse.find_in_file"]()} aria-label={m["peruse.find_in_file"]()} className="h-8 rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
             {scans.length > 0 && (
@@ -174,7 +174,7 @@ export function MaterialPanel({ fileId, aside }: { fileId: string; aside?: React
             {item && <PaperTabs attachType={entityTypes.evidenceItem} commentType="evidence_item" id={item.id} paper={(extraTabs) => <EvidencePaper file={file} item={item} extraTabs={extraTabs} />} />}
           </div>
           {aside}
-        </div>
+        </div></div>
       )}
     </div>
   )
