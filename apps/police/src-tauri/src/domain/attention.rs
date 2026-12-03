@@ -187,6 +187,15 @@ fn stage_of(status: &str) -> (&'static str, &'static str, Option<&'static str>) 
     }
 }
 
+/// The DPP referrals, oldest first. The date shown on a case is when the file actually left the station: the newest
+/// package of that referral that was handed over (saved to carry, or queued for the postbox). A referral record's own
+/// date is only when someone wrote it up, and a case written up on one day is often sent on another. Where nothing has
+/// left yet, the recorded date is all there is, so it stands.
+const REFERRAL_ROWS_SQL: &str = "SELECT r.case_id, r.status, \
+    COALESCE((SELECT MAX(o.exported_at) FROM exchange_outgoing o WHERE o.referral_id = r.id AND o.kind = 'referral'), r.referred_at), \
+    r.destination_name, r.officer_name \
+    FROM referrals r WHERE r.destination_type = 'dpp' ORDER BY r.referred_at ASC, r.created_at ASC";
+
 struct Latest {
     status: String,
     referred_at: i64,
@@ -253,7 +262,7 @@ pub async fn compute(pool: &SqlitePool, hidden: &[String]) -> Result<Attention, 
 
     // The latest referral to the DPP, per case.
     let referral_rows: Vec<ReferralRow> = sqlx::query_as(
-        "SELECT case_id, status, referred_at, destination_name, officer_name FROM referrals WHERE destination_type = 'dpp' ORDER BY referred_at ASC, created_at ASC",
+        REFERRAL_ROWS_SQL,
     )
     .fetch_all(pool)
     .await?;
@@ -505,6 +514,30 @@ mod tests {
             (24 * HOUR_MS, "arrest"),
             "no window is claimed where the rules give none"
         );
+    }
+
+    #[tokio::test]
+    async fn a_case_shows_the_day_the_file_left_not_the_day_the_referral_was_written_up() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        for ddl in [
+            "CREATE TABLE referrals (id TEXT PRIMARY KEY, case_id TEXT NOT NULL, destination_type TEXT NOT NULL, destination_name TEXT, referred_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', officer_name TEXT, created_at INTEGER NOT NULL DEFAULT 0)",
+            "CREATE TABLE exchange_outgoing (id TEXT PRIMARY KEY, kind TEXT NOT NULL, referral_id TEXT, exported_at INTEGER)",
+            "INSERT INTO referrals (id, case_id, destination_type, referred_at) VALUES ('sent-late', 'c1', 'dpp', 100), ('never-sent', 'c2', 'dpp', 200), ('failed-then-sent', 'c3', 'dpp', 300)",
+            // Saved to carry on day 150, then sent through the postbox on day 400.
+            "INSERT INTO exchange_outgoing VALUES ('p1', 'referral', 'sent-late', 150), ('p2', 'referral', 'sent-late', 400)",
+            // A send that failed has its time cleared again, so it never counts.
+            "INSERT INTO exchange_outgoing VALUES ('p3', 'referral', 'failed-then-sent', NULL), ('p4', 'referral', 'failed-then-sent', 500)",
+            // Another kind of package for the same referral is not the referral leaving.
+            "INSERT INTO exchange_outgoing VALUES ('p5', 'service_report', 'never-sent', 999)",
+        ] {
+            sqlx::query(ddl).execute(&pool).await.unwrap();
+        }
+        let rows: Vec<ReferralRow> = sqlx::query_as(REFERRAL_ROWS_SQL).fetch_all(&pool).await.unwrap();
+        pool.close().await;
+        let date_of = |case: &str| rows.iter().find(|r| r.0 == case).unwrap().2;
+        assert_eq!(date_of("c1"), 400, "the newest hand-over, not the first");
+        assert_eq!(date_of("c2"), 200, "nothing left yet: the recorded date stands");
+        assert_eq!(date_of("c3"), 500, "a cleared failed send is ignored");
     }
 
     #[test]
