@@ -1,6 +1,6 @@
 # Assist keys: office key, own key, office server (spec, 2026-12-03)
 
-Status: **proposal, nothing built.** Needs the owner's answers in section 5 before code.
+Status: **built 2026-12-03 with the proposed defaults** (own keys off by default; own key first; administrator sees holder names; stored in the office database; office server not shown as a third source yet). Seen in the DPP window: administrator switch, officer's "My own key" card, key saved and shown as "...4321", holder named for the administrator; the key is not in any read or the log. Not yet run: a live Gemini or OpenRouter call using an own key (this install is set to OpenRouter), and the 6 tests listed in section 4 are in `domain/assist.rs` (5 pass; the "acknowledgement still required" case relies on the existing check)
 
 ## 1. Today
 

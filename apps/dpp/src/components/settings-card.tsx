@@ -55,7 +55,7 @@ export function SettingsCard({
             // Every direct child is a row: the same inset, a hairline between.
             'divide-y divide-border/60 [&>*]:px-4 [&>*]:py-3',
             // A shared form field inside a group reads as a row too: name left, control right.
-            'sm:[&>[data-slot=field]]:grid sm:[&>[data-slot=field]]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:[&>[data-slot=field]]:items-center sm:[&>[data-slot=field]]:gap-x-6',
+            'sm:[&>[data-slot=field]]:grid sm:[&>[data-slot=field]]:grid-cols-[minmax(0,1fr)_minmax(0,min(20rem,45%))] sm:[&>[data-slot=field]]:items-center sm:[&>[data-slot=field]]:gap-x-6',
             danger ? 'ring-destructive/40' : 'ring-border/70',
           )}
         >
@@ -74,7 +74,7 @@ export function SettingsCard({
 export function SettingsRow({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode | ((id: string) => ReactNode) }) {
   const id = useId()
   return (
-    <div className="grid grid-cols-1 items-center gap-x-6 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+    <div className="grid grid-cols-1 items-center gap-x-6 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,min(20rem,45%))]">
       <div className="flex min-w-0 flex-col">
         <label htmlFor={id}>{label}</label>
         {hint && <p className="text-[0.8125rem] text-muted-foreground">{hint}</p>}

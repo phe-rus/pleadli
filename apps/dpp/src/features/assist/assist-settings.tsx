@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { addLaw, deleteLaw, listLaws, syncLaws, type Provider } from './data'
 import { isLocal, LOCAL_BASE_URL, LocalModel } from './local-model'
-import { useAssistSettings, useSaveAssistSettings } from './queries'
+import { useAssistSettings, useMyKey, useSaveAssistSettings, useSaveMyKey } from './queries'
 
 const providers: { id: Provider; label: () => string; about: () => string; keyUrl?: string }[] = [
   { id: 'gemini', label: () => 'Google Gemini', about: m["assist.provider.gemini"], keyUrl: 'aistudio.google.com/apikey' },
@@ -171,6 +171,19 @@ export function AssistPane() {
             )}
           </SettingsRow>
           {!local && (
+            <SettingsRow
+              label={m["assist.settings.own_keys"]()}
+              hint={s.ownKeyHolders.length > 0 ? m["assist.settings.own_keys_holders"]({ names: s.ownKeyHolders.join(", ") }) : m["assist.settings.own_keys_hint"]()}
+            >
+              <Switch
+                checked={s.allowOwnKeys}
+                disabled={!isAdmin || save.isPending}
+                aria-label={m["assist.settings.own_keys"]()}
+                onCheckedChange={(checked) => apply({ mode: 'institution_key', allowOwnKeys: checked }, m["settings.saved"]())}
+              />
+            </SettingsRow>
+          )}
+          {!local && (
             <SettingsRow label={m["assist.settings.hide_names"]()} hint={m["assist.settings.hide_names_hint"]()}>
               <Switch
                 checked={s.hideNames}
@@ -182,6 +195,8 @@ export function AssistPane() {
           )}
         </SettingsCard>
       )}
+
+      {on && s.allowOwnKeys && !local && <MyKeyCard providerName={serviceName} />}
 
       {on && <LawsCard canEdit={isAdmin} tokenSet={s.lawsTokenSet} onToken={(token) => apply({ mode: 'institution_key', lawsToken: token }, m["settings.saved"]())} />}
     </>
@@ -282,6 +297,45 @@ function LawsCard({ canEdit, tokenSet, onToken }: { canEdit: boolean; tokenSet: 
             {m["laws.add_by_hand"]()}
           </Button>
         ))}
+    </SettingsCard>
+  )
+}
+
+/** An officer's own provider key, kept for them alone. Shown only while the office allows own keys. The key is
+ * never shown again once saved; only its last four characters, and which key their next request will use. */
+function MyKeyCard({ providerName }: { providerName: string }) {
+  const { data: mine } = useMyKey()
+  const save = useSaveMyKey()
+  const [key, setKey] = useState('')
+  if (!mine?.allowed) return null
+  const done = (message: string) => ({ onSuccess: () => t.success(message), onError: (e: Error) => t.error(m["settings.save_failed"](), { description: e.message }) })
+  return (
+    <SettingsCard hint={m["assist.settings.my_key_hint"]({ name: providerName })}>
+      <SettingsRow
+        label={m["assist.settings.my_key"]()}
+        hint={mine.using === 'own' ? m["assist.settings.using_own"]() : m["assist.settings.using_office"]()}
+      >
+        {mine.set ? (
+          <div className="flex items-center gap-2">
+            <Tag tone="done">{m["assist.settings.key_set"]({ hint: mine.hint ?? '' })}</Tag>
+            <Button size="sm" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null, done(m["assist.settings.my_key_removed"]()))}>
+              {m["assist.settings.my_key_remove"]()}
+            </Button>
+          </div>
+        ) : (
+          <form
+            className="flex w-full items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate(key.trim(), done(m["settings.saved"]()))
+              setKey('')
+            }}
+          >
+            <Input className="min-w-40 flex-1" type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={m["assist.settings.my_key_placeholder"]()} aria-label={m["assist.settings.my_key"]()} />
+            <Button size="sm" type="submit" disabled={!key.trim() || save.isPending}>{m["assist.settings.my_key_save"]()}</Button>
+          </form>
+        )}
+      </SettingsRow>
     </SettingsCard>
   )
 }

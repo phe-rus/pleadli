@@ -13,6 +13,8 @@ export const assistSettingsSchema = z.object({
   keyHint: z.string().nullable(),
   lawsTokenSet: z.boolean(),
   hideNames: z.boolean(),
+  allowOwnKeys: z.boolean(),
+  ownKeyHolders: z.array(z.string()),
   acknowledgedBy: z.string().nullable(),
   acknowledgedAt: z.number().nullable(),
   ready: z.boolean(),
@@ -96,6 +98,7 @@ export type AssistSettingsChange = {
   apiKey?: string
   lawsToken?: string
   hideNames?: boolean
+  allowOwnKeys?: boolean
   acknowledge?: boolean
 }
 export const saveAssistSettings = async (change: AssistSettingsChange) => assistSettingsSchema.parse(await api('PUT', '/api/assist/settings', { body: change }))
@@ -103,3 +106,16 @@ export const getLatestBrief = async (fileId: string) => briefSchema.nullable().p
 export const requestBrief = async (fileId: string, context: CountryContext) => briefSchema.parse(await api('POST', '/api/assist/brief', { body: { fileId, context, model: assistModel() || undefined } }))
 export const arrangeScans = async (fileId: string, attachmentIds: string[], context: CountryContext) =>
   arrangedSchema.parse(await api('POST', '/api/assist/arrange', { body: { fileId, attachmentIds, context, model: assistModel() || undefined } }))
+
+/** What one officer sees about their own key. The key never comes back, only whether it is set and its last four characters. */
+export const myKeySchema = z.object({
+  allowed: z.boolean(),
+  provider: z.string(),
+  set: z.boolean(),
+  hint: z.string().nullable(),
+  using: z.enum(['own', 'office', 'none']),
+})
+export type MyKey = z.infer<typeof myKeySchema>
+export const getMyKey = async () => myKeySchema.parse(await api('GET', '/api/assist/my-key'))
+export const setMyKey = async (key: string) => myKeySchema.parse(await api('PUT', '/api/assist/my-key', { body: { key } }))
+export const removeMyKey = async () => myKeySchema.parse(await api('DELETE', '/api/assist/my-key'))

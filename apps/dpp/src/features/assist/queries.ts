@@ -1,9 +1,16 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { assistContext } from './context'
-import { arrangeScans, getAssistSettings, getLatestBrief, requestBrief, saveAssistSettings, type AssistSettingsChange } from './data'
+import { arrangeScans, getAssistSettings, getLatestBrief, getMyKey, removeMyKey, requestBrief, saveAssistSettings, setMyKey, type AssistSettingsChange } from './data'
 
 export const assistSettingsOptions = () => queryOptions({ queryKey: ['assist', 'settings'] as const, queryFn: getAssistSettings })
 export const useAssistSettings = () => useQuery(assistSettingsOptions())
+
+export const myKeyOptions = () => queryOptions({ queryKey: ['assist', 'my-key'] as const, queryFn: getMyKey })
+export const useMyKey = () => useQuery(myKeyOptions())
+export function useSaveMyKey() {
+  const queryClient = useQueryClient()
+  return useMutation({ mutationFn: (key: string | null) => (key === null ? removeMyKey() : setMyKey(key)), onSuccess: (k) => queryClient.setQueryData(['assist', 'my-key'], k) })
+}
 
 export const briefOptions = (fileId: string) => queryOptions({ queryKey: ['assist', 'brief', fileId] as const, queryFn: () => getLatestBrief(fileId) })
 export const useBrief = (fileId: string) => useQuery(briefOptions(fileId))
