@@ -56,6 +56,22 @@ function DppReasons({ sourceId }: { sourceId: string | null }) {
   )
 }
 
+/** The number of the charge sheet the DPP issued, read from the decision notice already stored here. No sheet in the notice, no line. */
+function IssuedChargeSheet({ reference }: { reference: string }) {
+  const { data } = useQuery({ queryKey: ['exchange', 'incoming'], queryFn: listIncoming })
+  let numbers: string[] = []
+  try {
+    // A notice names the case by its police reference; it is not linked by id.
+    const notices = (data ?? []).filter((i) => i.kind === 'decision_notice').sort((a, b) => b.receivedAt - a.receivedAt).map((i) => JSON.parse(i.payload))
+    const docs = notices.find((p) => p.policeReference === reference && (p.documents ?? []).some((d: { kind?: string }) => d.kind === 'charge_sheet'))?.documents ?? []
+    numbers = docs.filter((d: { kind?: string; reference?: string | null }) => d.kind === 'charge_sheet' && d.reference).map((d: { reference: string }) => d.reference)
+  } catch {
+    numbers = []
+  }
+  if (numbers.length === 0) return null
+  return <p className="text-xs font-medium">{m['attention.stand.charge_sheet_no']({ numbers: numbers.join(', ') })}</p>
+}
+
 /** How the file leaves the station: as a sealed file saved to carry by hand, or sent through the postbox. */
 function SendFile({ caseId }: { caseId: string }) {
   const { data: referrals } = useReferrals('')
@@ -108,6 +124,7 @@ export function CaseStandingCard({ caseId }: { caseId: string }) {
       )}
       {s.stage === 'with_dpp' && s.withDpp !== 'accepted' && <SendFile caseId={caseId} />}
       {s.stage === 'sanctioned' && <p className="text-xs">{m['attention.stand.next_sanctioned']()}</p>}
+      {s.stage === 'sanctioned' && <IssuedChargeSheet reference={s.reference} />}
       {s.obligations.length > 0 && (
         <ul className="flex flex-col gap-1">
           {s.obligations.map((o, i) => (
