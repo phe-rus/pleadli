@@ -13,7 +13,8 @@ import { Textarea } from '@pleadli/ui/textarea'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from '@/lib/date'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { courtProductionsForPrisonerOptions } from '@/features/court-productions/queries'
 import { AuthorityPanel } from './authority-panel'
 import { useAuthoriseDischarge, useDischargeCheck, dischargeCheckOptions } from './queries'
 import { releaseTypeLabel, releaseTypes, type GateCheck } from './schema'
@@ -61,6 +62,23 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
   const [badgeNumber, setBadgeNumber] = useState('')
   const [password, setPassword] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
+
+  // Bail granted at the latest hearing already says what the discharge is: start the form from it. Only an untouched
+  // form is filled, and every field stays editable.
+  const productions = useQuery(courtProductionsForPrisonerOptions(prisonerId))
+  const bailHearing = useMemo(
+    () => [...(productions.data ?? [])].filter((p) => p.outcome === 'bail_granted').sort((a, b) => b.productionDate - a.productionDate)[0],
+    [productions.data],
+  )
+  const [prefilledFrom, setPrefilledFrom] = useState<number | null>(null)
+  useEffect(() => {
+    if (!bailHearing || prefilledFrom !== null || releaseType !== '' || basis !== '' || orderedBy !== '') return
+    const date = format(bailHearing.productionDate, 'PP')
+    setReleaseType('bail')
+    setBasis(bailHearing.courtReference?.trim() ? m.releases_prefill_basis_ref({ date, reference: bailHearing.courtReference.trim() }) : m.releases_prefill_basis({ date }))
+    setOrderedBy(bailHearing.courtReference?.trim() ?? '')
+    setPrefilledFrom(bailHearing.productionDate)
+  }, [bailHearing, prefilledFrom, releaseType, basis, orderedBy])
 
   const assessment = assessmentQuery.data
   const blockingUnmet = useMemo(() => (assessment?.gates ?? []).filter((g) => g.blocking && !g.met), [assessment])
@@ -176,6 +194,7 @@ export function DischargeProcedure({ prisonerId }: { prisonerId: string }) {
       {activeId === 'authority' && (
         <div className="flex flex-col gap-4">
           <h2 className="text-base font-medium">{m.releases_authority_for_the_discharge()}</h2>
+          {prefilledFrom !== null && <p className="text-sm text-muted-foreground">{m.releases_prefilled_from_bail({ date: format(prefilledFrom, 'PP') })}</p>}
           <Field>
             <FieldLabel>{m.releases_release_type()}</FieldLabel>
             <Select items={releaseTypes.filter((r) => r.value !== 'erroneous_release_correction')} value={releaseType} onValueChange={(value) => setReleaseType(value ?? releaseType)}>

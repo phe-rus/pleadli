@@ -9,6 +9,8 @@ import { PropertyTab } from './profile/property-tab'
 import { DropdownMenuItem } from '@pleadli/ui/dropdown-menu'
 import { RecordTabsView } from '@pleadli/shell'
 import { useState } from 'react'
+import { format } from '@/lib/date'
+import { useGateDischarges } from '@/features/gate/queries'
 import { m } from '@/paraglide/messages'
 
 export const prisonerTabIds = ['overview', 'papers', 'people', 'history', 'legal', 'care', 'property'] as const
@@ -19,6 +21,18 @@ export type PrisonerTab = (typeof prisonerTabIds)[number]
  * identity and where they are in the legal machine up front, then the depth
  * (legal, care, property, history) as tabs below the spine.
  */
+/** A discharge that is authorised but not yet carried out at the gate, said on the person's own file. */
+function DischargeWaiting({ prisonerId }: { prisonerId: string }) {
+  const { data } = useGateDischarges()
+  const order = (data ?? []).find((d) => d.prisonerId === prisonerId)
+  if (!order) return null
+  return (
+    <p role="status" className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+      {m.releases_discharge_waiting_at_gate({ name: order.authorisedBy, date: format(order.authorisedAt, 'PPp') })}
+    </p>
+  )
+}
+
 export function PrisonerFilePage({ prisonerId, tab, onTabChange }: { prisonerId: string; tab?: PrisonerTab; onTabChange: (tab: PrisonerTab) => void }) {
   const { data: prisoner } = usePrisoner(prisonerId)
   const [editOpen, setEditOpen] = useState(false)
@@ -52,6 +66,7 @@ export function PrisonerFilePage({ prisonerId, tab, onTabChange }: { prisonerId:
           >
             <EditPrisonerForm prisoner={prisoner} onSuccess={() => setEditOpen(false)} onDirtyChange={setEditDirty} />
           </Createpanel>
+          <DischargeWaiting prisonerId={prisonerId} />
           <div className="border-t border-border/60 pt-4">
             <RecordTabsView
               labels={{
