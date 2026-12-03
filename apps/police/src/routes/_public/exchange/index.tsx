@@ -24,7 +24,9 @@ const message = (e: unknown) => {
 
 function RouteComponent() {
   const [identity, setIdentity] = useState<StationIdentity | null | undefined>(undefined)
-  const [connections, setConnections] = useState<Connection[]>([])
+  // null until the list has really been read: an empty list means no connection, not-yet-read means say nothing.
+  const [loaded, setLoaded] = useState<Connection[] | null>(null)
+  const connections = loaded ?? []
   const [incoming, setIncoming] = useState<Incoming[]>([])
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
   const [relay, setRelay] = useState<RelayStatus | null>(null)
@@ -34,8 +36,9 @@ function RouteComponent() {
     const id = await getIdentity()
     setIdentity(id)
     if (id) {
-      setConnections(await listConnections())
-      setIncoming(await listIncoming())
+      const [list, mail] = await Promise.all([listConnections(), listIncoming()])
+      setIncoming(mail)
+      setLoaded(list)
       setRelay(await getRelay().catch(() => null))
     }
   }, [])
@@ -103,10 +106,10 @@ function RouteComponent() {
           <>
             <SettingsCard
               title={m['exchange.plain.office_title']()}
-              description={trusted.length > 0 ? m['exchange.plain.connected_hint']() : waiting.length > 0 ? m['exchange.plain.give_reply']() : ended ? m['exchange.send_ended']({ office: ended.officeName }) : m['exchange.plain.not_connected']()}
+              description={loaded === null ? undefined : trusted.length > 0 ? m['exchange.plain.connected_hint']() : waiting.length > 0 ? m['exchange.plain.give_reply']() : ended ? m['exchange.send_ended']({ office: ended.officeName }) : m['exchange.plain.not_connected']()}
               action={
                 <>
-                  {trusted.length === 0 && <Button onClick={openInvitation}>{m['exchange.plain.open_invitation']()}</Button>}
+                  {loaded !== null && trusted.length === 0 && <Button onClick={openInvitation}>{m['exchange.plain.open_invitation']()}</Button>}
                   <Button
                     variant="secondary"
                     onClick={() =>
@@ -175,6 +178,8 @@ function RouteComponent() {
                 ))}
               </SettingsCard>
             )}
+
+            {trusted.length > 0 && relay && !relay.ready && relay.whyNot && <p className="text-destructive">{relay.whyNot}</p>}
 
             <MinutesCard minutes={incoming.filter((i) => i.kind === 'hearing_minute')} canPostbox={!!relay?.ready} run={run} />
 
