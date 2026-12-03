@@ -777,6 +777,7 @@
       "name_differs_body": "The referral names the station “{named}”, but the connection was confirmed as “{confirmed}”.",
       "nin": "NIN {nin}",
       "juvenile": "Juvenile",
+      "juvenile_body": "An accused on this file is under 18. Check which time limits and court apply, and who must be told, such as a parent or guardian and the Probation and Social Welfare Officer.",
       "no_files": "No files came with this referral.",
       "not_trusted": "Not trusted",
       "not_trusted_body": "This station's connection is no longer trusted, so this cannot be accepted.",

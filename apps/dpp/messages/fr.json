@@ -777,6 +777,7 @@
       "name_differs_body": "La transmission nomme le poste « {named} », mais la connexion a été confirmée sous le nom « {confirmed} ».",
       "nin": "NIN {nin}",
       "juvenile": "Mineur",
+      "juvenile_body": "Un accusé de ce dossier a moins de 18 ans. Vérifiez les délais et la juridiction applicables, et qui doit être informé, par exemple un parent ou tuteur et l'agent de probation et d'aide sociale.",
       "no_files": "Aucun fichier n'accompagnait cette transmission.",
       "not_trusted": "Non fiable",
       "not_trusted_body": "La connexion avec ce poste n'est plus approuvée ; cet envoi ne peut donc pas être accepté.",

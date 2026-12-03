@@ -777,6 +777,7 @@
       "name_differs_body": "Rufaa inakitaja kituo kama “{named}”, lakini muunganisho ulithibitishwa kama “{confirmed}”.",
       "nin": "NIN {nin}",
       "juvenile": "Mtoto",
+      "juvenile_body": "Mshtakiwa mmoja kwenye jalada hili ana umri chini ya miaka 18. Angalia mipaka ya muda na mahakama inayohusika, na nani anapaswa kuarifiwa, kama mzazi au mlezi na Afisa wa Majaribio na Ustawi wa Jamii.",
       "no_files": "Hakuna faili zilizokuja na rufaa hii.",
       "not_trusted": "Haiaminiki",
       "not_trusted_body": "Muunganisho wa kituo hiki hauaminiki tena, kwa hiyo hii haiwezi kukubaliwa.",

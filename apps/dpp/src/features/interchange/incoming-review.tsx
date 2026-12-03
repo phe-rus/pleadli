@@ -185,6 +185,7 @@ export function IncomingReview({ id }: { id: string }) {
         </details>
         {p.nameDiffers && <p className="m-0 flex items-center gap-2"><Tag tone="urgent">{m["interchange.review.name_differs"]()}</Tag> {m["interchange.review.name_differs_body"]({ named: payload.stationName, confirmed: p.stationName ?? "" })}</p>}
         {p.missingBefore > 0 && <p className="m-0 flex items-center gap-2"><Tag tone="open">{m["interchange.review.gap"]()}</Tag> {p.missingBefore === 1 ? m["interchange.review.gap_one"]() : m["interchange.review.gap_many"]({ count: p.missingBefore })}</p>}
+        {payload.people.some((x) => x.role === 'accused' && isUnder18(x.dateOfBirth)) && <p className="m-0 flex items-center gap-2"><Tag tone="open">{m["interchange.review.juvenile"]()}</Tag> {m["interchange.review.juvenile_body"]()}</p>}
         {p.connectionState !== 'trusted' && <p className="m-0 flex items-center gap-2"><Tag tone="urgent">{m["interchange.review.not_trusted"]()}</Tag> {m["interchange.review.not_trusted_body"]()}</p>}
       </section>
 
