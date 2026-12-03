@@ -3,7 +3,7 @@ import { PreAuthLayout, ScreenHeader, screenTransition } from '@/components/pre-
 import { useBootstrapFirstAccount, useSessionToken, useSystemState } from './queries'
 import { getDeskOfficers, NO_AUTO_SIGN_IN, setDevRole, setFirstPassword, signIn } from './data'
 import { useQuery } from '@tanstack/react-query'
-import { officerRoleLabel } from '@/features/officers/schema'
+import { officerInitials, officerRoleLabel } from '@/features/officers/schema'
 import { onSessionChange, ApiError } from '@/lib/api'
 import { ArrowLeft01Icon, LockKeyholeIcon, UserAdd01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -76,13 +76,7 @@ function rememberOfficer(officer: Recent) {
   }
 }
 
-const initials = (r: Recent) =>
-  (r.name ?? r.badge)
-    .split(/\s+/)
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase()
+const initials = (r: Recent) => officerInitials(r.name ?? r.badge)
 
 function BootstrapScreen({ headOffice }: { headOffice: boolean }) {
   const bootstrap = useBootstrapFirstAccount()

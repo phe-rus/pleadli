@@ -119,6 +119,11 @@ export function activityLabel(action: string) {
 }
 
 export function officerInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
+  // A bracketed note such as "(Records)" is not part of the name.
+  const parts = name
+    .replace(/\([^)]*\)/g, ' ')
+    .split(/\s+/)
+    .map((p) => p.replace(/^[^\p{L}]+/u, ''))
+    .filter(Boolean)
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?'
 }
