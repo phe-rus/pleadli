@@ -18,6 +18,10 @@ function RouteComponent() {
     security: m['polish.guide_security'](),
     documents: m['polish.guide_documents'](),
     ai: m['polish.guide_ai'](),
+    police: m['docs.guide.police.lead'](),
+    dpp: m['docs.guide.dpp.lead'](),
+    prisons: m['docs.guide.prisons.lead'](),
+    postbox: m['docs.postbox.lead'](),
   }
   return <div className="flex flex-col gap-8">
     <div className="flex flex-col gap-4"><h1 className="text-3xl! font-semibold tracking-tight md:text-4xl!">{m['polish.guide_title']()}</h1><p className="max-w-xl text-base! leading-relaxed text-muted-foreground">{m['polish.guide_lead']()}</p></div>

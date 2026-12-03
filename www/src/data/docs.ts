@@ -15,6 +15,9 @@ export const docsNav = [
   { slug: 'security', get title() { return m["docs.nav.security"]() }, to: '/docs/security' },
   { slug: 'documents', get title() { return m["docs.nav.documents"]() }, to: '/docs/documents' },
   { slug: 'ai', get title() { return m["docs.nav.ai"]() }, to: '/docs/ai' },
+  { slug: 'police', get title() { return m["docs.nav.police"]() }, to: '/docs/police' },
+  { slug: 'dpp', get title() { return m["docs.nav.dpp"]() }, to: '/docs/dpp' },
+  { slug: 'prisons', get title() { return m["docs.nav.prisons"]() }, to: '/docs/prisons' },
   { slug: 'postbox', get title() { return m["docs.nav.postbox"]() }, to: '/docs/postbox' },
   { slug: 'procurement', get title() { return m["docs.nav.procurement"]() }, to: '/docs/procurement' },
 ] as const
