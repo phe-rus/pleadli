@@ -94,7 +94,8 @@ function groupByKind(obligations: readonly Obligation[], now: number): Obligatio
 /** An obligation needs action now when it is an exception the node has
  * flagged, or is overdue, due today, or has no date. One due on a later day is
  * listed as coming up instead. */
-const needsAction = (o: Obligation, now: number) => o.group === 'exception' || bucketOf(o, now) !== 'soon'
+/** A watch item (an appeal pending) is known and followed, never something to act on today. */
+const needsAction = (o: Obligation, now: number) => o.group === 'exception' || (o.group !== 'watch' && bucketOf(o, now) !== 'soon')
 
 /** The node's obligations as attention: what needs action now, and what is
  * coming up, each grouped by kind. */

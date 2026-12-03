@@ -5,7 +5,7 @@ import { m } from '@/paraglide/messages'
 export const obligationSchema = z.object({
   key: z.string(),
   kind: z.string(),
-  group: z.enum(['due', 'exception']),
+  group: z.enum(['due', 'exception', 'watch']),
   prisonerId: z.string().nullable(),
   prisonerName: z.string().nullable(),
   title: z.string(),
