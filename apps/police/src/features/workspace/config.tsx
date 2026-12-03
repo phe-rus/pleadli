@@ -114,7 +114,7 @@ const useCounts = () => {
   const items = navFor(useInstallation().data?.mode)
   if (!counts) return { '/postbox': { value: unread } }
   const out: Record<string, { value: number; urgent?: boolean }> = {
-    cases: { value: counts.investigating + counts.withDpp },
+    cases: { value: counts.investigating },
     '/postbox': { value: unread },
   }
   for (const item of items) {
