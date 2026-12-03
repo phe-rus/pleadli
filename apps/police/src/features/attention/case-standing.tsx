@@ -107,6 +107,7 @@ export function CaseStandingCard({ caseId }: { caseId: string }) {
         </p>
       )}
       {s.stage === 'with_dpp' && s.withDpp !== 'accepted' && <SendFile caseId={caseId} />}
+      {s.stage === 'sanctioned' && <p className="text-xs">{m['attention.stand.next_sanctioned']()}</p>}
       {s.obligations.length > 0 && (
         <ul className="flex flex-col gap-1">
           {s.obligations.map((o, i) => (

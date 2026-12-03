@@ -791,6 +791,7 @@
       "directions": "Exécuter les directives du procureur ({count}). {due}",
       "ob_not_accepted": "Lisez le motif donné par le procureur, corrigez le dossier et renvoyez-le, ou clôturez l affaire.",
       "ob_declined": "Lisez les motifs du procureur, puis clôturez l affaire ou rouvrez-la avec de nouvelles preuves.",
+      "next_sanctioned": "Gardez les pièces à conviction et les témoins prêts. L’acte d’accusation et la date d’audience viennent du bureau du DPP.",
       "their_reasons": "Motifs du procureur :",
       "witnesses": "{count} témoins à notifier pour la prochaine audience : {names}. {due}",
       "exhibits": "Le tribunal demande ces pièces : {names}.",

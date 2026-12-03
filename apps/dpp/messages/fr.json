@@ -1235,6 +1235,7 @@
       "finding_failed": "Impossible d'enregistrer le constat",
       "finding_on": "Constat sur : {criterion}",
       "findings_support": "Ce que les constats permettent : {decisions}.",
+      "findings_none_yet": "Enregistrez les constatations pour voir ce qu’elles permettent.",
       "note_on": "Note sur : {criterion}",
       "note_placeholder": "Note sur ce constat (facultatif)",
       "outcome_failed": "Impossible d'enregistrer le résultat",

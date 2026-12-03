@@ -1235,6 +1235,7 @@
       "finding_failed": "Could not record the finding",
       "finding_on": "Finding on {criterion}",
       "findings_support": "What the findings support: {decisions}.",
+      "findings_none_yet": "Record the findings to see what they support.",
       "note_on": "Note on {criterion}",
       "note_placeholder": "Note on this finding (optional)",
       "outcome_failed": "Could not record the outcome",

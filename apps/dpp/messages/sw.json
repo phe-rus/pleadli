@@ -1235,6 +1235,7 @@
       "finding_failed": "Imeshindwa kurekodi tokeo",
       "finding_on": "Tokeo kuhusu {criterion}",
       "findings_support": "Matokeo yanaunga mkono: {decisions}.",
+      "findings_none_yet": "Andika matokeo ya ukaguzi ili kuona yanaruhusu nini.",
       "note_on": "Dokezo kuhusu {criterion}",
       "note_placeholder": "Dokezo kuhusu tokeo hili (si lazima)",
       "outcome_failed": "Imeshindwa kurekodi matokeo",

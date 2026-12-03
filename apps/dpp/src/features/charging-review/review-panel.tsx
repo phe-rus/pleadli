@@ -139,7 +139,7 @@ function OpenReview({ fileId, review }: { fileId: string; review: ChargingReview
           <p>{review.startedBy ? m["review.panel.started_by"]({ date: formatDate(review.startedAt, 'datetime'), name: review.startedBy }) : m["review.panel.started"]({ date: formatDate(review.startedAt, 'datetime') })}</p>
           {review.reopenReason && <p>{m["review.panel.reopened_because"]({ reason: review.reopenReason })}</p>}
           <p>
-            {m["review.panel.findings_support"]({ decisions: permitted.map((p) => decisionTypeLabel(p)).join(', ') })}
+            {review.evidentialOutcome || review.publicInterestOutcome || review.thresholdOutcome ? m["review.panel.findings_support"]({ decisions: permitted.map((p) => decisionTypeLabel(p)).join(', ') }) : m["review.panel.findings_none_yet"]()}
           </p>
         </div>
         <PanelButton label={m["review.panel.record_decision"]()} title={m["review.panel.record_decision"]()} description={m["review.panel.record_decision_description"]()} variant="default">

@@ -791,6 +791,7 @@
       "directions": "Carry out the DPP directions ({count}). {due}",
       "ob_not_accepted": "Read the reason the DPP gave, correct the file and send it again, or close the case.",
       "ob_declined": "Read the reasons the DPP gave, then close the case or reopen it with new evidence.",
+      "next_sanctioned": "Keep the exhibits and witnesses ready. The charge sheet and the court date come from the DPP office.",
       "their_reasons": "The DPP gave these reasons:",
       "witnesses": "{count} witnesses to serve for the next hearing: {names}. {due}",
       "exhibits": "The court asked for these exhibits: {names}.",

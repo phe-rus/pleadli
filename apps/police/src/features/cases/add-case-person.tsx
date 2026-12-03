@@ -14,11 +14,11 @@ import { caseRoles, type Case, type CasePerson } from './schema'
  * (and, for a restricted case, who may open it) are carried across. */
 export function AddCasePerson({ kase, people }: { kase: Case; people: CasePerson[] }) {
   const [personId, setPersonId] = useState<string | null>(null)
-  const [role, setRole] = useState<string>('witness')
+  const [role, setRole] = useState<string>('')
   const updateCase = useUpdateCase()
   const { data: access } = useCaseAccess(kase.id, kase.restricted)
   const already = new Set(people.map((p) => `${p.personId}:${p.role}`))
-  const ready = !!personId && !already.has(`${personId}:${role}`) && (!kase.restricted || access !== undefined)
+  const ready = !!personId && !!role && !already.has(`${personId}:${role}`) && (!kase.restricted || access !== undefined)
 
   async function add() {
     if (!personId || !ready) return
@@ -37,6 +37,7 @@ export function AddCasePerson({ kase, people }: { kase: Case; people: CasePerson
       })
       t.success(m['cases.person_added']())
       setPersonId(null)
+      setRole('')
     } catch {
       t.error(m['cases.update_failed'](), { description: m['common.try_again']() })
     }

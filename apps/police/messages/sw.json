@@ -791,6 +791,7 @@
       "directions": "Tekeleza maelekezo ya DPP ({count}). {due}",
       "ob_not_accepted": "Soma sababu aliyotoa DPP, sahihisha jalada na ulitume tena, au funga kesi.",
       "ob_declined": "Soma sababu za DPP, kisha funga kesi au ifungue upya na ushahidi mpya.",
+      "next_sanctioned": "Weka vielelezo na mashahidi tayari. Hati ya mashtaka na tarehe ya mahakama vinatoka ofisi ya DPP.",
       "their_reasons": "Sababu alizotoa DPP:",
       "witnesses": "Mashahidi {count} wa kupelekewa wito kwa kusikilizwa kunakofuata: {names}. {due}",
       "exhibits": "Mahakama imeomba vielelezo hivi: {names}.",
