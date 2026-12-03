@@ -932,6 +932,15 @@ pub struct Arranged {
     pub items: Vec<file_items::FileItem>,
 }
 
+/// Who is asking and which model they chose, for one Assist call.
+pub struct AskedBy<'a> {
+    pub model: Option<&'a str>,
+    /// The name written on what Assist adds.
+    pub actor: Option<&'a str>,
+    /// The signed-in officer, whose own key is used when the office allows it.
+    pub officer: Option<&'a str>,
+}
+
 /// Reads scans already stored on the file (PDFs or photos, in the order
 /// given), splits them into documents, and adds each one to the file's index
 /// as an unconfirmed Assist row pointing at its pages.
@@ -941,10 +950,9 @@ pub async fn arrange(
     file_id: &str,
     attachment_ids: &[String],
     context: &CountryContext,
-    model: Option<&str>,
-    actor: Option<&str>,
-    officer: Option<&str>,
+    asked_by: AskedBy<'_>,
 ) -> Result<Arranged, DomainError> {
+    let AskedBy { model, actor, officer } = asked_by;
     if attachment_ids.is_empty() {
         return invalid("Choose the scans to read.");
     }

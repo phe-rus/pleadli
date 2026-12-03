@@ -1909,9 +1909,11 @@ async fn arrange_scans(
             &r.file_id,
             &r.attachment_ids,
             &r.context,
-            r.model.as_deref(),
-            actor_name(&s).as_deref(),
-            Some(who.id.as_str()),
+            assist::AskedBy {
+                model: r.model.as_deref(),
+                actor: actor_name(&s).as_deref(),
+                officer: Some(who.id.as_str()),
+            },
         )
         .await?,
     ))
