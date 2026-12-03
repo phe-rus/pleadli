@@ -385,10 +385,16 @@ pub async fn assess(
         },
         blocking: false,
         met: !prisoner.documents_pending,
+        // The stored value is a code such as remand_warrant: show it as words, never the code.
         detail: prisoner
             .pending_document_type
-            .clone()
-            .filter(|_| prisoner.documents_pending),
+            .as_deref()
+            .filter(|_| prisoner.documents_pending)
+            .map(|code| {
+                let words = code.replace('_', " ");
+                let mut chars = words.chars();
+                chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+            }),
     });
 
     // More than one active detention authority: releasing under one order does not end custody under another. The actual
