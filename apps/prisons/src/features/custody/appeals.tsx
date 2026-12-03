@@ -44,7 +44,6 @@ export function LodgeAppealForm({ prisonerId, onSuccess }: { prisonerId: string;
   )
   return (
     <form className="panel-body" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined) }}>
-      <p className="text-sm text-muted-foreground">{m.appeal_lodge_hint()}</p>
       <TextField label={m.appeal_court()} value={court} onChange={setCourt} />
       <TextField label={m.appeal_reference()} value={reference} onChange={setReference} />
       <TextField label={m.appeal_lodged_on()} type="date" value={lodged} onChange={setLodged} />
