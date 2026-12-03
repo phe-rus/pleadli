@@ -84,7 +84,10 @@ pub enum PostboxError {
 impl std::fmt::Display for PostboxError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PostboxError::Offline(e) => write!(f, "pleadli.com could not be reached: {e}"),
+            PostboxError::Offline(e) => {
+                log::warn!("postbox: relay not reachable: {e}");
+                write!(f, "The postbox cannot be reached right now")
+            }
             PostboxError::Api { message, error, .. } if !message.is_empty() => write!(f, "{message} ({error})"),
             PostboxError::Api { status, error, .. } => write!(f, "pleadli.com answered {status} {error}"),
             PostboxError::Db(e) => write!(f, "{e}"),

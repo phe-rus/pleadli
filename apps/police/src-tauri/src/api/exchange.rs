@@ -116,8 +116,19 @@ pub async fn import_package(
     Extension(actor): Extension<Actor>,
     Json(input): Json<FileInput>,
 ) -> Result<Json<Imported>, ApiError> {
-    admin(&actor)?;
-    exchange::import_package(&state.pool, &decode(&input.file)?)
+    let bytes = decode(&input.file)?;
+    // A reply to something this station sent (receipt, decision, hearing minute) is opened by whoever is on the
+    // case. Anything that touches the connection itself stays with the administrator.
+    if !exchange::is_reply(&bytes) {
+        if actor.role != "admin" {
+            return Err((
+                StatusCode::FORBIDDEN,
+                "This file was not opened. Only an administrator can open a file that changes the connection with the office."
+                    .to_string(),
+            ));
+        }
+    }
+    exchange::import_package(&state.pool, &bytes)
         .await
         .map(Json)
         .map_err(domain_error)

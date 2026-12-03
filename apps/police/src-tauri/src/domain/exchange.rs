@@ -256,6 +256,15 @@ async fn office_public(
     ))
 }
 
+/// True when the package is an answer to something this station sent: a receipt, a decision notice or a hearing
+/// minute. These change nothing about who the station exchanges with, so any signed-in officer may open them.
+/// Connection packages (confirmations, and so anything else) stay with the administrator.
+pub fn is_reply(bytes: &[u8]) -> bool {
+    envelope::peek(bytes)
+        .map(|p| matches!(p.header.kind.as_str(), KIND_RECEIPT | KIND_DECISION_NOTICE | KIND_HEARING_MINUTE))
+        .unwrap_or(false)
+}
+
 /// A package from the office: its confirmation of the connection, a receipt for
 /// a referral, or a decision notice. Refused unless sealed to this station,
 /// signed by the office pinned from its invitation, and not seen before.
@@ -1046,6 +1055,13 @@ pub async fn export_service_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_readable_reply_skips_the_administrator_rule() {
+        // Bytes that are not a package at all must never count as a reply, so they fall under the admin rule.
+        assert!(!is_reply(b"not a package"));
+        assert!(!is_reply(&[]));
+    }
 
     async fn test_pool() -> SqlitePool {
         let dir =

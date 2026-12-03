@@ -98,7 +98,9 @@ function RouteComponent() {
       <StationTabs active="exchange" />
 
       <div className="flex w-full max-w-3xl flex-col gap-6">
-        {notice && <p role="status" className={notice.error ? 'text-destructive' : undefined}>{notice.text}</p>}
+        {notice && (notice.error
+          ? <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm font-medium text-destructive">{notice.text}</div>
+          : <p role="status">{notice.text}</p>)}
 
         {identity === null && <p className="text-muted-foreground">{m['exchange.plain.name_first']()}</p>}
 
