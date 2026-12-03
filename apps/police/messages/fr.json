@@ -122,7 +122,7 @@
     "case_add_title": "Ajouter une affaire",
     "case_add_description": "Enregistrer une affaire que le système ne connaît pas encore.",
     "person_placeholder": "Rechercher une personne…",
-    "person_empty": "Aucune personne correspondante",
+    "person_empty": "Aucune personne trouvée. Utilisez le bouton + à côté de ce champ pour l'ajouter.",
     "person_add_aria": "Ajouter une nouvelle personne",
     "person_add_title": "Ajouter une personne",
     "person_add_description": "Enregistrer une personne que le système ne connaît pas encore."
@@ -839,7 +839,7 @@
   },
   "people": {
     "updated": "Personne mise à jour",
-    "added": "Personne ajoutée",
+    "added": "Personne enregistrée",
     "update_failed": "Impossible de mettre à jour la personne",
     "add_failed": "Impossible d'ajouter la personne",
     "first_name": "Prénom",

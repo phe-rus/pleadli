@@ -117,7 +117,7 @@ export function PersonForm({ person, onSuccess }: PersonFormProps) {
 
         <DrawerFooter>
           <form.AppForm>
-            <form.submit label={person ? m["common.save_changes"]() : m["common.submit"]()} />
+            <form.submit label={person ? m["common.save_changes"]() : m["pickers.person_add_title"]()} />
           </form.AppForm>
         </DrawerFooter>
       </FieldGroup>

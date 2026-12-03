@@ -122,7 +122,7 @@
     "case_add_title": "Add case",
     "case_add_description": "Record a case that isn't already known to the system.",
     "person_placeholder": "Search for a person…",
-    "person_empty": "No matching people",
+    "person_empty": "Nobody found. Use the + button beside this box to add them.",
     "person_add_aria": "Add new person",
     "person_add_title": "Add person",
     "person_add_description": "Record someone who isn't already known to the system."
@@ -839,7 +839,7 @@
   },
   "people": {
     "updated": "Person updated",
-    "added": "Person added",
+    "added": "Person saved",
     "update_failed": "Could not update person",
     "add_failed": "Could not add person",
     "first_name": "First name",

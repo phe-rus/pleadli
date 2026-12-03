@@ -122,7 +122,7 @@
     "case_add_title": "Ongeza kesi",
     "case_add_description": "Rekodi kesi ambayo bado haijulikani kwenye mfumo.",
     "person_placeholder": "Tafuta mtu…",
-    "person_empty": "Hakuna watu wanaolingana",
+    "person_empty": "Hakuna aliyepatikana. Tumia kitufe cha + kando ya kisanduku hiki kumwongeza.",
     "person_add_aria": "Ongeza mtu mpya",
     "person_add_title": "Ongeza mtu",
     "person_add_description": "Rekodi mtu ambaye bado hajulikani kwenye mfumo."
@@ -839,7 +839,7 @@
   },
   "people": {
     "updated": "Mtu amesasishwa",
-    "added": "Mtu ameongezwa",
+    "added": "Mtu amehifadhiwa",
     "update_failed": "Imeshindwa kumsasisha mtu",
     "add_failed": "Imeshindwa kumwongeza mtu",
     "first_name": "Jina la kwanza",
