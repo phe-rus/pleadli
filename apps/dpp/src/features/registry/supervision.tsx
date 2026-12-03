@@ -55,7 +55,7 @@ export function Supervision() {
           <tbody>
             {data.people.map((p) => (
               <tr key={p.staffId} className="border-b border-border/50">
-                <td className="py-2 pr-3">
+                <td className="min-w-40 py-2 pr-3 whitespace-nowrap">
                   <span className="font-medium">{p.name}</span>
                   {p.rank && <span className="block text-xs text-muted-foreground">{p.rank}</span>}
                 </td>
