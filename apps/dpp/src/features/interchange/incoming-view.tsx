@@ -35,12 +35,12 @@ function OutgoingRow({ item }: { item: Outgoing }) {
   return (
     <Row
       title={`${outgoingKindLabels[item.kind] ?? item.kind}: ${item.summary.replace(/^[^:]+: /, '')}`}
-      summary={`${m["interchange.out.to"]({ station: item.stationName ?? m["interchange.a_station"]() })}${item.policeReference ? `. ${item.policeReference}` : ''}. ${m["interchange.out.prepared"]({ date: formatDate(item.preparedAt, 'datetime') })}${item.exportedAt ? `. ${m["interchange.out.saved_on"]({ date: formatDate(item.exportedAt, 'datetime') })}` : ''}.`}
+      summary={`${m["interchange.out.to"]({ station: item.stationName ?? m["interchange.a_station"]() })}${item.policeReference ? `. ${item.policeReference}` : ''}. ${m["interchange.out.prepared"]({ date: formatDate(item.preparedAt, 'datetime') })}${item.exportedAt ? `. ${m[item.relayPackageId ? "interchange.out.sent_on" : "interchange.out.saved_on"]({ date: formatDate(item.exportedAt, 'datetime') })}` : ''}.`}
       trailing={
         <>
-          <Tag tone={item.exportedAt ? 'done' : 'open'}>{item.exportedAt ? m["interchange.out.saved_to_send"]() : m["interchange.out.not_sent"]()}</Tag>
+          <Tag tone={item.exportedAt ? 'done' : 'open'}>{item.relayPackageId ? m["interchange.out.sent_postbox"]() : item.exportedAt ? m["interchange.out.saved_to_send"]() : m["interchange.out.not_sent"]()}</Tag>
           <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate()}>
-            {item.exportedAt ? m["interchange.out.save_again"]() : m["interchange.out.save"]()}
+            {item.relayPackageId ? m["interchange.out.save_copy"]() : item.exportedAt ? m["interchange.out.save_again"]() : m["interchange.out.save"]()}
           </Button>
         </>
       }
@@ -173,7 +173,8 @@ export function IncomingView() {
       </nav>
       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={m["inbox.search"]()} aria-label={m["inbox.search"]()} className="h-10 w-full rounded-[10px] border-0 bg-secondary px-3.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="@container">
+      <div className="grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_24rem]">
         <section className="min-w-0 overflow-x-auto">
           {visible.length === 0 ? (
             <EmptyNote icon={<HugeiconsIcon icon={InboxIcon} />}>{items.length > 0 ? m["interchange.in.no_match"]() : m["interchange.in.empty"]()}</EmptyNote>
@@ -222,6 +223,7 @@ export function IncomingView() {
           )}
         </section>
         {selected && <InboxPreview key={selected.key} item={selected} />}
+      </div>
       </div>
 
       {/* Only when there is something to send: an empty outbox says nothing. */}

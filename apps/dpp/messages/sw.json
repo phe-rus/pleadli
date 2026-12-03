@@ -720,7 +720,7 @@
       "nothing_prepared": "Hakuna kilichoandaliwa. Risiti huandaliwa unapokubali au kukataa rufaa; taarifa ya uamuzi huandaliwa kutoka kichupo cha Maamuzi cha jalada.",
       "subtitle": "Rufaa kutoka vituo ambavyo ofisi hii inaviamini. Zinasubiri hapa, zikiwa zimetengwa na kumbukumbu, hadi uzisome na kuzikubali.",
       "to_send": "Za kurudisha",
-      "to_send_hint": "Risiti, taarifa za maamuzi na uthibitisho wa muunganisho. Kila moja imesainiwa na ofisi hii na kufungwa ili kituo pekee kiweze kuisoma. Hifadhi faili na uitume kwa njia yoyote.",
+      "to_send_hint": "Risiti, taarifa za maamuzi na uthibitisho wa muunganisho. Kila moja imesainiwa na ofisi hii na kufungwa ili kituo pekee kiweze kuisoma. Kituo kilichounganishwa kwa sanduku la posta hupokea moja kwa moja. Kwa kingine chochote, hifadhi faili na uitume kwa njia yoyote.",
       "paper_arrived": "Faili ya karatasi imefika",
       "paper_arrived_desc": "Kituo kimeleta faili kwa karatasi. Ifungue hapa kwa nambari ya polisi na kituo; ongeza karatasi baadaye."
     },
@@ -734,7 +734,7 @@
       "button": "Arifu kituo",
       "drafts": "Taarifa imeandaliwa. Rasimu {count} za hati hazimo: zitoe kwanza ikiwa zinapaswa kuwemo.",
       "failed": "Imeshindwa kuandaa taarifa",
-      "prepared": "Taarifa imeandaliwa. Hifadhi faili ili kuituma."
+      "prepared": "Taarifa imeandaliwa. Kituo kilichounganishwa kwa sanduku la posta hupokea moja kwa moja; kwa kingine chochote, hifadhi faili ili kuituma."
     },
     "open_file": "Fungua jalada",
     "out": {
@@ -746,6 +746,9 @@
       "saved": "Imehifadhiwa. Tuma faili kwa kituo.",
       "saved_on": "Imehifadhiwa {date}",
       "saved_to_send": "Imehifadhiwa kutumwa",
+      "sent_postbox": "Imetumwa kwa sanduku la posta",
+      "sent_on": "Imetumwa {date}",
+      "save_copy": "Hifadhi nakala",
       "to": "Kwa {station}"
     },
     "package_file": "Faili kutoka kituo",
