@@ -190,3 +190,58 @@ pub async fn open_for(pool: &SqlitePool) -> Result<Vec<Appeal>, sqlx::Error> {
 fn _now() -> i64 {
     now_ms()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    const DAY: i64 = 86_400_000;
+
+    async fn pool_with_appeal(lodged_on: i64) -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        sqlx::query("INSERT INTO prisoners (id, first_name, last_name, admission_instrument_type, admitted_at) VALUES ('p1', 'A', 'B', 'warrant', 0)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO sentences (id, prisoner_id, term_years, starts_on, created_at) VALUES ('s1', 'p1', 5, 0, 1000)")
+            .execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO appeals (id, prisoner_id, lodged_on, created_at) VALUES ('a1', 'p1', ?, 2000)")
+            .bind(lodged_on).execute(&pool).await.unwrap();
+        pool
+    }
+
+    async fn decide_on(pool: &SqlitePool, decided_on: i64, status: &str) -> Result<Appeal, DomainError> {
+        let mut conn = pool.acquire().await.unwrap();
+        decide(
+            &mut conn,
+            &Actor::system("test"),
+            "a1",
+            DecideAppealInput { status: status.into(), decided_on, note: None },
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn decision_before_lodging_is_rejected_same_day_is_not() {
+        let pool = pool_with_appeal(10 * DAY).await;
+        assert!(matches!(decide_on(&pool, 3 * DAY, "dismissed").await, Err(DomainError::Rejected(_))));
+        assert!(decide_on(&pool, 10 * DAY, "dismissed").await.is_ok());
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn varied_waits_for_an_order_even_when_decision_is_dated_before_the_old_sentence_was_entered() {
+        // The old sentence was entered (created_at 1000) after the decision date (500) but before the appeal (2000).
+        let pool = pool_with_appeal(100).await;
+        decide_on(&pool, 500, "varied").await.unwrap();
+        assert_eq!(awaiting_order(&pool).await.unwrap().len(), 1);
+        sqlx::query("INSERT INTO sentences (id, prisoner_id, term_years, starts_on, created_at) VALUES ('s2', 'p1', 3, 0, 3000)")
+            .execute(&pool).await.unwrap();
+        assert!(awaiting_order(&pool).await.unwrap().is_empty());
+        pool.close().await;
+    }
+}
