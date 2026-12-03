@@ -2,6 +2,8 @@ import * as m from '@/paraglide/messages'
 import { format } from '@/lib/date'
 import { Badge } from '@pleadli/ui/badge'
 import { exportReferral, savePackage } from '@/features/exchange/data'
+import { sendByPostbox } from '@/features/relay/data'
+import { useQueryClient } from '@tanstack/react-query'
 import { useReferrals } from '@/features/referrals'
 import { t } from '@pleadli/ui/goey-toaster'
 import { Button } from '@pleadli/ui/button'
@@ -38,15 +40,20 @@ const obligationLine = (o: Obligation): string => {
 /** How the file leaves the station: as a sealed file saved to carry by hand, or sent through the postbox. */
 function SendFile({ caseId }: { caseId: string }) {
   const { data: referrals } = useReferrals('')
+  const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const referral = (referrals ?? []).filter((r) => r.caseId === caseId && r.destinationType === 'dpp').sort((a, b) => b.referredAt - a.referredAt)[0]
   if (!referral) return null
   const go = async (route: 'file' | 'postbox') => {
     setBusy(true)
     try {
-      const sealed = await exportReferral(referral.id, route)
-      if (route === 'file') await savePackage(sealed)
-      else t.success(m['attention.stand.sent_postbox']())
+      if (route === 'file') await savePackage(await exportReferral(referral.id, 'file'))
+      else {
+        // Sealing is not sending: only the postbox call queues the package for the relay.
+        await sendByPostbox(referral.id)
+        await Promise.all([qc.invalidateQueries({ queryKey: ['exchange'] }), qc.invalidateQueries({ queryKey: ['postbox'] })])
+        t.success(m['attention.stand.sent_postbox']())
+      }
     } catch (error) {
       t.error(m['attention.stand.send_failed'](), { description: error instanceof ApiError ? error.message : m['common.try_again']() })
     } finally {
