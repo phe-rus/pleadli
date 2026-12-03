@@ -127,7 +127,7 @@ export function FileWorkspace({ fileId, tab }: { fileId: string; tab: FileTabId 
         facts={[
           [
             ...refs.filter((r) => r.value).map((r) => ({ label: r.label, value: r.value, copy: r.value })),
-            { label: m["file_ws.d_station"](), value: [file.policeStation, station ? m["file_ws.via_connection"]({ station }) : null].filter(Boolean).join(' · ') || m["common.not_recorded"]() },
+            { label: m["file_ws.d_station"](), value: [file.policeStation, station && station !== file.policeStation ? m["file_ws.via_connection"]({ station }) : null].filter(Boolean).join(' · ') || m["common.not_recorded"]() },
           ],
           [
             { label: m["file_ws.d_accused"](), value: accused.join(', ') || m["cover.no_accused"]() },
